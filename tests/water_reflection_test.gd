@@ -306,9 +306,20 @@ func _test_mirror_budget(tod: TimeOfDay) -> void:
 	cam.look_at(cam.global_position + (cam.global_position - centre))
 	await process_frame
 	_check(not reflection.call("_any_water_in_view", cam), "camera facing away from all water lets the mirror pass stop")
+	# 無頭模式下鏡像本來就不啟用，停畫的分支走不到；這裡暫時當成啟用，才驗得到 viewport 真的被切換。
+	var was_active: bool = reflection.get("_active")
+	reflection.set("_active", true)
 	reflection.call("_set_visible", false)
 	_check(not reflection.is_rendering(), "mirror pass reports stopped when no water is in view")
+	_check(reflection.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"mirror viewport stops updating when no water is in view")
 	reflection.call("_set_visible", true)
+	_check(reflection.is_rendering(), "mirror pass reports running again once water is back in view")
+	_check(reflection.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"mirror viewport resumes updating once water is back in view")
+	reflection.set("_active", was_active)
+	if not was_active:
+		reflection.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	cam.free()
 
 
