@@ -12,6 +12,8 @@ const ALTAR_SPACING := 1.60
 # 固定原有六座的左端，新增祭壇只向右延伸，既有抵達點與通道不平移。
 const ALTAR_ROW_START := SHRINE - Vector2(4.0, 0)
 const ALTAR_STAND_OFFSET := Vector2(0, 1.95)
+## 東口：沿主路往東走到底，通往霜林古道。
+const FROST_EXIT := Vector2(27.5, -2.7)
 const TRAINING_CLEARING := Rect2(11.5, -7.5, 8.5, 8.0)
 
 
@@ -24,6 +26,7 @@ func _init() -> void:
 		"mage_workshop": Vector2(10, -1.5),
 		"rain_book": Vector2(13, -3),
 		"training_turret": Vector2(18, 0),
+		"go_frost_pass": FROST_EXIT,
 	}
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
@@ -74,6 +77,13 @@ func can_grow(p: Vector2) -> bool:
 
 
 func populate(w: GameWorld) -> void:
+	# 東口預告下一張圖：木拱掛燈、轉黃的灌木、疊石與一小堆殘雪。
+	w.place(SetPieces.timber_arch(3.4), FROST_EXIT, 90.0)
+	w.place(SetPieces.cairn(35), FROST_EXIT + Vector2(-1.6, 2.6))
+	w.place(TreeBuilder.bush(901, 1.1, Color("#ffe0b8"), "leaves_autumn"), FROST_EXIT + Vector2(-2.6, -2.8))
+	w.place(TreeBuilder.bush(902, 0.9, Color("#ffd0b0"), "leaves_autumn"), FROST_EXIT + Vector2(1.4, 3.0))
+	w.place(PropBuilder.rock(903, 1.2), FROST_EXIT + Vector2(1.8, -2.6), 30.0)
+	w.place(SetPieces.snow_mound(904, 0.6), FROST_EXIT + Vector2(3.4, 2.6), 20.0)
 	# 夜間仍要看清標的與書台；沿用村莊路燈與既有時段亮度，不提高全場曝光。
 	w.place(PropBuilder.lamp_post(false), Vector2(12, -5.7))
 	w.add_child(SetPieces.water_fill(Rect2(-16, -48, 28, 96), -0.4, Vector2(0.15, 0.9), Color("#123038"), Color("#2a5c60"), true))

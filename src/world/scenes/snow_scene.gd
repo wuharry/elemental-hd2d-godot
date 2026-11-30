@@ -3,14 +3,21 @@ extends SceneDef
 ## 玩法上預留的互動：冰面（火融化、滑行）、吊橋（可燃／可斷）、裂谷（擊落）、積雪。
 
 
+## 西口接霜林古道的山隘石門；東岸崖壁上鑿出的門通往寒崖前庭。
+const WEST_PASS := Vector2(-27.0, 0.85)
+const CAVERN_DOOR := Vector2(27.0, -3.6)
+
+
 func _init() -> void:
 	id = "snow"
 	title = "雪原吊橋"
 	player_start = Vector3(-1.0, 0.0, 1.0)
+	interactions = {"go_frost_pass": WEST_PASS, "go_cavern_entry": CAVERN_DOOR}
 	paths = [
 		{"pts": [Vector2(-40, 1.5), Vector2(-20, 0.5), Vector2(-6, 0), Vector2(4, 0)], "width": 2.4},
 		{"pts": [Vector2(14, 0), Vector2(24, -1.5), Vector2(40, -1)], "width": 2.4},
 		{"pts": [Vector2(-6, 0), Vector2(-8.5, -3.5), Vector2(-9.3, -5.2)], "width": 1.6},
+		{"pts": [Vector2(24, -1.5), CAVERN_DOOR, Vector2(27.0, -5.2)], "width": 1.8},
 	]
 	dirt_spots = [{"c": Vector2(-2.5, 4.2), "r": 2.2}]
 	bridges = [Rect2(4.0, -1.25, 10.0, 2.5)]
@@ -54,6 +61,13 @@ func grow_density(p: Vector2) -> float:
 func populate(w: GameWorld) -> void:
 	_chasm(w)
 	w.place(SetPieces.rope_bridge(9.6, 2.5), Vector2(9.0, 0.0))
+	# 西口：山隘石門（霜林古道那一側的同一座門）。東岸：崖壁上的鑿石門框與暖火把，預告地底。
+	w.place(SetPieces.pass_arch(true), WEST_PASS)
+	w.place(SetPieces.brazier(), WEST_PASS + Vector2(3.2, 2.6))
+	w.place(SetPieces.rock_cliff(14.0, 6.5, 21, Color("#8e96aa"), true), Vector2(29.0, -6.4))
+	w.place(SetPieces.portcullis_gate(2.6, 3.0), Vector2(CAVERN_DOOR.x, -5.4))
+	w.place(SetPieces.wall_torch(), Vector2(CAVERN_DOOR.x - 2.6, -5.5), 0.0, 2.6)
+	w.place(SetPieces.wall_torch(), Vector2(CAVERN_DOOR.x + 2.6, -5.5), 0.0, 2.6)
 
 	var ice := Mats.tri("ice", Color.WHITE, 0.08, 0.5)
 	for r in ponds:

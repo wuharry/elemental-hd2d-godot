@@ -17,6 +17,12 @@ const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_ic
 const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
+	"go_forest": "前往森林河谷",
+	"go_frost_pass": "前往霜林古道",
+	"go_snow": "前往雪原吊橋",
+	"go_cavern_entry": "前往寒崖前庭",
+	"go_dungeon": "前往地下城大廳",
+	"go_lava_mine": "前往熔岩礦坑",
 	"mage_workshop": "魔術師工坊",
 	"rain_book": "閱讀法術書",
 	"training_turret": "切換試煉",
@@ -527,6 +533,9 @@ func _draw_settings_button(w: Dictionary) -> void:
 
 func _draw_action_icon(kind: String, c: Vector2, tint: Color) -> void:
 	_canvas.draw_set_transform(c)
+	# 邊界過圖沿用傳送門的進門圖示。
+	if kind.begins_with("go_"):
+		kind = "to_altar"
 	match kind:
 		"to_altar", "to_village":
 			var mirror := -1.0 if kind == "to_village" else 1.0

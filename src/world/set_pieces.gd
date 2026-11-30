@@ -544,3 +544,230 @@ static func wall_moss(moss_seed: int, width: float) -> Node3D:
 		Build.box(root, Vector3(w, h, 0.125), Vector3(x + w * 0.5, h * 0.5, 0.06), mats[rng.randi() % 2])
 		x += w
 	return root
+
+
+# ---------------------------------------------------------------------------
+# 冒險主線零件：霜林古道、寒崖前庭、熔岩礦坑
+# ---------------------------------------------------------------------------
+
+## 木拱掛燈：兩根木柱、橫梁與斜撐，梁下掛一盞暖燈。路從中間穿過（沿 local Z 走）。
+static func timber_arch(width: float = 3.4) -> Node3D:
+	var root := Node3D.new()
+	var dark := Mats.tri("planks", Color("#6b4a2e"))
+	var wood := Mats.tri("planks", Color("#9a7650"))
+	for side: float in [-1.0, 1.0]:
+		var x := side * width * 0.5
+		Build.box(root, Vector3(0.5, 0.3, 0.5), Vector3(x, 0.15, 0), Mats.tri("stone_wall"))
+		Build.box(root, Vector3(0.26, 3.2, 0.26), Vector3(x, 1.6, 0), dark)
+		Build.box(root, Vector3(1.0, 0.16, 0.16), Vector3(x - side * 0.4, 2.75, 0), dark, Vector3(0, 0, side * 42.0))
+		Build.collider(root, Vector3(0.4, 3.0, 0.4), Vector3(x, 1.5, 0))
+	Build.box(root, Vector3(width + 1.0, 0.26, 0.3), Vector3(0, 3.2, 0), wood)
+	Build.box(root, Vector3(width + 0.4, 0.14, 0.5), Vector3(0, 3.4, 0), Mats.tri("roof", SceneDef.ROOF_BROWN))
+	Build.box(root, Vector3(0.04, 0.4, 0.04), Vector3(0, 2.86, 0), Mats.flat(IRON))
+	Build.box(root, Vector3(0.26, 0.3, 0.26), Vector3(0, 2.52, 0), Mats.lamp_glow())
+	Build.box(root, Vector3(0.34, 0.06, 0.34), Vector3(0, 2.7, 0), Mats.flat(IRON))
+	Build.warm_light(root, Vector3(0, 2.4, 0.3), 3.0, 9.0)
+	return root
+
+
+## 稜角山隘石門（半毀）：遠側門墩完整、近側門墩只剩半截，橫梁斷在半空，不擋住鏡頭看路。
+## 路沿 local X 穿過；原點在門洞地面中央。snow = true 時頂面積雪。
+static func pass_arch(snow: bool = true) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#a8a6b4"), 0.95, 1.5)
+	var block := Mats.tri("brick", Color("#c4bcc4"), 0.95, 1.3)
+	var cap: Material = Mats.tri("snow") if snow else Mats.tri("flagstone", Color("#c0bcc8"))
+	# 遠側（-Z）門墩：階梯狀往上收
+	Build.box(root, Vector3(2.6, 1.0, 2.2), Vector3(0, 0.5, -3.0), stone)
+	Build.box(root, Vector3(2.0, 3.4, 1.7), Vector3(0, 2.7, -3.0), block)
+	Build.box(root, Vector3(2.4, 0.4, 2.0), Vector3(0, 4.6, -3.0), stone)
+	Build.box(root, Vector3(2.5, 0.14, 2.1), Vector3(0, 4.87, -3.0), cap)
+	# 斷掉的橫梁：只伸出一半，末端兩塊錯落的碎石
+	Build.box(root, Vector3(1.8, 0.8, 2.6), Vector3(0, 4.0, -1.0), block)
+	Build.box(root, Vector3(1.9, 0.12, 2.6), Vector3(0, 4.46, -1.0), cap)
+	Build.box(root, Vector3(1.4, 0.6, 0.9), Vector3(0, 3.9, 0.6), block, Vector3(0, 0, 8))
+	# 近側（+Z）門墩：半截
+	Build.box(root, Vector3(2.6, 1.0, 2.2), Vector3(0, 0.5, 3.0), stone)
+	Build.box(root, Vector3(2.0, 1.1, 1.7), Vector3(0, 1.55, 3.0), block)
+	Build.box(root, Vector3(2.1, 0.12, 1.8), Vector3(0, 2.16, 3.0), cap)
+	Build.box(root, Vector3(1.2, 0.7, 0.9), Vector3(-1.9, 0.35, 4.2), block, Vector3(0, 30, 14))
+	Build.box(root, Vector3(0.8, 0.5, 0.7), Vector3(1.6, 0.25, 4.6), block, Vector3(0, 60, 0))
+	Build.collider(root, Vector3(2.4, 5.0, 2.0), Vector3(0, 2.5, -3.0))
+	Build.collider(root, Vector3(2.4, 2.4, 2.0), Vector3(0, 1.2, 3.0))
+	return root
+
+
+## 岩壁：一排高低錯落的岩塊，正面朝 +Z、沿 local X。用來封住地平線或當洞窟的壁。
+static func rock_cliff(length: float, height: float, cliff_seed: int, tint: Color = Color("#8e96aa"), snow: bool = false) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cliff_seed * 9173 + 5
+	var root := Node3D.new()
+	var mats := [Mats.tri("stone_wall", tint, 0.95, 1.5), Mats.tri("stone_wall", tint.darkened(0.18), 0.95, 1.5)]
+	var top: Material = Mats.tri("snow") if snow else null
+	var x := -length * 0.5
+	var i := 0
+	while x < length * 0.5:
+		var w := minf(snappedf(rng.randf_range(2.0, 4.0), 0.5), length * 0.5 - x)
+		var h := snappedf(height * rng.randf_range(0.7, 1.0), 0.25)
+		var out := snappedf(rng.randf_range(0.0, 0.75), 0.25)
+		Build.box(root, Vector3(w, h, 3.0), Vector3(x + w * 0.5, h * 0.5, -1.5 + out), mats[i % 2])
+		# 岩腳多一階，打斷筆直的牆腳
+		var step_h := snappedf(rng.randf_range(0.5, 1.5), 0.25)
+		Build.box(root, Vector3(w * 0.7, step_h, 1.0), Vector3(x + w * 0.45, step_h * 0.5, out + 0.4), mats[(i + 1) % 2])
+		if snow:
+			Build.box(root, Vector3(w + 0.1, 0.16, 3.1), Vector3(x + w * 0.5, h + 0.06, -1.5 + out), top)
+			Build.box(root, Vector3(w * 0.7, 0.1, 1.0), Vector3(x + w * 0.45, step_h + 0.04, out + 0.4), top)
+		x += w
+		i += 1
+	Build.collider(root, Vector3(length, 6.0, 3.6), Vector3(0, 3.0, -1.0))
+	return root
+
+
+## 只投影子、不顯示的頂板：蓋在洞窟上方，讓陽光照不進來。原點在頂板中心。
+static func shadow_roof(size: Vector2) -> Node3D:
+	var root := Node3D.new()
+	var slab := Build.box(root, Vector3(size.x, 0.5, size.y), Vector3.ZERO, Mats.flat(Color.BLACK))
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return root
+
+
+## 浮在水面的方塊薄冰。
+static func ice_floes(floe_seed: int, area: Vector2) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = floe_seed * 2713 + 3
+	var root := Node3D.new()
+	var ice: StandardMaterial3D = Mats.tri("ice", Color.WHITE, 0.1, 0.5)
+	for i in int(area.x * area.y * 0.35):
+		var s := snappedf(rng.randf_range(0.5, 1.25), 0.125)
+		Build.box(root, Vector3(s, 0.08, s * rng.randf_range(0.6, 1.0)),
+			Vector3(rng.randf_range(-0.5, 0.5) * area.x, 0.0, rng.randf_range(-0.5, 0.5) * area.y), ice, Vector3(0, rng.randf_range(0, 90), 0))
+	return root
+
+
+## 岩壁上的裂隙：一道深色的縫，兩側長著水晶。原點貼壁、面朝 +Z。光由 crystals() 提供。
+static func fissure(height: float = 3.6) -> Node3D:
+	var root := Node3D.new()
+	var dark := Mats.flat(Color("#07060c"), 1.0)
+	var rock := Mats.tri("stone_wall", Color("#6e7088"), 0.95, 1.5)
+	Build.box(root, Vector3(1.0, height, 0.3), Vector3(0, height * 0.5, 0.05), dark)
+	Build.box(root, Vector3(0.6, height * 0.5, 0.3), Vector3(0.3, height * 1.0, 0.05), dark, Vector3(0, 0, -18))
+	Build.box(root, Vector3(0.7, height * 0.9, 0.5), Vector3(-0.85, height * 0.45, 0.2), rock, Vector3(0, 0, -6))
+	Build.box(root, Vector3(0.7, height * 0.7, 0.5), Vector3(0.9, height * 0.35, 0.2), rock, Vector3(0, 0, 8))
+	return root
+
+
+## 方塊礦軌：兩條鐵軌加枕木，沿 local X。
+static func mine_rail(length: float) -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#6a6670"))
+	var tie := Mats.tri("planks", Color("#5e4129"))
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(length, 0.1, 0.08), Vector3(0, 0.13, side * 0.38), iron)
+	var n := int(length / 0.6)
+	for i in n:
+		Build.box(root, Vector3(0.2, 0.08, 1.1), Vector3(-length * 0.5 + (i + 0.5) * (length / n), 0.04, 0), tie)
+	return root
+
+
+## 方塊礦車：鐵皮車斗、四個方輪，載著礦石（glow = true 時礦石發暖光）。停在礦軌上，車身沿 local X。
+static func mine_cart(cart_seed: int, glow: bool = false) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cart_seed * 3301 + 1
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#58545e"))
+	var band := Mats.metal(Color("#8a6a48"))
+	Build.box(root, Vector3(1.3, 0.1, 0.8), Vector3(0, 0.42, 0), iron)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(1.3, 0.55, 0.08), Vector3(0, 0.72, side * 0.4), iron)
+		Build.box(root, Vector3(0.08, 0.55, 0.8), Vector3(side * 0.65, 0.72, 0), iron)
+		for end: float in [-1.0, 1.0]:
+			Build.box(root, Vector3(0.34, 0.34, 0.1), Vector3(end * 0.4, 0.3, side * 0.38), band)
+	Build.box(root, Vector3(1.4, 0.08, 0.9), Vector3(0, 0.98, 0), band)
+	var ore: Material = Mats.emissive(Color("#ff8a2e"), 1.6) if glow else Mats.tri("stone_wall", Color("#7a7488"))
+	for i in 5:
+		var s := snappedf(rng.randf_range(0.25, 0.45), 0.0625)
+		Build.box(root, Vector3(s, s, s), Vector3(rng.randf_range(-0.4, 0.4), 1.0 + s * 0.3, rng.randf_range(-0.2, 0.2)), ore if i % 2 == 0 else Mats.tri("stone_wall", Color("#5a5666")), Vector3(rng.randf_range(0, 40), rng.randf_range(0, 90), 0))
+	Build.collider(root, Vector3(1.4, 1.4, 0.9), Vector3(0, 0.7, 0))
+	return root
+
+
+## 礦坑木支架：兩根柱子、橫梁與斜撐；lantern = true 時梁下掛一盞油燈。沿 local X 展開。
+static func timber_support(width: float = 3.0, height: float = 3.2, lantern: bool = false) -> Node3D:
+	var root := Node3D.new()
+	var dark := Mats.tri("planks", Color("#5e4129"))
+	var wood := Mats.tri("planks", Color("#8f6c48"))
+	for side: float in [-1.0, 1.0]:
+		var x := side * width * 0.5
+		Build.box(root, Vector3(0.28, height, 0.28), Vector3(x, height * 0.5, 0), dark)
+		Build.box(root, Vector3(0.9, 0.16, 0.16), Vector3(x - side * 0.36, height - 0.42, 0), dark, Vector3(0, 0, side * 45.0))
+		Build.collider(root, Vector3(0.4, 3.0, 0.4), Vector3(x, 1.5, 0))
+	Build.box(root, Vector3(width + 0.8, 0.3, 0.34), Vector3(0, height + 0.1, 0), wood)
+	if lantern:
+		Build.box(root, Vector3(0.04, 0.36, 0.04), Vector3(0.5, height - 0.22, 0.1), Mats.flat(IRON))
+		Build.box(root, Vector3(0.24, 0.28, 0.24), Vector3(0.5, height - 0.54, 0.1), Mats.lamp_glow())
+		Build.box(root, Vector3(0.3, 0.05, 0.3), Vector3(0.5, height - 0.38, 0.1), Mats.flat(IRON))
+		Build.warm_light(root, Vector3(0.5, height - 0.7, 0.4), 3.0, 9.0)
+	return root
+
+
+## 黑曜紅符文門：稜角黑曜石門框、封死的門板與發紅光的符文條。原點貼牆、面朝 +Z。
+static func rune_gate(width: float = 3.4, height: float = 4.2) -> Node3D:
+	var root := Node3D.new()
+	var obsidian := Mats.tri("brick", Color("#3a3444"), 0.35, 1.2)
+	var slab := Mats.tri("flagstone", Color("#2a2632"), 0.3, 1.0)
+	var rune := Mats.emissive(Color("#ff4a2a"), 2.6)
+	Build.box(root, Vector3(width, height, 0.3), Vector3(0, height * 0.5, 0.15), slab)
+	for side: float in [-1.0, 1.0]:
+		var x := side * (width * 0.5 + 0.5)
+		Build.box(root, Vector3(1.3, 0.5, 1.3), Vector3(x, 0.25, 0.5), obsidian)
+		Build.box(root, Vector3(1.0, height + 0.4, 1.0), Vector3(x, (height + 0.4) * 0.5, 0.45), obsidian)
+		Build.box(root, Vector3(0.9, 1.2, 0.9), Vector3(side * (width * 0.5 + 0.1), height + 0.7, 0.45), obsidian, Vector3(0, 0, side * 38.0))
+		Build.box(root, Vector3(0.12, height * 0.6, 0.06), Vector3(x, height * 0.5, 0.97), rune)
+		Build.box(root, Vector3(0.1, height * 0.5, 0.05), Vector3(side * width * 0.28, height * 0.5, 0.32), rune)
+	Build.box(root, Vector3(width + 0.6, 0.9, 1.0), Vector3(0, height + 1.2, 0.45), obsidian)
+	Build.box(root, Vector3(0.7, 0.7, 0.08), Vector3(0, height * 0.62, 0.32), rune, Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.4, 0.4, 0.1), Vector3(0, height * 0.62, 0.33), slab, Vector3(0, 0, 45))
+	Build.box(root, Vector3(width * 0.6, 0.08, 0.05), Vector3(0, height * 0.24, 0.32), rune)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, height * 0.6, 1.6)
+	light.light_color = Color("#ff5a34")
+	light.light_energy = 2.2
+	light.omni_range = 8.0
+	light.omni_attenuation = 1.4
+	light.light_volumetric_fog_energy = 0.4
+	root.add_child(light)
+	Build.collider(root, Vector3(width + 2.4, 5.0, 1.2), Vector3(0, 2.5, 0.4))
+	return root
+
+
+## 谷底的像素熔岩面：發光的熔岩加深色岩殼與幾道更亮的裂縫。原點在面中心，沿 local X 為長邊。
+static func lava_floor(size: Vector2, lava_seed: int) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = lava_seed * 4447 + 9
+	var root := Node3D.new()
+	Build.box(root, Vector3(size.x, 0.3, size.y), Vector3(0, -0.15, 0), Mats.emissive(Color("#e8481a"), 1.3))
+	var crust := Mats.tri("stone_wall", Color("#3a2c30"), 0.9, 1.4)
+	var hot := Mats.emissive(Color("#ffa030"), 2.4)
+	for i in int(size.x * size.y * 0.3):
+		var s := snappedf(rng.randf_range(0.5, 1.75), 0.125)
+		var p := Vector3(rng.randf_range(-0.5, 0.5) * size.x, 0.03, rng.randf_range(-0.5, 0.5) * size.y)
+		Build.box(root, Vector3(s, 0.1, s * rng.randf_range(0.5, 1.0)), p, crust, Vector3(0, rng.randf_range(0, 90), 0))
+	for i in int(size.x * 0.5):
+		var p := Vector3(rng.randf_range(-0.5, 0.5) * size.x, 0.02, rng.randf_range(-0.4, 0.4) * size.y)
+		Build.box(root, Vector3(rng.randf_range(0.6, 1.6), 0.06, 0.125), p, hot, Vector3(0, rng.randf_range(-30, 30), 0))
+	return root
+
+
+## 熔岩由下往上打的暖紅光：不投影子、會微微閃動。
+static func lava_light(light_range: float = 13.0, energy: float = 5.0) -> Node3D:
+	var root := Node3D.new()
+	var light := OmniLight3D.new()
+	light.light_color = Color("#ff6a24")
+	light.omni_range = light_range
+	light.omni_attenuation = 1.1
+	light.light_volumetric_fog_energy = 0.5
+	light.set_script(load("res://src/world/flicker_light.gd"))
+	light.set("base_energy", energy)
+	light.set("flicker", 0.1)
+	root.add_child(light)
+	return root

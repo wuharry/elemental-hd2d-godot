@@ -318,8 +318,11 @@ func _run() -> void:
 	var expected := {
 		"village": {"count": 1, "level": 0.08},
 		"forest": {"count": 1, "level": -0.4},
+		"frost_pass": {"count": 1, "level": 0.022},
 		"snow": {"count": 0, "level": 0.0},
+		"cavern_entry": {"count": 1, "level": -0.25},
 		"dungeon": {"count": 1, "level": -0.3},
+		"lava_mine": {"count": 0, "level": 0.0},
 	}
 	var tod: TimeOfDay
 	for scene_id: String in Scenes.LIST:

@@ -15,6 +15,8 @@ func _init() -> void:
 	title = "地下城大廳"
 	# 站在大廳中央：開場畫面要同時看到前景水道、兩側火盆、天光祭壇與後牆正門（BLUEPRINT 第 8 節）
 	player_start = Vector3(0.0, 0.0, 1.2)
+	# 南邊（鏡頭側）往上回寒崖前庭；北牆正門往下通熔岩礦坑。
+	interactions = {"go_cavern_entry": Vector2(0.0, 10.8), "go_lava_mine": Vector2(0.0, -11.2)}
 	play_half = Vector2(20.0, 12.0)
 	paths = [
 		{"pts": [Vector2(0, 13), Vector2(0, -9)], "width": 3.2},
@@ -93,6 +95,15 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.banner(Color("#2a6a78"), 3.2), Vector2(9.0, -HALL.y), 0.0, 7.4)
 	# 後牆正中的正門：大廳的地標
 	w.place(SetPieces.portcullis_gate(3.2, 3.4), Vector2(0.0, -HALL.y))
+	# 正門通往熔岩礦坑：兩側補銅齒輪與火把，預告下一張的機關與暖光。
+	for side: float in [-1.0, 1.0]:
+		var door_gear := w.place(SetPieces.gear(0.9, 0.24, Color("#b8863c"), side * 0.4), Vector2(side * 3.4, -HALL.y + 0.25), 0.0, 4.9)
+		door_gear.rotation_degrees.x = 90.0
+		w.place(SetPieces.wall_torch(), Vector2(side * 2.5, -HALL.y), 0.0, 2.7)
+	# 南口：往寒崖前庭的出口，用兩截斷柱與蠟燭標出來。
+	w.place(SetPieces.broken_pillar(41), Vector2(-2.6, 11.2), 10.0)
+	w.place(SetPieces.broken_pillar(42), Vector2(2.6, 11.3), 190.0)
+	w.place(SetPieces.candles(811), Vector2(-1.5, 11.6))
 	# 石柱腳下與祭壇階上的蠟燭
 	for x in [-13.0, -4.5, 4.5, 13.0]:
 		w.place(SetPieces.candles(int(x * 10.0) + 500), Vector2(x + 0.2, -7.7), w.rng.randf() * 360.0)

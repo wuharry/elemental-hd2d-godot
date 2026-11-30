@@ -79,6 +79,37 @@ const PRESETS := {
 			"dusk": {"ambient_color": Color("#8a8fd0"), "sun_energy": 1.6},
 			"night": {"ambient_color": Color("#34487e"), "ambient_energy": 0.95, "sun_energy": 0.7},
 		},
+		# 霜林古道：森林到雪原的過渡，霧比森林薄、環境光略偏冷。
+		"frost_pass": {
+			"*": {"saturation": 1.08},
+			"morning": {"vol_density": 0.016, "fog_color": Color("#ecd8cc")},
+			"day": {"vol_density": 0.008, "ambient_color": Color("#b4c6e6"), "ambient_energy": 0.72, "sun_energy": 2.0},
+			"dusk": {"vol_density": 0.011, "ambient_color": Color("#8a8fd0")},
+			"night": {"ambient_color": Color("#30427a"), "ambient_energy": 0.95},
+		},
+		# 寒崖前庭：沿用雪原的冷色環境光，洞窟一側靠火盆與火把。
+		"cavern_entry": {
+			"*": {"saturation": 1.06},
+			"morning": {"ambient_color": Color("#a9b8dc"), "fog_color": Color("#e6d8d4"), "vol_density": 0.012, "sun_energy": 1.9},
+			"day": {"ambient_color": Color("#b4c8ea"), "ambient_energy": 0.74, "fog_color": Color("#dce6f4"), "fog_density": 0.004, "sun_energy": 1.9, "vol_density": 0.007},
+			"dusk": {"ambient_color": Color("#868bcc"), "sun_energy": 1.6},
+			"night": {"ambient_color": Color("#34487e"), "ambient_energy": 0.95, "sun_energy": 0.7},
+		},
+		# 熔岩礦坑：室內，頂部冷靛藍，暖光來自油燈與谷底熔岩。
+		"lava_mine": {
+			"*": {
+				"sun_yaw": 180.0, "sun_pitch": -62.0,
+				"ambient_color": Color("#3c4682"), "ambient_energy": 1.05,
+				"sky_top": Color("#04050a"), "sky_horizon": Color("#0a080c"),
+				"fog_color": Color("#1c141c"), "fog_density": 0.003,
+				"vol_density": 0.008, "vol_albedo": Color("#ffd0b0"),
+				"lamps": 1.2, "night": 0.0, "saturation": 1.14, "glow": 0.95,
+			},
+			"morning": {"sun_color": Color("#c8d4ff"), "sun_energy": 1.8},
+			"day": {"sun_color": Color("#dfe8ff"), "sun_energy": 2.2},
+			"dusk": {"sun_color": Color("#b8a8e8"), "sun_energy": 1.6},
+			"night": {"sun_color": Color("#8aa8f0"), "sun_energy": 1.2},
+		},
 		# 室內：四個時段只改天窗那道光，其餘固定。
 		"dungeon": {
 			"*": {
