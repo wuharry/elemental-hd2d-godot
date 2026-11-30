@@ -91,6 +91,7 @@ godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd # 村莊四季、雨天濕地與角色 3D 光照
 zsh tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
+godot --path . --script res://tools/benchmark.gd                # 固定路線效能基準（視窗要在前景；BENCH_LABEL／BENCH_COMPARE／BENCH_OFF 見檔頭）
 tools/capture.sh                                                  # 開視窗拍四個時段到 test_output/（可加 --scene=、--season=、--weather=、--nohud、--pos=x,z、--shots=day,night、--tag=名稱）
 godot --headless --path . --script res://tools/contact_sheet.gd   # 場景 × 時段總表 test_output/contact_sheet.png（先用 --tag=<場景> 拍齊）
 godot --path .                                                    # 實際遊玩

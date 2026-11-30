@@ -175,17 +175,19 @@ var _from: Dictionary = {}
 var _to: Dictionary = {}
 var _now: Dictionary = {}
 var _t := 1.0
+var _profile: GraphicsProfile
 
 
 func _ready() -> void:
+	_profile = GraphicsProfile.current()
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_mode = _profile.directional_shadow_mode
 	sun.directional_shadow_max_distance = 90.0
 	sun.directional_shadow_blend_splits = true
 	sun.light_angular_distance = 1.2
 	sun.shadow_blur = 1.2
-	sun.light_volumetric_fog_energy = 1.0
+	sun.light_volumetric_fog_energy = 1.0 if _profile.volumetric_fog_enabled else 0.0
 	sun.layers = MAIN_SUN_LAYER
 	add_child(sun)
 	# 反射探針一次畫六面。近景倒影用單張方向光陰影，遊戲鏡頭仍用四級陰影。
@@ -206,18 +208,21 @@ func _ready() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
-	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.4
-	env.ssao_power = 1.6
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 1.0
-	env.ssr_enabled = true
-	env.ssr_max_steps = 96
-	env.ssr_fade_in = 0.08
-	env.ssr_fade_out = 1.6
-	env.ssr_depth_tolerance = 0.25
+	if _profile.ssao_enabled:
+		env.ssao_enabled = true
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.4
+		env.ssao_power = 1.6
+	if _profile.ssil_enabled:
+		env.ssil_enabled = true
+		env.ssil_radius = 4.0
+		env.ssil_intensity = 1.0
+	if _profile.ssr_enabled:
+		env.ssr_enabled = true
+		env.ssr_max_steps = 96
+		env.ssr_fade_in = 0.08
+		env.ssr_fade_out = 1.6
+		env.ssr_depth_tolerance = 0.25
 	env.glow_enabled = true
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.0
@@ -225,11 +230,12 @@ func _ready() -> void:
 	env.fog_enabled = true
 	env.fog_sun_scatter = 0.25
 	env.fog_aerial_perspective = 0.3
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_anisotropy = 0.7
-	env.volumetric_fog_length = 90.0
-	env.volumetric_fog_ambient_inject = 0.4
-	env.volumetric_fog_temporal_reprojection_enabled = true
+	if _profile.volumetric_fog_enabled:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_anisotropy = 0.7
+		env.volumetric_fog_length = 90.0
+		env.volumetric_fog_ambient_inject = 0.4
+		env.volumetric_fog_temporal_reprojection_enabled = true
 	env.adjustment_enabled = true
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -367,8 +373,9 @@ func _apply(p: Dictionary) -> void:
 	sky_mat.ground_bottom_color = (p["sky_top"] as Color).darkened(0.3)
 	env.fog_light_color = p["fog_color"]
 	env.fog_density = p["fog_density"]
-	env.volumetric_fog_density = p["vol_density"]
-	env.volumetric_fog_albedo = p["vol_albedo"]
+	if _profile == null or _profile.volumetric_fog_enabled:
+		env.volumetric_fog_density = p["vol_density"]
+		env.volumetric_fog_albedo = p["vol_albedo"]
 	env.tonemap_exposure = p["exposure"]
 	env.glow_intensity = p["glow"]
 	env.adjustment_saturation = p["saturation"]

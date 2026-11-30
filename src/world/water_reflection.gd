@@ -40,7 +40,8 @@ func _ready() -> void:
 	# 反射畫面仍保留點光源照明與方向光陰影，但不重複繪製每盞路燈／火盆的雙拋物面陰影圖，省下數百次 draw call。
 	viewport.positional_shadow_atlas_size = 0
 	viewport.size = Vector2i(640, 360)
-	_active = DisplayServer.get_name() != "headless"
+	var refl_scale := GraphicsProfile.current().water_reflection_scale
+	_active = DisplayServer.get_name() != "headless" and refl_scale > 0.0
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _active else SubViewport.UPDATE_DISABLED
 	add_child(viewport)
 
@@ -91,8 +92,11 @@ func _process(_delta: float) -> void:
 func sync_to_camera(main_cam: Camera3D, main_size: Vector2 = Vector2(1280, 720)) -> void:
 	if camera == null or viewport == null or main_cam == null:
 		return
-	var target_w := clampi(int(round(main_size.x * RESOLUTION_SCALE)), MIN_SIZE.x, MAX_SIZE.x)
-	var target_h := clampi(int(round(main_size.y * RESOLUTION_SCALE)), MIN_SIZE.y, MAX_SIZE.y)
+	var scale := GraphicsProfile.current().water_reflection_scale
+	if scale <= 0.0:
+		return
+	var target_w := clampi(int(round(main_size.x * scale)), MIN_SIZE.x, MAX_SIZE.x)
+	var target_h := clampi(int(round(main_size.y * scale)), MIN_SIZE.y, MAX_SIZE.y)
 	var target_size := Vector2i(target_w, target_h)
 	if viewport.size != target_size:
 		viewport.size = target_size

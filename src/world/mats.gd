@@ -249,6 +249,15 @@ static func element_wisp() -> ShaderMaterial:
 	return _cache[KEY]
 
 
+static func element_orbit_core() -> ShaderMaterial:
+	const KEY := "element_orbit_core"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/element_orbit_core.gdshader")
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
 static func status_wet_puddle() -> ShaderMaterial:
 	const KEY := "status_wet_puddle"
 	if not _cache.has(KEY):
