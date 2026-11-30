@@ -49,7 +49,7 @@ main.tscn ── src/main.gd（組裝根：只負責把下面的東西接起來�
    │    └─ AmbientLife     落葉、蝴蝶、鳥、煙、塵埃、螢火蟲、雲影
    │    完成組裝後由 MeshBatcher 合併可安全合併的靜態網格，保留碰撞與動態子樹
    ├─ TimeOfDay      src/world/time_of_day.gd      四個時段與過場
-   ├─ Player         src/player/player.gd          移動、像素角色、元素佇列與周身光點
+   ├─ Player         src/player/player.gd          移動、像素角色、元素佇列與周身的元素小靈
    ├─ CameraRig      src/player/camera_rig.gd      跟隨 + 景深對焦
    └─ Hud            src/ui/hud.gd                 元素配裝、雙搖桿、四元素圖示鍵、融合鍵
 src/combat/elements.gd、element_queue.gd：純邏輯（RefCounted，不碰節點），可單獨測試
@@ -75,13 +75,14 @@ HUD 圖示、融合鍵與祭壇配裝的畫面判準見 [元素 HUD 與祭壇操
 cd /Users/harvey/repo/elemental-hd2d-godot
 godot --headless --path . --script res://tools/gen_textures.gd    # 重產世界貼圖
 godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
-godot --headless --path . --script res://tools/gen_element_icons.gd # 重產六種元素圖示與環繞光點貼圖
+godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫
 godot --headless --path . --script res://tests/character_layers_test.gd # 逐格接縫與角色／武器拆層
-godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身光點
+godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身的元素小靈
+godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池：固定容量、不新增節點、會自行消失
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/style_test.gd      # 四場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）

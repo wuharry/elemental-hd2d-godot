@@ -209,6 +209,36 @@ static func spell_orb() -> ShaderMaterial:
 	return _cache[KEY]
 
 
+## 法術粒子共用一份材質；ground 版把面片攤平在地上當貼花。
+static func fx_particle(ground: bool) -> ShaderMaterial:
+	var key := "fx_particle:%s" % ground
+	if not _cache.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_particle.gdshader")
+		mat.set_shader_parameter("ground", ground)
+		_cache[key] = mat
+	return _cache[key]
+
+
+static func fx_beam() -> ShaderMaterial:
+	const KEY := "fx_beam"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_beam.gdshader")
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
+static func element_wisp() -> ShaderMaterial:
+	const KEY := "element_wisp"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/element_wisp.gdshader")
+		mat.set_shader_parameter("atlas", preload("res://assets/characters/element_wisps.png"))
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
 static func status_wet_puddle() -> ShaderMaterial:
 	const KEY := "status_wet_puddle"
 	if not _cache.has(KEY):

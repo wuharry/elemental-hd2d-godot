@@ -357,6 +357,9 @@ func _setup_combat() -> void:
 	world.add_child(spell_runtime)
 	spell_runtime.setup(player, time_of_day, player.knowledge)
 	spell_runtime.feedback.connect(player.notice.emit)
+	spell_runtime.impact.connect(func(strength: float) -> void:
+		if is_instance_valid(rig):
+			rig.shake(strength))
 
 
 func _open_workshop(settings_only: bool = false) -> void:

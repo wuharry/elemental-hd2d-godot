@@ -164,9 +164,7 @@ func _run() -> void:
 	await _frames(3)
 	_check(_casts == 1, "拉回內圈放開不應施放")
 	_check(player.queue.slots == [Elements.Type.LIGHTNING], "取消後佇列保留，實際 %s" % [player.queue.slots])
-	var carried_motes := player.get_node("ElementOrbit").get_children().filter(
-		func(dot: Sprite3D) -> bool: return dot.visible)
-	_check(carried_motes.size() == 1 and carried_motes[0].modulate.is_equal_approx(Elements.color(Elements.Type.LIGHTNING)),
+	_check(player.get_node("ElementOrbit").visible_elements() == [Elements.Type.LIGHTNING],
 		"取消後雷光點仍繞在角色身旁")
 
 	# 5. 佇列上限四格

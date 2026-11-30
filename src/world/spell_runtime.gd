@@ -4,6 +4,8 @@ extends Node3D
 ## 數值都是訓練原型；世界切換時整棵子樹一起釋放，沒有跨場景的延遲還原計時器。
 
 signal feedback(message: String)
+## 命中的力道（0–1），給鏡頭做輕微震動；不影響結算。
+signal impact(strength: float)
 
 const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
@@ -48,6 +50,9 @@ var _player_wet_root: Node3D
 var _player_wet_puddle: MeshInstance3D
 var _player_wet_drips: Array[MeshInstance3D] = []
 var _clock := 0.0
+var fx: SpellFx
+## 持續一小段時間的噴射（扇形法術）；只發粒子，沒有節點。
+var _emitters: Array[Dictionary] = []
 
 
 func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) -> void:
@@ -58,6 +63,8 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	name = "SpellRuntime"
 	add_to_group("spell_runtime")
 	_collect_passthrough(get_parent())
+	fx = SpellFx.new()
+	add_child(fx)
 	for i in _def.training_targets.size():
 		var target := TrainingTarget.new()
 		target.name = "MetalTarget" if i == 2 else "WoodTarget%d" % (i + 1)
@@ -169,47 +176,7 @@ func _build_shield() -> void:
 
 
 func _element_palette(e: int) -> Array[Color]:
-	match e:
-		Elements.Type.WATER:
-			return [Color("#28a8f5"), Color("#8ef2ff")]
-		Elements.Type.FIRE:
-			return [Color("#ff4e1c"), Color("#ffd258")]
-		Elements.Type.LIGHTNING:
-			return [Color("#9a5cff"), Color("#edd8ff")]
-		Elements.Type.ICE:
-			return [Color("#42c6f5"), Color("#d6fbff")]
-		Elements.Type.EARTH:
-			return [Color("#c98a3c"), Color("#ffe082")]
-		Elements.Type.ARCANE:
-			return [Elements.color(Elements.Type.ARCANE), Elements.gradient_color(Elements.Type.ARCANE, 1.0)]
-		Elements.Type.LIFE:
-			return [Color("#42d67c"), Color("#d4ff9c")]
-		Elements.Type.STEAM:
-			return [Color("#c9dce8"), Color("#ffffff")]
-		Elements.Type.MIST:
-			return [Color("#9ec4de"), Color("#e8f5ff")]
-		Elements.Type.WOOD:
-			return [Color("#60a84c"), Color("#b8eb80")]
-		Elements.Type.POISON:
-			return [Color("#72c432"), Color("#d6ff68")]
-		Elements.Type.LAVA:
-			return [Color("#e84214"), Color("#ffbe3b")]
-		Elements.Type.PLASMA:
-			return [Color("#c94ef2"), Color("#ffd0ff")]
-		Elements.Type.CRYSTAL:
-			return [Color("#54cad6"), Color("#d4ffff")]
-		Elements.Type.SUPERCONDUCT:
-			return [Color("#6898ff"), Color("#e0f4ff")]
-		Elements.Type.METAL:
-			return [Color("#8da2ba"), Color("#e2eef8")]
-		Elements.Type.LIGHT:
-			return [Color("#ffda6b"), Color("#fffde6")]
-		Elements.Type.MAGNETISM:
-			return [Color("#db4a92"), Color("#ffb8df")]
-		Elements.Type.MAGIC_CRYSTAL:
-			return [Color("#b26ef0"), Color("#ff82b8")]
-	var base := Elements.color(e)
-	return [base, base.lightened(0.45)]
+	return SpellFx.palette(e)
 
 
 func _shield_style_id(e: int) -> float:
@@ -401,6 +368,7 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 		time_of_day.set_weather("rain")
 		if changed_weather:
 			_credit(context)
+		fx.cast_circle(Elements.Type.WATER, player.global_position)
 		_ring(player.global_position, Elements.Type.WATER, 1.8)
 		feedback.emit("降雨：露天目標逐漸潮濕、熄滅燃燒；R 可切回晴天")
 		return
@@ -413,21 +381,25 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			feedback.emit("施法位置被前方物件擋住")
 			return
 	var distance: float = spell["range"]
-	match element:
-		Elements.Type.WATER, Elements.Type.ICE, Elements.Type.STEAM:
+	var cast_type: String = str(spell.get("cast_type", SpellRules.ATOMIC_CASTS.get(element, {}).get("cast_type", "projectile")))
+	fx.cast_circle(element, player.global_position)
+	if cast_type != "self_pulse":
+		fx.muzzle(element, origin, dir)
+	match cast_type:
+		"cone":
 			_cone(context, origin, dir)
-		Elements.Type.LIGHTNING, Elements.Type.ARCANE, Elements.Type.PLASMA, Elements.Type.LIGHT:
+		"beam":
 			_beam(context, origin, dir, distance, 0, [])
-		Elements.Type.LIFE:
+		"self_pulse":
 			var result := player.combat_state.apply(spell["elements"], float(spell["damage"]))
 			if float(result.get("healed", 0)) > 0:
 				_credit(context)
-			_ring(player.global_position, element, 1.25)
-		Elements.Type.MIST, Elements.Type.POISON, Elements.Type.LAVA, Elements.Type.SUPERCONDUCT:
+			_ring(player.global_position, element, 1.35)
+		"zone":
 			_zone(context, _landing(origin, dir, minf(distance, 3.0)), element)
-		Elements.Type.WOOD, Elements.Type.METAL, Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL:
+		"structure":
 			_structure(context, _landing(origin, dir, minf(distance, 2.8)), element)
-		Elements.Type.MAGNETISM:
+		"pulse":
 			_magnet(context, _landing(origin, dir, minf(distance, 3.0)))
 		_:
 			_projectile(context, origin, dir, false)
@@ -449,6 +421,7 @@ func _physics_process(delta: float) -> void:
 	_tick_zones(delta)
 	_tick_structures(delta)
 	_tick_flashes(delta)
+	_tick_emitters(delta)
 	_tick_turret(delta)
 	_update_shield(delta)
 	_update_player_wet_fx()
@@ -469,27 +442,16 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 	core.name = "Core"
 	n.add_child(core)
 	var orb_mesh: MeshInstance3D = null
-	var trail_nodes: Array[Node3D] = []
 	if rocky:
 		var rock_mat := Mats.altar_earth()
-		Build.box(core, Vector3(0.36, 0.32, 0.34), Vector3.ZERO, rock_mat)
-		Build.box(core, Vector3(0.24, 0.20, 0.24), Vector3(0.10, 0.12, -0.06), rock_mat, Vector3(25, 35, 15))
-		for i in 4:
-			var pebble := Build.box(n, Vector3.ONE * (0.09 - i * 0.015), -dir * (0.28 + i * 0.16), Mats.altar_energy(pal[1], 1.8))
-			pebble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			trail_nodes.append(pebble)
+		Build.box(core, Vector3(0.46, 0.42, 0.44), Vector3.ZERO, rock_mat)
+		Build.box(core, Vector3(0.30, 0.26, 0.30), Vector3(0.14, 0.16, -0.08), rock_mat, Vector3(25, 35, 15))
+		Build.box(core, Vector3(0.22, 0.2, 0.24), Vector3(-0.16, -0.1, 0.1), rock_mat, Vector3(-20, 15, 30))
 	else:
-		orb_mesh = Build.quad(n, Vector2(0.50, 0.50), Vector3.ZERO, Mats.spell_orb())
+		orb_mesh = Build.quad(n, Vector2(0.625, 0.625), Vector3.ZERO, Mats.spell_orb())
 		orb_mesh.set_instance_shader_parameter("primary_color", pal[0])
 		orb_mesh.set_instance_shader_parameter("accent_color", pal[1])
 		orb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var inner := Build.box(core, Vector3.ONE * 0.15, Vector3.ZERO, Mats.altar_energy(pal[1], 2.6))
-		inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for i in 5:
-			var wisp_col := pal[0].lerp(pal[1], 1.0 - float(i) * 0.2)
-			var wisp := Build.box(n, Vector3.ONE * (0.11 - i * 0.016), -dir * (0.16 + i * 0.13), Mats.altar_energy(wisp_col, 2.2))
-			wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			trail_nodes.append(wisp)
 	var light := OmniLight3D.new()
 	light.light_color = pal[0].lerp(pal[1], 0.3)
 	light.light_energy = 1.15
@@ -499,7 +461,7 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 	light.light_volumetric_fog_energy = 0.0
 	light.add_to_group("magic_lights")
 	n.add_child(light)
-	projectiles.append({"node": n, "core": core, "orb": orb_mesh, "trails": trail_nodes,
+	projectiles.append({"node": n, "core": core, "orb": orb_mesh,
 		"context": context, "dir": dir, "age": 0.0,
 		"remaining": float(spell["range"]), "hostile": hostile, "speed": 7.0 if rocky else PROJECTILE_SPEED})
 
@@ -536,16 +498,11 @@ func _tick_projectiles(delta: float) -> void:
 		core.rotation += Vector3(2.8, 3.6, 1.9) * delta
 		if is_instance_valid(bolt["orb"]):
 			(bolt["orb"] as MeshInstance3D).set_instance_shader_parameter("effect_time", _clock + age)
-		var side := dir.cross(Vector3.UP).normalized()
-		var trails: Array = bolt["trails"]
-		for j in trails.size():
-			var t_node: Node3D = trails[j]
-			var sway := sin(age * 20.0 - j * 1.4) * 0.065 * float(j + 1) * 0.35
-			var lift := cos(age * 16.0 - j * 1.1) * 0.045 * float(j + 1) * 0.35
-			t_node.position = -dir * (0.16 + j * 0.14) + side * sway + Vector3.UP * lift
-			t_node.rotation = Vector3(age * 4.0 + j, age * 5.0, j)
+		fx.trail(int(bolt["context"]["spell"]["dominant"]), finish, dir, delta, step)
 		bolt["remaining"] = float(bolt["remaining"]) - step
 		if float(bolt["remaining"]) <= 0:
+			# 飛到射程盡頭自己散掉，不是憑空消失。
+			fx.impact(int(bolt["context"]["spell"]["dominant"]), finish, 0.45)
 			_remove_effect(projectiles, i)
 
 
@@ -554,64 +511,29 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	var e: int = spell["dominant"]
 	var pal := _element_palette(e)
 	var distance := minf(float(spell["range"]), 4.5)
-	_spawn_cone_vfx(origin, dir, distance, e, pal)
+	var reaches := PackedFloat32Array()
+	for i in 9:
+		var ray := dir.rotated(Vector3.UP, (float(i) - 4.0) * 0.095)
+		var blocked := _trace(origin, origin + ray * distance, [player.get_rid()])
+		reaches.append(origin.distance_to(blocked.get("position", origin + ray * distance)))
+	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45})
+	fx.flash(origin + dir * 1.2, pal[0].lerp(pal[1], 0.4), 1.5, 4.0, 0.4)
 	for target in targets:
 		var toward := target.global_position + Vector3.UP * 0.85 - origin
 		if toward.length() <= distance and toward.normalized().dot(dir) > 0.78 \
 				and _clear_to(origin, target.global_position + Vector3.UP * 0.85, target, [player.get_rid()]):
 			_hit(target, context, dir)
+			fx.impact(e, target.global_position + Vector3.UP * 0.85 - dir * 0.3, 0.6)
 	_environment_reactions(context, origin, origin + dir * distance, 1.4)
 
 
-func _spawn_cone_vfx(origin: Vector3, dir: Vector3, distance: float, e: int, pal: Array[Color]) -> void:
-	if _flashes.size() >= MAX_FLASHES:
-		_remove_effect(_flashes, 0)
-	var root := Node3D.new()
-	root.name = "ConeVFX"
-	add_child(root)
-	var movers: Array[Dictionary] = []
-	for i in 9:
-		var spread := (float(i) - 4.0) * 0.095
-		var ray := dir.rotated(Vector3.UP, spread)
-		var hit := _trace(origin, origin + ray * distance, [player.get_rid()])
-		var end: Vector3 = hit.get("position", origin + ray * distance)
-		var seg_len := origin.distance_to(end)
-		if seg_len < 0.08:
-			continue
-		var col := pal[0].lerp(pal[1], 0.35 if i % 2 == 0 else 0.75)
-		if e == Elements.Type.STEAM:
-			# 蒸汽：多團翻滾膨脹的白銀熱氣團 + 熱壓流線
-			for k in 3:
-				var frac := 0.22 + k * 0.30
-				var puff := Build.quad(root, Vector2(0.75 + k * 0.35, 0.65 + k * 0.25),
-					origin.lerp(end, frac) + Vector3(0, 0.05 * k, 0), Mats.spell_mist())
-				puff.rotation.y = float(i + k) * 0.8
-				puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				movers.append({"node": puff, "vel": ray * (2.6 + k * 0.8) + Vector3.UP * 0.85})
-		elif e == Elements.Type.ICE:
-			# 寒冰：銳利冰錐飛刃與冰霜碎屑扇面
-			var mat := Mats.altar_energy(col, 2.2)
-			for k in 2:
-				var d := minf(0.35 + k * 0.75, seg_len * (0.35 + k * 0.30))
-				var shard := Build.prism(root, Vector3(0.085, 0.28 + k * 0.08, 0.085),
-					origin + ray * d, mat)
-				shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				shard.look_at(end, Vector3.UP)
-				shard.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
-				movers.append({"node": shard, "vel": ray * (6.2 + k * 1.4)})
-		else:
-			# 水流：波浪起伏的高壓水柱與飛濺水珠
-			var stream := Build.box(root, Vector3(0.065, 0.055, seg_len * 0.85),
-				origin.lerp(end, 0.45), Mats.altar_energy(col, 2.1))
-			stream.look_at(end, Vector3.UP)
-			stream.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var d := minf(0.4 + (i % 3) * 0.55, seg_len * 0.65)
-			var drop := Build.box(root, Vector3(0.06, 0.06, 0.14), origin + ray * d,
-				Mats.altar_energy(pal[1], 2.4))
-			drop.look_at(end, Vector3.UP)
-			drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			movers.append({"node": drop, "vel": ray * 7.5 + Vector3.UP * 0.55})
-	_flashes.append({"node": root, "remaining": 0.34, "duration": 0.34, "movers": movers})
+func _tick_emitters(delta: float) -> void:
+	for i in range(_emitters.size() - 1, -1, -1):
+		var emitter: Dictionary = _emitters[i]
+		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], 0.38, delta)
+		emitter["remaining"] = float(emitter["remaining"]) - delta
+		if float(emitter["remaining"]) <= 0.0:
+			_emitters.remove_at(i)
 
 
 func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, bounce: int, excluded: Array[RID]) -> void:
@@ -664,71 +586,7 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 
 
 func _spawn_beam_vfx(start: Vector3, end: Vector3, e: int) -> void:
-	var total := start.distance_to(end)
-	if total < 0.04:
-		return
-	if _flashes.size() >= MAX_FLASHES:
-		_remove_effect(_flashes, 0)
-	var root := Node3D.new()
-	root.name = "BeamVFX"
-	add_child(root)
-	var pal := _element_palette(e)
-	var dir := (end - start) / total
-	var side := dir.cross(Vector3.UP)
-	if side.length_squared() < 0.001:
-		side = Vector3.RIGHT
-	else:
-		side = side.normalized()
-
-	if e == Elements.Type.LIGHTNING:
-		# 紫色多段鋸齒閃電 + 分叉電弧火花
-		var segs := clampi(int(total / 0.55), 3, 14)
-		var pts: Array[Vector3] = []
-		for i in segs + 1:
-			var frac := float(i) / float(segs)
-			var p := start.lerp(end, frac)
-			if i > 0 and i < segs:
-				var jitter := sin(_clock * 47.0 + float(i) * 5.3) * 0.22
-				var y_jit := cos(_clock * 39.0 + float(i) * 7.1) * 0.11
-				p += side * jitter + Vector3.UP * y_jit
-			pts.append(p)
-		for i in segs:
-			_add_segment(root, pts[i], pts[i + 1], pal[1], 0.032, 3.0)
-			_add_segment(root, pts[i], pts[i + 1], pal[0], 0.058, 1.7)
-			if i % 2 == 1:
-				var fork_end := pts[i] + side * (0.34 if i % 4 == 1 else -0.34) + dir * 0.25 + Vector3.UP * 0.08
-				_add_segment(root, pts[i], fork_end, pal[0], 0.022, 2.4)
-	elif e == Elements.Type.ARCANE:
-		# 奧術：紫到紅雙層螺旋能量束
-		var segs := clampi(int(total / 0.65), 3, 12)
-		for i in segs:
-			var t0 := float(i) / float(segs)
-			var t1 := float(i + 1) / float(segs)
-			var col := pal[0].lerp(pal[1], (t0 + t1) * 0.5)
-			_add_segment(root, start.lerp(end, t0), start.lerp(end, t1), col, 0.058, 2.5)
-			var spiral0 := start.lerp(end, t0) + side * sin(t0 * 14.0 + _clock * 8.0) * 0.12 + Vector3.UP * cos(t0 * 14.0 + _clock * 8.0) * 0.10
-			var spiral1 := start.lerp(end, t1) + side * sin(t1 * 14.0 + _clock * 8.0) * 0.12 + Vector3.UP * cos(t1 * 14.0 + _clock * 8.0) * 0.10
-			_add_segment(root, spiral0, spiral1, pal[1].lerp(pal[0], t0), 0.026, 2.8)
-	elif e == Elements.Type.PLASMA:
-		# 電漿：粗熾白紫粉貫穿核心 + 外圍電離光束
-		_add_segment(root, start, end, pal[1], 0.065, 3.4)
-		_add_segment(root, start, end, pal[0], 0.115, 2.0)
-	else:
-		# 光束或其他：明亮雙層光軸
-		_add_segment(root, start, end, pal[1], 0.042, 3.2)
-		_add_segment(root, start, end, pal[0], 0.075, 1.9)
-
-	_flashes.append({"node": root, "remaining": 0.26, "duration": 0.26})
-
-
-func _add_segment(parent: Node3D, a: Vector3, b: Vector3, color: Color, width: float, lum: float) -> void:
-	var dist := a.distance_to(b)
-	if dist < 0.02:
-		return
-	var mi := Build.box(parent, Vector3(width, width, dist), (a + b) * 0.5, Mats.altar_energy(color, lum))
-	var up := Vector3.RIGHT if absf(a.direction_to(b).dot(Vector3.UP)) > 0.98 else Vector3.UP
-	mi.look_at(b, up)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.beam(e, start, end)
 
 
 func _chain(context: Dictionary, first: Object, at: Vector3) -> void:
@@ -768,8 +626,16 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		if result.is_empty():
 			return
 		_credit(context)
-		if spell["dominant"] in [Elements.Type.EARTH, Elements.Type.STEAM]:
-			_move_target(target, dir * 0.65)
+		var dom: int = spell["dominant"]
+		if dom == Elements.Type.EARTH:
+			_move_target(target, dir * 0.85)
+		elif dom == Elements.Type.STEAM:
+			_move_target(target, dir * 0.90)
+		elif dom == Elements.Type.WATER:
+			_move_target(target, dir * 0.35)
+		elif dom == Elements.Type.ICE and not target.combat_state.has_status("frozen"):
+			target.combat_state.statuses["slow"] = 2.5
+			target.combat_state.changed.emit()
 		if not String(result.get("reaction", "")).is_empty():
 			var labels := PackedStringArray()
 			for reaction: String in String(result["reaction"]).split("+"):
@@ -836,15 +702,9 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 		pool_mesh.set_instance_shader_parameter("accent_color", pal[1])
 		pool_mesh.set_instance_shader_parameter("style_id", style)
 		pool_mesh.set_instance_shader_parameter("fade_alpha", 1.0)
+		pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
 		pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for i in 8:
-			var a := float(i) * TAU / 8.0
-			var r := radius * (0.35 + 0.45 * float(i % 2))
-			var col := pal[1] if i % 2 == 0 else pal[0]
-			var s := Vector3(0.06, 0.14, 0.06) if element == Elements.Type.FIRE else Vector3(0.075, 0.075, 0.075)
-			var mote := Build.box(n, s, Vector3(cos(a) * r, 0.15, sin(a) * r), Mats.altar_energy(col, 2.2))
-			mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			motes.append(mote)
+		fx.impact(element, at + Vector3.UP * 0.1, 0.7)
 		var light := OmniLight3D.new()
 		light.position = Vector3(0, 0.45, 0)
 		light.light_color = pal[0].lerp(pal[1], 0.35)
@@ -877,14 +737,8 @@ func _tick_zones(delta: float) -> void:
 			for j in motes.size():
 				var puff: Node3D = motes[j]
 				puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
-		else:
-			for j in motes.size():
-				var mote: Node3D = motes[j]
-				var p := fposmod(_clock * (0.75 + (j % 3) * 0.22) + float(j) / float(motes.size()), 1.0)
-				var a := float(j) * TAU / float(motes.size()) + _clock * 0.45
-				var r := radius * (0.28 + 0.55 * float(j % 2))
-				mote.position = Vector3(cos(a) * r, 0.08 + p * (0.75 if e == Elements.Type.FIRE else 0.52), sin(a) * r)
-				mote.rotation = Vector3(p * 2.5, a, PI * 0.25)
+		elif float(zone["remaining"]) > 0.3:
+			fx.zone_ambient(e, n.global_position, radius, delta)
 		if float(zone["tick"]) <= 0:
 			zone["tick"] = ZONE_TICK
 			var components: Array[int] = []
@@ -971,6 +825,8 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 	var data := {"node": n, "core": core_mesh, "orbiters": orbiters, "body": body,
 		"element": element, "charge": 0.0, "context": context, "remaining": 12.0, "tick": 0.0}
 	structures.append(data)
+	fx.raise(element, at)
+	impact.emit(0.5)
 	_credit(context)
 
 
@@ -1015,6 +871,7 @@ func _tick_structures(delta: float) -> void:
 func _magnet(context: Dictionary, at: Vector3) -> void:
 	var repel: bool = (context["spell"]["elements"] as Array).has(Elements.Type.LIGHTNING)
 	_ring(at, Elements.Type.MAGNETISM, 2.8)
+	_spawn_magnet_force_lines(at, repel, 2.6)
 	for target in targets:
 		if target.is_metal and _within(at, target.global_position, 3.5):
 			var direction := at.direction_to(target.global_position) if repel else target.global_position.direction_to(at)
@@ -1217,27 +1074,8 @@ func _line(start: Vector3, end: Vector3, color: Color, width: float, seconds: fl
 
 
 func _flash(at: Vector3, element: int) -> void:
-	if _flashes.size() >= MAX_FLASHES:
-		_remove_effect(_flashes, 0)
-	var pal := _element_palette(element)
-	var root := Node3D.new()
-	root.name = "ImpactFlash"
-	add_child(root)
-	root.global_position = at
-	var orb := Build.quad(root, Vector2(0.55, 0.55), Vector3.ZERO, Mats.spell_orb())
-	orb.set_instance_shader_parameter("primary_color", pal[0])
-	orb.set_instance_shader_parameter("accent_color", pal[1])
-	orb.set_instance_shader_parameter("effect_time", _clock)
-	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var movers: Array[Dictionary] = []
-	for i in 6:
-		var a := float(i) * TAU / 6.0 + _clock
-		var vel := Vector3(cos(a) * 2.4, 0.8 + float(i % 2) * 0.8, sin(a) * 2.4)
-		var spark := Build.box(root, Vector3(0.055, 0.055, 0.055), Vector3.ZERO,
-			Mats.altar_energy(pal[1] if i % 2 == 0 else pal[0], 2.5))
-		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		movers.append({"node": spark, "vel": vel})
-	_flashes.append({"node": root, "remaining": 0.28, "duration": 0.28, "movers": movers})
+	fx.impact(element, at)
+	impact.emit(1.0 if SpellFx.family(element) in [SpellFx.Family.FIRE, SpellFx.Family.EARTH] else 0.55)
 
 
 func _ring(at: Vector3, element: int, radius: float) -> void:
@@ -1254,16 +1092,32 @@ func _ring(at: Vector3, element: int, radius: float) -> void:
 	disc.set_instance_shader_parameter("accent_color", pal[1])
 	disc.set_instance_shader_parameter("style_id", 3.0)
 	disc.set_instance_shader_parameter("fade_alpha", 1.0)
+	disc.set_instance_shader_parameter("world_radius", radius * 1.05)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.pulse(element, at, radius)
+	_flashes.append({"node": root, "remaining": 0.52, "duration": 0.52, "pool": disc})
+
+
+## 磁力吸／斥方向力場線：吸引往中心收束、加入雷的排斥則向外迸射。
+func _spawn_magnet_force_lines(at: Vector3, repel: bool, radius: float) -> void:
+	if _flashes.size() >= MAX_FLASHES:
+		_remove_effect(_flashes, 0)
+	var pal := _element_palette(Elements.Type.MAGNETISM)
+	var root := Node3D.new()
+	root.name = "MagnetForce"
+	add_child(root)
+	root.global_position = Vector3(at.x, 0.35, at.z)
 	var movers: Array[Dictionary] = []
-	for i in 8:
-		var a := float(i) * TAU / 8.0
-		var mote := Build.box(root, Vector3(0.05, 0.12, 0.05),
-			Vector3(cos(a) * radius * 0.68, 0.08, sin(a) * radius * 0.68),
-			Mats.altar_energy(pal[1], 2.5))
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		movers.append({"node": mote, "vel": Vector3(cos(a) * 0.5, 1.5, sin(a) * 0.5)})
-	_flashes.append({"node": root, "remaining": 0.52, "duration": 0.52, "pool": disc, "movers": movers})
+	for i in 10:
+		var a := float(i) * TAU / 10.0
+		var radial := Vector3(cos(a), 0, sin(a))
+		var start_r := 0.35 if repel else radius
+		var streak := Build.box(root, Vector3(0.045, 0.045, 0.42), radial * start_r,
+			Mats.altar_energy(pal[1] if i % 2 == 0 else pal[0], 2.5))
+		streak.look_at(root.global_position + radial * (start_r + 1.0), Vector3.UP)
+		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		movers.append({"node": streak, "vel": radial * (5.2 if repel else -5.2)})
+	_flashes.append({"node": root, "remaining": 0.40, "duration": 0.40, "movers": movers})
 
 
 func _tick_flashes(delta: float) -> void:

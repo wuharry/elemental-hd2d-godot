@@ -1,6 +1,7 @@
 class_name SpellRules
 extends RefCounted
 ## 法術身分以原子元素及數量決定；融合產物永不在此展開成材料。
+## 全部 19 種原子元素（7 基礎＋12 已定融合）的施放型態集中定義於此。
 
 const CAPACITY := 4
 const ORDINARY_PREFIX := "ordinary:"
@@ -9,6 +10,29 @@ const PROTOTYPE := {"damage_per_token": 12.0, "range": 10.0, "radius": 0.55, "du
 const NAMED := {
 	"rain": {"name": "降雨", "recipe": [Elements.Type.MIST, Elements.Type.WATER, Elements.Type.WATER],
 		"kind": "rain", "damage": 0.0, "range": 10.0, "radius": 10.0, "duration": 10.0},
+}
+
+## 19 種原子元素的核心施放型態與場上參數（全改以我方元素表達，無額外 E 護盾或暗元素）。
+const ATOMIC_CASTS := {
+	Elements.Type.WATER: {"cast_type": "cone", "range": 4.5, "radius": 0.55, "duration": 4.0},
+	Elements.Type.FIRE: {"cast_type": "projectile", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.LIGHTNING: {"cast_type": "beam", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.ICE: {"cast_type": "cone", "range": 4.5, "radius": 0.55, "duration": 4.0},
+	Elements.Type.EARTH: {"cast_type": "projectile", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.ARCANE: {"cast_type": "beam", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.LIFE: {"cast_type": "self_pulse", "range": 10.0, "radius": 1.35, "duration": 4.0},
+	Elements.Type.STEAM: {"cast_type": "cone", "range": 4.5, "radius": 0.55, "duration": 4.0},
+	Elements.Type.MIST: {"cast_type": "zone", "range": 10.0, "radius": 2.4, "duration": 6.0},
+	Elements.Type.WOOD: {"cast_type": "structure", "range": 10.0, "radius": 1.8, "duration": 12.0},
+	Elements.Type.POISON: {"cast_type": "zone", "range": 10.0, "radius": 1.5, "duration": 5.5},
+	Elements.Type.LAVA: {"cast_type": "zone", "range": 10.0, "radius": 1.5, "duration": 6.0},
+	Elements.Type.PLASMA: {"cast_type": "beam", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.CRYSTAL: {"cast_type": "structure", "range": 10.0, "radius": 1.8, "duration": 12.0},
+	Elements.Type.SUPERCONDUCT: {"cast_type": "zone", "range": 10.0, "radius": 1.8, "duration": 5.5},
+	Elements.Type.METAL: {"cast_type": "structure", "range": 10.0, "radius": 1.8, "duration": 12.0},
+	Elements.Type.LIGHT: {"cast_type": "beam", "range": 10.0, "radius": 0.55, "duration": 4.0},
+	Elements.Type.MAGNETISM: {"cast_type": "pulse", "range": 10.0, "radius": 2.8, "duration": 4.0},
+	Elements.Type.MAGIC_CRYSTAL: {"cast_type": "structure", "range": 10.0, "radius": 1.8, "duration": 12.0},
 }
 
 
@@ -33,6 +57,7 @@ static func resolve(elements: Array[int], named_id: String = "", catalog: Dictio
 	var sorted := elements.duplicate()
 	sorted.sort()
 	var dominant := _dominant(sorted)
+	var profile: Dictionary = ATOMIC_CASTS.get(dominant, {})
 	if not named_id.is_empty():
 		if not catalog.has(named_id) or not catalog[named_id] is Dictionary:
 			return {}
@@ -45,16 +70,19 @@ static func resolve(elements: Array[int], named_id: String = "", catalog: Dictio
 			if not (value is float or value is int) or not is_finite(float(value)) or float(value) < 0.0:
 				return {}
 		return {"id": named_id, "name": entry["name"], "kind": entry["kind"],
+			"cast_type": str(entry.get("kind", "named")),
 			"elements": sorted, "dominant": dominant, "damage": float(entry["damage"]),
 			"range": float(entry["range"]), "radius": float(entry["radius"]), "duration": float(entry["duration"])}
 	var labels := PackedStringArray()
 	for element in sorted:
 		labels.append(Elements.display_name(element))
 	return {"id": ORDINARY_PREFIX + key, "name": "＋".join(labels), "kind": "ordinary",
+		"cast_type": str(profile.get("cast_type", "projectile")),
 		"elements": sorted, "dominant": dominant,
-		"damage": PROTOTYPE["damage_per_token"] * sorted.size(), "range": PROTOTYPE["range"],
-		"radius": 2.4 if dominant == Elements.Type.MIST else PROTOTYPE["radius"],
-		"duration": 6.0 if dominant == Elements.Type.MIST else PROTOTYPE["duration"]}
+		"damage": PROTOTYPE["damage_per_token"] * sorted.size(),
+		"range": float(profile.get("range", PROTOTYPE["range"])),
+		"radius": 2.4 if dominant == Elements.Type.MIST else float(profile.get("radius", PROTOTYPE["radius"])),
+		"duration": 6.0 if dominant == Elements.Type.MIST else float(profile.get("duration", PROTOTYPE["duration"]))}
 
 
 ## 融合型態優先，其次數量；同權重使用穩定 ID，輸入順序不決定結果。

@@ -19,6 +19,8 @@ extends Node3D
 
 var camera: Camera3D
 var attrs: CameraAttributesPractical
+var _shake := 0.0
+var _shake_clock := 0.0
 
 
 func _ready() -> void:
@@ -41,7 +43,9 @@ func _ready() -> void:
 func _update_offsets() -> void:
 	rotation_degrees = Vector3(0, yaw_deg, 0)
 	var p := deg_to_rad(pitch_deg)
-	camera.position = Vector3(0, sin(p), cos(p)) * distance
+	# 命中震動只挪鏡頭本身幾公分，不動跟隨點，對焦仍在角色身上。
+	camera.position = Vector3(0, sin(p), cos(p)) * distance \
+		+ Vector3(sin(_shake_clock * 61.0), cos(_shake_clock * 47.0), 0.0) * _shake
 	camera.rotation_degrees = Vector3(-pitch_deg, 0, 0)
 	camera.fov = fov
 	attrs.dof_blur_amount = blur_amount
@@ -51,7 +55,14 @@ func _update_offsets() -> void:
 	attrs.dof_blur_far_transition = 9.0
 
 
+## 法術命中時的輕微震動；strength 0–1，上限約 7 公分，四分之一秒內衰減完。
+func shake(strength: float) -> void:
+	_shake = maxf(_shake, clampf(strength, 0.0, 1.0) * 0.07)
+
+
 func _process(delta: float) -> void:
+	_shake_clock += delta
+	_shake *= exp(-14.0 * delta)
 	if target:
 		var goal := target.global_position + look_offset
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))

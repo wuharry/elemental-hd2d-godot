@@ -2,7 +2,27 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
-最後更新：2026-11-26（HD-2D 遊戲化法典 UI、七大元素祭壇與護盾／法術／Magicka 風格潮濕狀態特效升級）
+最後更新：2026-11-30（捏在手上的元素小靈、法術像素粒子系統）
+
+## 元素小靈與法術粒子（2026-11-30）
+
+Harvey 指出兩件事：詠唱時環繞身上的元素看不出是哪幾個，又不能亮到變成光害；技能特效太廉價。修改前，環繞的是 5×5 的染色光點，法術是方塊拼成的能量塊，0.26 秒後整組直接消失，熔岩與毒池的底圖是棋盤格。本輪只改畫面，戰鬥規則、傷害與碰撞沒有動。
+
+- **元素小靈（`src/player/element_orbit.gd`、`shaders/element_wisp.gdshader`、`tools/gen_element_icons.gd`）**：每格佇列一隻 9×9 的像素小圖，19 種元素各有自己的剪影（水滴、火焰、閃電、雪花、岩塊、帶環星體、葉片……），墨色描邊，圖集欄位就是元素 ID。不輸出 HDR、不帶光源，所以不觸發 glow；後面拖兩格漸暗殘影，上下浮動取整到像素，出現或換元素時白閃 0.14 秒。軌道半徑由 0.94 收到 0.74，貼近角色。舊的 `orb.png`／`orb_arcane.png` 已移除。
+- **法術粒子池（`src/world/spell_fx.gd`、`shaders/fx_particle.gdshader`、`shaders/fx_beam.gdshader`）**：三個固定容量的 MultiMesh（空中看板 720、地面貼花 48、光束方塊 192）加 6 盞無陰影閃光燈，發射特效不新增節點。16 種像素形狀在 shader 裡算，尺寸逐格取整到 1/32 公尺；淡出用有序抖動鏤空，不做半透明疊加。
+- **每個法術的層次（`src/world/spell_runtime.gd`）**：出手有腳下法陣與杖尖爆閃；火球與土石有連續尾跡；命中有爆心、碎屑、衝擊環、局部閃光與短暫殘痕；光束會逐格收細，閃電在 0.3 秒內換折線重打四次；水、冰、蒸汽的扇形改為持續 0.45 秒的噴射，粒子壽命依各射線被牆擋住的距離截斷。火與土命中時鏡頭有輕微震動（上限約 7 公分）。
+- **地面場（`shaders/spell_zone_pool.gdshader`）**：熔岩改為暗色岩殼加流動亮裂縫，毒池是濁液加冒泡，火場是焦痕加餘燼裂紋；像素格固定 32 px／公尺，不隨場的大小縮放。
+- **本輪沒有動**：護盾、構造物本體、潮濕等狀態特效、磁力力場線。
+
+| 驗證項目 | 結果 |
+| --- | --- |
+| 修改前基準 | FAIL（看圖）。`shot_day_elements.png` 的環繞光點在遊戲尺寸下幾乎看不見；`shot_night_cast.png` 拍不到任何法術畫面。 |
+| 回歸測試（13 組） | PASS。合計 943 項、0 FAIL：元素邏輯 19、戰鬥規則 105、戰鬥 runtime 55、戰鬥輸入 26、HUD 47、小靈 23、法術粒子池 36（新增 `tests/spell_fx_test.gd`）、角色動畫 93、拆層接縫 126、場景風格 310、網格合批 15、祭壇動態 76、實際 HDR 發光 12。水面反射與四季光照兩組本輪未跑。 |
+| 實際畫面 | PASS（Apple M4／Metal Forward+／1600×900）。`tools/capture.sh --shots=day,night` 四張已看；另以本機預覽腳本在森林訓練場固定 60 fps 逐格拍日、昏、夜三個時段，看過火、雷、水、連鎖、冰、蒸汽、奧術、土、熔岩、治療、電漿、光、水晶、毒，以及小靈的四元素與混合佇列。小靈在白天草地與夜晚都分得出元素，周圍沒有光暈。 |
+| 繪製成本 | 桌面 draw call，不是手機效能：村莊有 HUD 日 875／夜 1102，滿佇列 917，夜間施法中 1144。同一次執行修改前為 873／1096／900／1127。預覽中同時存活的粒子最多約 170 顆。 |
+| 手機實機與操作手感 | NOT RUN。Harvey 的美術驗收待記錄。 |
+
+已知限制：粒子在 CPU 模擬（GDScript 逐顆更新後整包上傳），目前數量很輕；若之後要上千顆，應把同一個 shader 換到 `GPUParticles3D`。小靈與粒子都是 unshaded，夜裡不會跟著場景變暗，蒸汽已壓低亮度，其餘元素夜間偏亮的程度請 Harvey 實看。預覽腳本 `test_output/fx_preview.gd` 只留本機，執行時要加 `--fixed-fps 60`，否則存圖的耗時會讓粒子在兩張圖之間就過期。
 
 ## HD-2D 遊戲化 UI、七大元素祭壇、護盾與 Magicka 風格狀態特效（2026-11-26）
 
@@ -384,7 +404,8 @@ tools/capture.sh --nohud --pos=-13,3.1 --shots=day --tag=occlusion_off --no-reve
 | 貼圖與角色（含 3D 法線／材質圖） | `tools/gen_textures.gd`、`tools/gen_character.gd`；重跑後匯入 |
 | 角色動畫／瞄準／3D 輪廓光 | `src/player/player.gd`、`shaders/pixel_character.gdshader` |
 | 手持武器外觀與握點 | `src/player/held_weapon.gd`、`weapon_visual.gd`、`assets/weapons/amber_staff.tres` |
-| 佇列光點與元素圖示 | `src/player/element_orbit.gd`、`tools/gen_element_icons.gd` |
+| 元素小靈與元素圖示 | `src/player/element_orbit.gd`、`shaders/element_wisp.gdshader`、`tools/gen_element_icons.gd` |
+| 法術粒子、光束、命中與鏡頭震動 | `src/world/spell_fx.gd`（配方）、`shaders/fx_particle.gdshader`（形狀）、`spell_runtime.gd`（何時發）、`camera_rig.gd` 的 `shake()` |
 | 鏡頭／樹冠鏤空 | `camera_rig.gd`、`shaders/foliage_reveal.gdshaderinc` |
 | 網格合併 | `mesh_batcher.gd`、`mats.gd`、`batched_triplanar.gdshader`、`foliage_block.gdshader` |
 | 操作版面 | `src/ui/hud.gd` 的 `_layout()` |

@@ -6,6 +6,7 @@ signal closed
 signal settings_changed
 
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
+const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
 const HOLD_PRESETS := [1.0, 1.5, 2.0, 2.5, 3.0]
 const SLOT_ROMAN := ["I", "II", "III"]
 
@@ -641,12 +642,18 @@ func _rebuild_manual_cards() -> void:
 		var head := HBoxContainer.new()
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		head.alignment = BoxContainer.ALIGNMENT_CENTER
-		head.add_theme_constant_override("separation", 8)
+		head.add_theme_constant_override("separation", 6)
 		info.add_child(head)
 
-		var title := _label(head, spell["name"], 22, COL_RIBBON if (is_named and selected) else COL_INK)
-		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		head.add_child(_stamp_tag(opt["tag"], opt["tag_bg"]))
+		# 全部法術以純元素圖示列表示（具名秘術附上星標與名稱標籤）
+		var els: Array = spell.get("elements", [])
+		for i in els.size():
+			if i > 0:
+				var plus := _label(head, "+", 14, COL_INK_FAINT)
+				plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			head.add_child(_element_gem(int(els[i]), 24))
+		var tag_text: String = ("★ %s" % spell["name"]) if is_named else str(opt["tag"])
+		head.add_child(_stamp_tag(tag_text, opt["tag_bg"]))
 
 		var desc := _label(info, opt["desc"], 15, COL_INK_SOFT)
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -715,13 +722,15 @@ func _rebuild_quick_slots() -> void:
 		col.add_child(icon_center)
 		if has_spell:
 			icon_center.add_child(_spell_medallion(equipped, 52, active))
+			var formula_wrap := CenterContainer.new()
+			formula_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			col.add_child(formula_wrap)
+			formula_wrap.add_child(_formula_row(equipped.get("elements", []), 20))
 		else:
 			icon_center.add_child(_empty_rune_socket(52, active))
-
-		var name_lbl := _label(col, equipped["name"] if has_spell else "空槽位", 17,
-			COL_GOLD_HI if active else (Color("#f5ecdf") if has_spell else Color("#8a799e")))
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var name_lbl := _label(col, "空槽位", 16, Color("#8a799e"))
+			name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var overlay := Button.new()
 		overlay.flat = true
@@ -800,9 +809,16 @@ func _rebuild_spell_shelf() -> void:
 		info.add_theme_constant_override("separation", 2)
 		row.add_child(info)
 
-		var name_lbl := _label(info, spell["name"], 17,
-			COL_GOLD_HI if is_equipped else (COL_INK if mastered else COL_INK_FAINT))
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var is_named_tile := not spell_id.begins_with(SpellRules.ORDINARY_PREFIX)
+		var top_row := HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+		top_row.add_theme_constant_override("separation", 4)
+		info.add_child(top_row)
+		top_row.add_child(_formula_row(spell.get("elements", []), 20))
+		if is_named_tile:
+			var nlbl := _label(top_row, spell["name"], 14, COL_GOLD_HI if is_equipped else COL_RIBBON)
+			nlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var pip_row := HBoxContainer.new()
 		pip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -941,6 +957,31 @@ func _draw_pixel_frame(c: Control, r: Rect2, fill: Color, border: Color, hi: Col
 	c.draw_rect(r, border, false, 3.0)
 
 
+func _draw_any_element_icon(c: Control, element: int, center: Vector2, px: float, tint: Color = Color.WHITE) -> void:
+	var base_idx := Elements.ICON_ORDER.find(element)
+	var atlas: Texture2D = ELEMENT_ICONS
+	var col := base_idx
+	if base_idx < 0:
+		col = Elements.FUSED_ICON_ORDER.find(element)
+		atlas = FUSED_ELEMENT_ICONS
+	if col < 0:
+		return
+	var tile := float(atlas.get_height())
+	var src := Rect2(Vector2(col * tile, 0), Vector2(tile, tile))
+	var icon_sz := Vector2.ONE * px
+	c.draw_texture_rect_region(atlas, Rect2((center - icon_sz * 0.5).round(), icon_sz.round()), src, tint)
+
+
+func _formula_row(elements: Array, px: int) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 3)
+	for e in elements:
+		box.add_child(_element_gem(int(e), px))
+	return box
+
+
 func _element_gem(element: int, px: int) -> Control:
 	var col := Elements.color(element)
 	var is_base := Elements.is_base(element)
@@ -948,28 +989,20 @@ func _element_gem(element: int, px: int) -> Control:
 		var m := c.size * 0.5
 		if is_base:
 			c.draw_circle(m, px * 0.48, COL_SOCKET)
-			c.draw_arc(m, px * 0.45, 0, TAU, 24, COL_GOLD, 2.2, true)
-			var tile := float(ELEMENT_ICONS.get_height())
-			var src := Rect2(Vector2(Elements.ICON_ORDER.find(element) * tile, 0), Vector2(tile, tile))
-			var icon_sz := Vector2.ONE * (px * 0.72)
-			c.draw_texture_rect_region(ELEMENT_ICONS, Rect2((m - icon_sz * 0.5).round(), icon_sz.round()), src)
+			c.draw_arc(m, px * 0.45, 0, TAU, 24, COL_GOLD, 2.0, true)
+			_draw_any_element_icon(c, element, m, px * 0.74)
 		else:
-			var d := px * 0.48
+			# 融合元素：鍛金菱形底座＋專屬 19×19 像素圖示
+			var d := px * 0.49
 			var poly := PackedVector2Array([m + Vector2(0, -d), m + Vector2(d, 0), m + Vector2(0, d), m + Vector2(-d, 0)])
-			c.draw_colored_polygon(poly, col.darkened(0.28))
-			c.draw_polyline(poly + PackedVector2Array([poly[0]]), COL_GOLD_HI, 2.2, true)
-			var glyph := Elements.display_name(element).substr(0, 1)
-			var f := ThemeDB.fallback_font
-			var fsz := int(px * 0.48)
-			var ts := f.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
-			c.draw_string_outline(f, m + Vector2(-ts.x * 0.5, ts.y * 0.30), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 4, Color(0.08, 0.05, 0.12, 0.95))
-			c.draw_string(f, m + Vector2(-ts.x * 0.5, ts.y * 0.30), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color.WHITE)
+			c.draw_colored_polygon(poly, col.darkened(0.55))
+			c.draw_polyline(poly + PackedVector2Array([poly[0]]), COL_GOLD_HI, 2.0, true)
+			_draw_any_element_icon(c, element, m, px * 0.74)
 	)
 
 
 func _spell_medallion(spell: Dictionary, px: int, active: bool, dimmed: bool = false) -> Control:
 	var dominant: int = spell["dominant"]
-	var is_rain: bool = spell.get("kind", "") == "rain"
 	var is_named: bool = not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
 	var col := Elements.color(dominant)
 	if dimmed:
@@ -977,32 +1010,24 @@ func _spell_medallion(spell: Dictionary, px: int, active: bool, dimmed: bool = f
 	return _make_icon_canvas(Vector2(px, px), func(c: Control) -> void:
 		var m := c.size * 0.5
 		var rad := px * 0.47
-		# 實體鍛金八角徽章底座
 		c.draw_circle(m + Vector2(0, 2), rad, Color(0.08, 0.04, 0.10, 0.45))
 		c.draw_circle(m, rad, COL_SOCKET)
 		c.draw_circle(m, rad - 4.0, col.darkened(0.32 if not active else 0.18))
 		c.draw_arc(m, rad - 7.0, -PI * 0.85, -PI * 0.15, 14, Color(1, 1, 1, 0.25), 2.5, true)
 		var rim := COL_GOLD_HI if (active or is_named) else COL_GOLD
 		c.draw_arc(m, rad - 1.5, 0, TAU, 32, rim, 3.0 if active else 2.2, true)
-		if is_rain:
-			var cloud_col := Color("#e4f6ff") if not dimmed else Color("#9baab8")
-			c.draw_circle(m + Vector2(-6, -3), px * 0.14, cloud_col)
-			c.draw_circle(m + Vector2(4, -5), px * 0.16, cloud_col)
-			c.draw_circle(m + Vector2(10, -1), px * 0.11, cloud_col)
-			c.draw_rect(Rect2(m + Vector2(-9, -3), Vector2(21, px * 0.12)), cloud_col)
-			for dx: float in [-7.0, 0.0, 7.0]:
-				c.draw_line(m + Vector2(dx, 5), m + Vector2(dx - 2.5, 12), Color("#6fd4ff"), 2.4, true)
-		elif Elements.is_base(dominant):
-			var tile := float(ELEMENT_ICONS.get_height())
-			var src := Rect2(Vector2(Elements.ICON_ORDER.find(dominant) * tile, 0), Vector2(tile, tile))
-			var sz := Vector2.ONE * (px * 0.62)
-			c.draw_texture_rect_region(ELEMENT_ICONS, Rect2((m - sz * 0.5).round(), sz.round()), src,
-				Color(1, 1, 1, 0.62 if dimmed else 1.0))
-		else:
-			var d := px * 0.24
-			var star := PackedVector2Array([m + Vector2(0, -d), m + Vector2(d * 0.72, 0), m + Vector2(0, d), m + Vector2(-d * 0.72, 0)])
-			c.draw_colored_polygon(star, col.lightened(0.35))
-			c.draw_polyline(star + PackedVector2Array([star[0]]), Color.WHITE * Color(1, 1, 1, 0.85), 1.8, true)
+		_draw_any_element_icon(c, dominant, m, px * 0.66, Color(1, 1, 1, 0.60 if dimmed else 1.0))
+		if is_named:
+			var sc := m + Vector2(rad * 0.62, -rad * 0.62)
+			var sr := maxf(5.5, px * 0.14)
+			c.draw_circle(sc, sr + 1.5, COL_RIBBON_DARK)
+			var star := PackedVector2Array([
+				sc + Vector2(0, -sr), sc + Vector2(sr * 0.35, -sr * 0.35),
+				sc + Vector2(sr, 0), sc + Vector2(sr * 0.35, sr * 0.35),
+				sc + Vector2(0, sr), sc + Vector2(-sr * 0.35, sr * 0.35),
+				sc + Vector2(-sr, 0), sc + Vector2(-sr * 0.35, -sr * 0.35),
+			])
+			c.draw_colored_polygon(star, COL_GOLD_HI)
 	)
 
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bl6jbeswlsbvp"
-path="res://.godot/imported/orb_arcane.png-c3673baf25c9fa466e5bedb4d6c201c0.ctex"
+uid="uid://dp7uwidnuyho7"
+path="res://.godot/imported/fused_element_icons.png-dad702824cf6b9394d23b6da61047f5d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/orb_arcane.png"
-dest_files=["res://.godot/imported/orb_arcane.png-c3673baf25c9fa466e5bedb4d6c201c0.ctex"]
+source_file="res://assets/ui/fused_element_icons.png"
+dest_files=["res://.godot/imported/fused_element_icons.png-dad702824cf6b9394d23b6da61047f5d.ctex"]
 
 [params]
 

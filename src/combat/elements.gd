@@ -33,8 +33,13 @@ const INFO := {
 const SELECTABLE := [Type.WATER, Type.EARTH, Type.ICE, Type.LIGHTNING, Type.FIRE, Type.ARCANE, Type.LIFE]
 ## 新玩家的四個預設按鍵順序。
 const LOADOUT := [Type.WATER, Type.FIRE, Type.LIGHTNING, Type.ICE]
-## 圖集欄位固定，與元素 ID 無關（融合產物沒有配裝圖示）。
+## 圖集欄位固定，與元素 ID 無關（基礎 7 元素在 element_icons.png，融合 12 元素在 fused_element_icons.png）。
 const ICON_ORDER := [Type.WATER, Type.FIRE, Type.LIGHTNING, Type.ICE, Type.EARTH, Type.ARCANE, Type.LIFE]
+const FUSED_ICON_ORDER := [
+	Type.STEAM, Type.MIST, Type.WOOD, Type.POISON,
+	Type.LAVA, Type.PLASMA, Type.CRYSTAL, Type.SUPERCONDUCT,
+	Type.METAL, Type.LIGHT, Type.MAGNETISM, Type.MAGIC_CRYSTAL,
+]
 
 ## 已確認的融合表。生命元素的融合尚未定案，不替它補配方。
 ## key 是兩個元素由小到大排序後的 "a:b"，所以水＋火與火＋水是同一筆。

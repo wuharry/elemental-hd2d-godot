@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c26cx2ps3iq4j"
-path="res://.godot/imported/orb.png-f9b0ac677c753b0ffa8ca996f096a047.ctex"
+uid="uid://b1548tdc0dr5x"
+path="res://.godot/imported/element_wisps.png-4b26b4d98f19ea5e3087f92f692518db.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/orb.png"
-dest_files=["res://.godot/imported/orb.png-f9b0ac677c753b0ffa8ca996f096a047.ctex"]
+source_file="res://assets/characters/element_wisps.png"
+dest_files=["res://.godot/imported/element_wisps.png-4b26b4d98f19ea5e3087f92f692518db.ctex"]
 
 [params]
 

@@ -13,6 +13,7 @@ signal settings_requested
 const AIM_INNER_RATIO := 0.55
 const TAP_SECONDS := 0.35
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
+const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
 const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
@@ -24,6 +25,7 @@ const STATUS_META := {
 	"wet": {"label": "潮濕", "color": Color("#55b8ff")},
 	"burning": {"label": "燃燒", "color": Color("#ff6f3c")},
 	"frozen": {"label": "冰凍", "color": Color("#8ceeff")},
+	"slow": {"label": "減速", "color": Color("#94ccff")},
 	"poisoned": {"label": "中毒", "color": Color("#a8e050")},
 	"rooted": {"label": "纏繞", "color": Color("#6fd478")},
 }
@@ -466,17 +468,37 @@ func _draw_quick_slot(w: Dictionary) -> void:
 	if not has_spell:
 		_draw_action_icon("locked", c, Color("#c5b49f"))
 	else:
-		if spell.get("kind") == "rain":
-			_draw_rain_glyph(c)
-		elif Elements.is_base(spell["dominant"]):
-			_draw_element_icon(spell["dominant"], c, 2.5)
-		else:
-			_draw_action_icon("spell", c, Elements.color(spell["dominant"]).lightened(0.3))
-		var name_text: String = spell["name"]
-		var tw := _font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var pill := Rect2(c.x - tw * 0.5 - 10.0, c.y + r + 5.0, tw + 20.0, 23.0)
-		_draw_banner_plaque(pill, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.90), COL_GOLD_BRIGHT if armed else COL_GOLD, false)
-		_draw_label(pill.get_center(), name_text, 16, COL_GOLD_BRIGHT if armed else Color.WHITE)
+		var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
+		_draw_element_icon(spell["dominant"], c, 2.5)
+		if is_named:
+			_draw_star_badge(c + Vector2(r * 0.66, -r * 0.66), 8.0)
+		# 下方改以純元素圖示條表示配方（全部法術都用元素圖示呈現）
+		var elements: Array = spell.get("elements", [])
+		var step := 22.0
+		var strip_w := maxf(36.0, elements.size() * step + 14.0)
+		var pill := Rect2(c.x - strip_w * 0.5, c.y + r + 5.0, strip_w, 26.0)
+		_draw_banner_plaque(pill, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.92), COL_GOLD_BRIGHT if armed else COL_GOLD, false)
+		_draw_formula_icons(elements, pill.get_center(), 1.0, step)
+
+
+func _draw_star_badge(c: Vector2, rad: float) -> void:
+	_canvas.draw_circle(c, rad + 2.0, COL_PLAQUE)
+	var pts := PackedVector2Array([
+		c + Vector2(0, -rad), c + Vector2(rad * 0.35, -rad * 0.35),
+		c + Vector2(rad, 0), c + Vector2(rad * 0.35, rad * 0.35),
+		c + Vector2(0, rad), c + Vector2(-rad * 0.35, rad * 0.35),
+		c + Vector2(-rad, 0), c + Vector2(-rad * 0.35, -rad * 0.35),
+	])
+	_canvas.draw_colored_polygon(pts, COL_GOLD_BRIGHT)
+
+
+func _draw_formula_icons(elements: Array, center: Vector2, mag: float, step: float) -> void:
+	var count := elements.size()
+	if count == 0:
+		return
+	var start_x := center.x - float(count - 1) * step * 0.5
+	for i in count:
+		_draw_element_icon(int(elements[i]), Vector2(start_x + float(i) * step, center.y), mag)
 
 
 func _draw_rain_glyph(c: Vector2) -> void:
@@ -580,12 +602,20 @@ func _draw_element_button(w: Dictionary, highlighted: bool) -> void:
 
 
 func _draw_element_icon(element: int, center: Vector2, magnification: float) -> void:
-	# 圖集一格對應一種基礎元素；以整數倍放大，貼齊畫布像素。
-	var tile := Vector2.ONE * ELEMENT_ICONS.get_height()
+	# 支援全部 19 種元素（7 基礎＋12 融合）的 19×19 像素圖集，貼齊畫布像素。
+	var base_idx := Elements.ICON_ORDER.find(element)
+	var atlas: Texture2D = ELEMENT_ICONS
+	var col := base_idx
+	if base_idx < 0:
+		col = Elements.FUSED_ICON_ORDER.find(element)
+		atlas = FUSED_ELEMENT_ICONS
+	if col < 0:
+		return
+	var tile := Vector2.ONE * atlas.get_height()
 	var size := tile * magnification
 	var dst := Rect2((center - size * 0.5).round(), size)
-	var src := Rect2(Vector2(Elements.ICON_ORDER.find(element) * tile.x, 0), tile)
-	_canvas.draw_texture_rect_region(ELEMENT_ICONS, dst, src)
+	var src := Rect2(Vector2(col * tile.x, 0), tile)
+	_canvas.draw_texture_rect_region(atlas, dst, src)
 
 
 func _draw_button(w: Dictionary, col: Color, label: String, font_size: int, active: bool = false) -> void:
@@ -679,19 +709,22 @@ func _draw_combat_status() -> void:
 			_draw_banner_plaque(sr, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.88), COL_GOLD, false)
 			_draw_label(sr.get_center(), status, 18, Color("#fff4dc"))
 
-	# 右搖桿下方待發法術捲軸條
+	# 右搖桿下方待發法術捲軸條（以純元素像素圖示呈現，具名秘術旁加星徽）
 	if _player.has_prepared_spell():
 		var spell := _prepared_spell()
 		if not spell.is_empty():
 			var size := get_viewport().get_visible_rect().size
-			var txt: String = spell["name"]
-			var dom_col := Elements.color(spell["dominant"]).lightened(0.28)
-			var tw := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 44.0
-			var pr := Rect2(size.x - 320.0 - tw * 0.5, size.y - 112.0, tw, 34.0)
-			_draw_banner_plaque(pr, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.94), COL_GOLD, false)
-			_canvas.draw_circle(Vector2(pr.position.x + 12.0, pr.get_center().y), 4.5, dom_col)
-			_canvas.draw_circle(Vector2(pr.end.x - 12.0, pr.get_center().y), 4.5, dom_col)
-			_draw_label(pr.get_center(), txt, 20, COL_GOLD_BRIGHT)
+			var elements: Array = spell.get("elements", [])
+			var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
+			var step := 30.0
+			var extra_star := 22.0 if is_named else 0.0
+			var pw := maxf(76.0, elements.size() * step + 34.0 + extra_star)
+			var pr := Rect2(size.x - 320.0 - pw * 0.5, size.y - 114.0, pw, 38.0)
+			_draw_banner_plaque(pr, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.94), COL_GOLD_BRIGHT if is_named else COL_GOLD, false)
+			var icons_center := pr.get_center() + Vector2(extra_star * 0.45, 0)
+			if is_named:
+				_draw_star_badge(Vector2(pr.position.x + 19.0, pr.get_center().y), 7.5)
+			_draw_formula_icons(elements, icons_center, 1.35, step)
 
 
 func _status_chips(state: CombatState) -> Array[Dictionary]:
