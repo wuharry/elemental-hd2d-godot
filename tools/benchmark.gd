@@ -175,6 +175,7 @@ func _setup(case: Dictionary) -> void:
 
 ## BENCH_OFF=reflection,ssao,ssil,ssr,volfog,glow,dof,shadows：量測時暫時關掉某項功能，用來估它各自的成本。
 ## 另有調低檔位的開關：reflshadow、reflscale、blend、splits2、msaa、msaa2、fxaa、shadowsize、shadowfilter、dofq、fogsize。
+## 其中 blend、msaa、shadowsize、shadowfilter 已成為專案預設，現在開了不會有差別，留著是為了對照舊基準的歸因紀錄。
 ## 只在這次執行內生效，不改遊戲設定；shadows 僅供歸因，交接文件規定不能靠關陰影達標。
 func _apply_off() -> void:
 	var off := OS.get_environment("BENCH_OFF").split(",", false)
@@ -217,7 +218,8 @@ func _apply_off() -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	if off.has("dofq"):
-		RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, false)
+		# 第二個參數是 jitter，維持專案設定的開啟，才只量到品質檔位的差別。
+		RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, true)
 		RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_HEXAGON)
 	if off.has("fogsize"):
 		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
