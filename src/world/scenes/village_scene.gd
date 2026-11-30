@@ -8,6 +8,20 @@ var lamps := [
 	Vector2(-6.5, -0.4), Vector2(4.3, -0.6), Vector2(11.6, -0.8),
 	Vector2(-16.0, 1.2), Vector2(3.9, 6.6), Vector2(21.0, 1.0),
 ]
+## 木骨架房屋：houses 的索引 → [灰泥牆色, 屋頂色]。其餘維持原木屋。
+const ROOF_ORANGE := Color("#b8683c")
+const ROOF_TEAL := Color("#3f7f86")
+const TIMBER_HOUSES := {
+	1: [Color("#f4ead2"), ROOF_ORANGE],
+	3: [Color("#eec4b0"), SceneDef.ROOF_SLATE],
+	4: [Color("#d8e6b8"), SceneDef.ROOF_BROWN],
+	5: [Color("#f2e0a8"), ROOF_TEAL],
+	7: [Color("#f4ead2"), ROOF_TEAL],
+	9: [Color("#f0d0bc"), ROOF_ORANGE],
+}
+## 鋪面與城牆的佔地：不長草。城鎮裝飾在 populate 最後才登記，所以不影響前面灌木的亂數位置。
+var _paved: Array[Rect2] = []
+
 var trees := [
 	{"p": Vector2(-20.0, -4.5), "s": 1.35, "tint": Color("#ffffff")},
 	{"p": Vector2(21.5, -5.5), "s": 1.25, "tint": Color("#e8f0b0")},
@@ -20,7 +34,7 @@ var trees := [
 	{"p": Vector2(9.0, -14.5), "s": 1.15, "tint": Color("#f0e090")},
 	{"p": Vector2(20.5, -13.0), "s": 1.0, "tint": Color("#ffffff")},
 	{"p": Vector2(28.0, 4.0), "s": 1.3, "tint": Color("#e8f0b0")},
-	{"p": Vector2(-30.0, -2.0), "s": 1.3, "tint": Color("#ffffff")},
+	{"p": Vector2(-33.8, -2.2), "s": 1.3, "tint": Color("#ffffff")},
 	{"p": Vector2(-12.0, 13.5), "s": 0.9, "tint": Color("#ffd98a")},
 	{"p": Vector2(12.5, 16.0), "s": 1.0, "tint": Color("#ffffff")},
 ]
@@ -64,6 +78,9 @@ func _init() -> void:
 		Rect2(-7.5, 5.25, 3.5, 5.0),
 		Rect2(-9.25, 7.0, 1.5, 1.75),
 	]
+	for i: int in TIMBER_HOUSES:
+		houses[i]["plaster"] = TIMBER_HOUSES[i][0]
+		houses[i]["roof_tint"] = TIMBER_HOUSES[i][1]
 
 
 func apply_season(season_name: String) -> void:
@@ -186,6 +203,7 @@ func populate(w: GameWorld) -> void:
 		var count := 4 if season == "autumn" else butterfly_pts.size()
 		for i in count:
 			w.butterfly_homes.append(w.v3(butterfly_pts[i]))
+	_town_dressing(w)
 
 
 ## 灌木、石頭、零星的針葉樹。
@@ -218,3 +236,143 @@ func _small_thing(rng: RandomNumberGenerator, p: Vector2) -> Node3D:
 	if season == "autumn":
 		return TreeBuilder.conifer(rng.randi(), rng.randf_range(1.0, 1.5), Color("#9ca46c"))
 	return TreeBuilder.conifer(rng.randi(), rng.randf_range(1.0, 1.5), Color("#a9c890"))
+
+
+func can_grow(p: Vector2) -> bool:
+	for rect in _paved:
+		if rect.has_point(p):
+			return false
+	return super.can_grow(p)
+
+
+## 放一個零件；花槽的花位交給 FoliageField 種花（冬天不開花）。
+func _put(w: GameWorld, node: Node3D, p: Vector2, yaw_deg: float = 0.0, y: float = 0.0) -> Node3D:
+	w.place(node, p, yaw_deg, y)
+	if season != "winter" and node.has_meta("flower_spots"):
+		for spot in node.get_meta("flower_spots"):
+			w.flower_spots.append(node.transform * (spot as Vector3))
+	return node
+
+
+## 房屋正面牆外 out 公尺、沿牆 lx 公尺處的世界座標。
+func _front(h: Dictionary, lx: float, out: float) -> Vector2:
+	var r := deg_to_rad(h["rot"])
+	var lz: float = h["d"] * 0.5 + out
+	return (h["pos"] as Vector2) + Vector2(lx * cos(r) + lz * sin(r), -lx * sin(r) + lz * cos(r))
+
+
+## 房屋右側牆（+X）外 out 公尺、沿牆 lz 公尺處的世界座標。
+func _side(h: Dictionary, lz: float, out: float) -> Vector2:
+	var r := deg_to_rad(h["rot"])
+	var lx: float = h["w"] * 0.5 + out
+	return (h["pos"] as Vector2) + Vector2(lx * cos(r) + lz * sin(r), -lx * sin(r) + lz * cos(r))
+
+
+## 在兩點之間拉一串三角旗。
+func _span(w: GameWorld, a: Vector2, b: Vector2, y: float, seed_value: int) -> void:
+	var d := b - a
+	_put(w, TownPieces.bunting(d.length(), seed_value), a, rad_to_deg(atan2(-d.y, d.x)), y)
+
+
+## 城鎮裝飾：噴泉廣場、街道、露天酒館、市集與西北角的城門。全部放在既有擺設之後。
+func _town_dressing(w: GameWorld) -> void:
+	match season:
+		"spring":
+			TownPieces.set_greenery("leaves", Color("#d2f0a4"))
+		"autumn":
+			TownPieces.set_greenery("leaves_autumn", Color("#ffe0b8"))
+		"winter":
+			TownPieces.set_greenery("leaves_winter", Color("#d0e0ec"), true)
+		_:
+			TownPieces.set_greenery("leaves", Color("#e6f0c0"))
+	_fountain_plaza(w)
+	_street(w)
+	_tavern_yard(w)
+	_castle_gate(w)
+
+
+func _fountain_plaza(w: GameWorld) -> void:
+	var c := Vector2(-3.2, 1.9)
+	_paved.append(Rect2(-6.5, -0.8, 6.6, 5.4))
+	_put(w, TownPieces.paving(Vector2(6.4, 5.2), 1), c)
+	_put(w, TownPieces.fountain(), c)
+	for i in 6:
+		var a := deg_to_rad(30.0 + i * 60.0)
+		_put(w, TownPieces.bollard(), c + Vector2(cos(a) * 2.75, sin(a) * 2.25))
+	_put(w, TownPieces.bench(), Vector2(-5.1, -0.35))
+	_put(w, TownPieces.bench(), Vector2(-1.3, -0.35))
+	_put(w, TownPieces.pot(1, 1.15), Vector2(-6.0, 4.1))
+	_put(w, TownPieces.pot(2, 1.15), Vector2(-0.4, 4.1))
+	_put(w, TownPieces.planter(1.4, 3, true), Vector2(-6.15, 1.9), 90.0)
+	_put(w, TownPieces.notice_board(), Vector2(-9.6, 0.4), 10.0)
+
+
+func _street(w: GameWorld) -> void:
+	# 節慶柱與三角旗：沿主街北側一線、噴泉廣場北緣一線，再拉兩條跨街的
+	var poles := [Vector2(-6.6, -4.6), Vector2(0.9, -4.9), Vector2(8.2, -4.8), Vector2(-6.1, -1.0), Vector2(-0.9, -0.6)]
+	for i in poles.size():
+		_put(w, TownPieces.festival_pole(3.3, i), poles[i])
+	var lines := [[0, 1], [1, 2], [3, 4], [3, 0], [4, 1]]
+	for i in lines.size():
+		_span(w, poles[lines[i][0]], poles[lines[i][1]], 3.2, i * 3)
+	# 前排房屋：店招、遮陽棚、盆栽、花槽、樹籬
+	var signs := {0: "bakery", 2: "potion", 3: "smith", 4: "inn", 5: "item"}
+	for i in 6:
+		var h: Dictionary = houses[i]
+		var rot: float = h["rot"]
+		var base_h: float = h["base_h"]
+		var hw: float = h["w"]
+		if signs.has(i):
+			_put(w, TownPieces.shop_sign(signs[i]), _front(h, 0.0, 0.1), rot, base_h + 0.78)
+		else:
+			_put(w, TownPieces.awning(1.7, Color("#c8473a"), TownPieces.CREAM), _front(h, 0.0, 0.24), rot, 1.92)
+		_put(w, TownPieces.planter(0.9, 10 + i), _front(h, hw * 0.3, 0.32), rot)
+		if i % 3 == 0 or i == 5:
+			_put(w, TownPieces.hedge(1.4, 20 + i), _front(h, -(hw * 0.5 - 0.9), 0.5), rot)
+		else:
+			_put(w, TownPieces.pot(30 + i), _front(h, -1.0, 0.4), rot)
+			_put(w, TownPieces.pot(40 + i, 0.8), _front(h, -1.4, 0.62), rot)
+	_put(w, TownPieces.ivy(0.9, 2.9, 1), _front(houses[0], -1.8, 0.12), houses[0]["rot"])
+	_put(w, TownPieces.ivy(1.0, 3.0, 2), _side(houses[2], -1.2, 0.12), houses[2]["rot"] + 90.0)
+	# 市集攤位擺在房屋之間的空隙前
+	_paved.append(Rect2(13.3, -5.9, 3.5, 1.6))
+	_put(w, TownPieces.market_stall(Color("#f0a030"), TownPieces.CREAM, 1), Vector2(15.0, -5.05), -12.0)
+	_paved.append(Rect2(-15.7, -5.2, 3.6, 1.6))
+	_put(w, TownPieces.market_stall(Color("#3f9a8f"), TownPieces.CREAM, 2), Vector2(-13.9, -4.4), 8.0)
+	_put(w, TownPieces.cart(0), Vector2(9.4, 0.9), 200.0)
+
+
+func _tavern_yard(w: GameWorld) -> void:
+	_paved.append(Rect2(13.1, 0.9, 7.8, 6.1))
+	_put(w, TownPieces.paving(Vector2(7.6, 5.4), 2, Color("#e8ccb0")), Vector2(17.0, 4.2))
+	_put(w, TownPieces.bar_counter(), Vector2(17.0, 2.4))
+	_put(w, TownPieces.barrel_stack(), Vector2(19.4, 2.2), -10.0)
+	_put(w, PropBuilder.barrel(), Vector2(14.3, 2.2), 15.0)
+	_put(w, PropBuilder.crate(0.6), Vector2(13.8, 2.9), 24.0)
+	_put(w, TownPieces.banner_post(Color("#4a6fc0")), Vector2(14.9, 1.4))
+	_put(w, TownPieces.banner_post(Color("#b8473a")), Vector2(19.1, 1.3))
+	_put(w, TownPieces.long_table(2.6, 1), Vector2(15.3, 4.3), 4.0)
+	_put(w, TownPieces.long_table(2.6, 2), Vector2(18.7, 4.3), -4.0)
+	_put(w, TownPieces.cafe_table(Color("#3f9a8f"), TownPieces.CREAM), Vector2(20.0, 6.0), -8.0)
+	_put(w, TownPieces.bench(), Vector2(15.2, 6.3), 180.0)
+	var posts := [Vector2(13.45, 6.4), Vector2(20.55, 6.4)]
+	for p: Vector2 in posts:
+		_put(w, TownPieces.lantern_post(2.9), p)
+	_span(w, posts[0], posts[1], 2.8, 7)
+	_put(w, TownPieces.pot(50, 1.1), Vector2(13.5, 4.6))
+	_put(w, TownPieces.pot(51, 1.1), Vector2(20.5, 4.4))
+
+
+func _castle_gate(w: GameWorld) -> void:
+	var gate := Vector2(-28.3, -6.4)
+	_paved.append(Rect2(-51.0, -8.4, 28.4, 4.5))
+	_paved.append(Rect2(-25.2, -27.0, 1.8, 19.5))
+	_paved.append(Rect2(-29.7, -5.5, 2.8, 5.9))
+	_put(w, TownPieces.paving(Vector2(2.6, 5.7), 3, Color("#dcc8a8")), Vector2(gate.x, -2.55))
+	_put(w, TownPieces.castle_gate(), gate)
+	_put(w, TownPieces.castle_wall(17.0), Vector2(gate.x - 14.0, gate.y))
+	_put(w, TownPieces.castle_wall(19.0), Vector2(-24.3, -17.2), 90.0)
+	_put(w, TownPieces.ivy(1.6, 4.2, 3), Vector2(-24.9, -4.2))
+	_put(w, TownPieces.ivy(3.0, 3.0, 4), Vector2(-38.0, -5.66))
+	_put(w, TownPieces.banner_post(Color("#b8473a")), Vector2(-29.9, -0.3))
+	_put(w, TownPieces.banner_post(Color("#b8473a")), Vector2(-26.75, -0.2))

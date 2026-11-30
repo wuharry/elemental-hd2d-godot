@@ -117,7 +117,7 @@ godot --path .                                                    # 實際遊玩
 | --- | --- | --- |
 | S1 | 一個場景一個檔：`src/world/scenes/<id>_scene.gd` 繼承 `SceneDef`，`id` 跟檔名相同，並加進 `Scenes.LIST` | 自動 |
 | S2 | 場景檔只放資料與擺放。不准自己 new 材質、網格、燈光、粒子或環境，不准改 `scale`，不准直接 `load` 貼圖 | 自動（靜態掃描） |
-| S3 | 東西只從共用零件來：`Build`、`HouseBuilder`、`TreeBuilder`、`PropBuilder`、`SetPieces`、`AmbientLife`。缺零件就加進 `SetPieces`，一樣守 A1–A6 | 自動（A1–A6 逐節點） |
+| S3 | 東西只從共用零件來：`Build`、`HouseBuilder`、`TreeBuilder`、`PropBuilder`、`SetPieces`、`TownPieces`（城鎮零件）、`AmbientLife`。缺零件就加進 `SetPieces` 或 `TownPieces`，一樣守 A1–A6 | 自動（A1–A6 逐節點） |
 | S4 | 光影差異只寫在 `TimeOfDay.PRESETS.scene_overrides[id]`，而且只能覆寫基底已有的欄位 | 自動 |
 | S5 | 亮燈時段（`lamps > 0`）的 `vol_density ≤ 0.02`、暖燈 `light_volumetric_fog_energy ≤ 0.5`、窗光 `≤ 3` | 自動 |
 | S6 | 人造光一律暖色（色相 ≤ 0.14 或 ≥ 0.95、飽和 ≥ 0.3）。冷色魔法光（水晶）要加進 `magic_lights` 群組 | 自動 |
@@ -147,7 +147,7 @@ godot --path .                                                    # 實際遊玩
 - **主角造型與色盤**：Harvey 選定 B「極致 Q 版」。細修沿用 B 原稿與遊戲圖集的 21 色；其他角色可另開色盤。參考圖順序、完整原始 prompt、Crusaders Quest 畫法與轉製驗收收在 [角色美術 harness](harness/MAGE_B.md)。
 - **臉型**：分開量露臉與頭髮。兩張參考的下巴約為眼頰寬的 75–80%，下緣短平，近眼比遠眼寬，瀏海只留一道窄額縫。原圖有混色，邊界容許約一個來源像素的誤差。[露臉與五官量測](reference/characters/cq_face_measurement.png)・[黑色短鮑伯參考](reference/characters/violet_mage_concept.png)
 - **戴帽與身體**：法師參考的左側帽簷壓在近側鬢髮前，下沿向右上揚約 13°，前額處有轉折。下巴緊接窄領，肩線斜落，腰比肩窄，翻起的袍尾撐開衣襬。法杖往身體外側伸出，杖頭與露臉寬度相近。以帽冠到衣襬為基準並排檢查。[法師比例參考](reference/characters/cq_mage_proportions.png)
-- **動畫**：Harvey 選定保留四方向、6 格走路。圖集 10 欄 × 3 列，依序為正面、背面、側面，每列 4 格待機（呼吸與眨眼）加 6 格走路。所有面向統一按水平朝向鏡像，接近純上下時保留前次左右方向。帽尖、衣襬、持杖手與杖有分層延遲，雙靴保持間隔，步頻依實際移動速度調整。
+- **動畫**：Harvey 選定保留四方向、6 格走路。圖集 10 欄 × 3 列，依序為正面、背面、側面，每列 4 格待機（呼吸與眨眼）加 6 格走路。所有面向統一按水平朝向鏡像，接近純上下時保留前次左右方向。走路每一格都有一隻腳著地、左右腳輪流抬起，身體只上下起伏。帽尖、衣襬、持杖手與杖有分層延遲，雙靴保持間隔，步頻依實際移動速度調整。
 - **活動接縫**：帽簷下保留內襯，袖口與肩、袍內與靴口保留重疊。所有方向的待機與跑步都不能因分層位移而透出背景；保留帽尖彎折、杖叉及雙靴之間的刻意留白。
 - **手持物件**：角色本體、武器、握持手分層。`mage_atlas.png` 只含角色本體，`mage_hand_atlas.png` 是握持手圖集；`mage_staff.png` 是獨立法杖。`HeldWeapon` 依 `WeaponVisual` 的貼圖、握點及可選光源掛到手部，`Player.equip_weapon()` 可替換法杖、魔導書外觀或卸下。換裝不重畫角色圖集，三層共用鏡像、俯角補償與最近取樣，手指位於武器前方。`mage_idle.png` 僅作完整造型參考。
 - **產生方式**：照 A5，角色圖由 `tools/gen_character.gd` 這類產生器輸出，不手改 PNG。
