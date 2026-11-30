@@ -335,5 +335,49 @@ func _run() -> void:
 	await _check_village_seasons()
 	_check_character_normal_and_material_maps()
 	await _check_runtime_weather_season_and_character_shader()
+	await _check_cold_weather_is_snow()
 	print("season/weather/lighting: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+## 天冷的場景（冬天的村莊、雪原）遇到「雨」這個天氣，落下來的是雪：沒有雨絲、水窪與潮濕。
+func _check_cold_weather_is_snow() -> void:
+	var main: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	for i in 3:
+		await physics_frame
+	var tod: TimeOfDay = main.get("time_of_day")
+	main.call("set_season", "winter")
+	for i in 3:
+		await physics_frame
+	tod.set_weather("rain", true)
+	await process_frame
+	var storm := get_nodes_in_group("snow_only")
+	var rain_off := true
+	for n: GPUParticles3D in get_nodes_in_group("rain_only"):
+		rain_off = rain_off and not n.emitting
+	_check(tod.is_snowing() and tod.weather_label() == "雪", "冬天的雨天顯示為雪")
+	_check(is_zero_approx(tod.rain_wetness) and is_zero_approx(tod.rain_intensity) and is_equal_approx(tod.snow_intensity, 1.0),
+		"下雪時沒有雨的潮濕與強度，改記在 snow_intensity")
+	_check(storm.size() == 1 and (storm[0] as GPUParticles3D).emitting and rain_off, "下雪時開大雪粒子、關雨絲與水花")
+	tod.set_weather("clear", true)
+	await process_frame
+	_check(not tod.is_snowing() and tod.weather_label() == "晴" and not (storm[0] as GPUParticles3D).emitting
+		and is_zero_approx(tod.snow_intensity), "放晴後大雪停止")
+	main.call("set_season", "summer")
+	for i in 3:
+		await physics_frame
+	tod.set_weather("rain", true)
+	await process_frame
+	_check(not tod.is_snowing() and tod.weather_label() == "雨" and is_equal_approx(tod.rain_intensity, 1.0)
+		and get_nodes_in_group("snow_only").is_empty(), "夏天的雨天仍然是雨")
+	tod.set_weather("clear", true)
+	main.call("switch_scene", "snow")
+	for i in 3:
+		await physics_frame
+	tod.set_weather("rain", true)
+	await process_frame
+	_check(tod.is_snowing() and is_zero_approx(tod.rain_intensity), "雪原場景的壞天氣也是雪")
+	tod.set_weather("clear", true)
+	main.queue_free()
+	await process_frame

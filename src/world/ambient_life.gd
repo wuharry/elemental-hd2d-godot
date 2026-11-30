@@ -267,6 +267,40 @@ static func snowfall() -> GPUParticles3D:
 	return tag(p, "snowfall")
 
 
+## 大雪：天冷的場景遇到壞天氣時取代雨。比平常的飄雪密、雪片大、被風吹得更斜。
+## 加入 "snow_only" 群組，由 TimeOfDay 隨天氣開關。
+static func snowstorm() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 2600
+	p.lifetime = 4.2
+	p.preprocess = 4.2
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-48, -14, -36), Vector3(96, 20, 72))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(38, 0.5, 26)
+	pm.direction = Vector3(0.55, -1, 0.15)
+	pm.spread = 16.0
+	pm.initial_velocity_min = 2.6
+	pm.initial_velocity_max = 4.4
+	pm.gravity = Vector3(0.9, -0.6, 0.1)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.9
+	pm.turbulence_noise_scale = 2.4
+	pm.scale_min = 0.7
+	pm.scale_max = 1.6
+	p.process_material = pm
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.075, 0.075, 0.075)
+	# 帶一點自發光：夜裡雪片仍是灰白色，不會被夜晚環境光染成一顆顆深藍。
+	mesh.material = Mats.emissive(Color("#dfe8f6"), 0.3)
+	p.draw_pass_1 = mesh
+	p.position = Vector3(-4.0, 11.0, 0)
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.add_to_group("snow_only")
+	return tag(p, "snowfall")
+
+
 ## 春季隨風飄過全村的粉白櫻花花瓣。
 static func petals() -> GPUParticles3D:
 	var p := GPUParticles3D.new()

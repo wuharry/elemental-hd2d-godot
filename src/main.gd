@@ -282,7 +282,7 @@ func _update_window_title() -> void:
 	if world.def.supports_seasons:
 		suffix += " · " + SceneDef.SEASON_LABELS[current_season]
 	if world.def.outer_ground and time_of_day.weather == "rain":
-		suffix += " · 雨"
+		suffix += " · " + time_of_day.weather_label()
 	DisplayServer.window_set_title("elemental-hd2d-godot — " + suffix)
 
 

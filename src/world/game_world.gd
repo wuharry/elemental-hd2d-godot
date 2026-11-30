@@ -110,6 +110,8 @@ func _ambient() -> void:
 	if def.outer_ground:
 		add_child(AmbientLife.rain())
 		add_child(AmbientLife.rain_splashes())
+		if a.get("snow", false):
+			add_child(AmbientLife.snowstorm())
 	var leaf_ramp: Array = a.get("leaf_ramp", [])
 	var leaf_amount: int = int(a.get("leaf_amount", 14))
 	for p in leaf_emitters:

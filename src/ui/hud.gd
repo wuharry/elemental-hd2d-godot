@@ -334,7 +334,8 @@ func _draw_hud() -> void:
 				_draw_button(w, SEASON_COLORS[s] if on else Color("#453d54"), SceneDef.SEASON_LABELS[s], 20, on)
 			"weather":
 				var rain_on: bool = _tod.weather == "rain"
-				_draw_button(w, Color("#5fb0f6") if rain_on else Color("#453d54"), TimeOfDay.WEATHER_LABELS[_tod.weather], 20, rain_on)
+				var weather_color := Color("#8fb6d6") if _tod.is_snowing() else Color("#5fb0f6")
+				_draw_button(w, weather_color if rain_on else Color("#453d54"), _tod.weather_label(), 20, rain_on)
 			"interact":
 				_draw_tablet(w, _interaction, INTERACTION_LABELS[_interaction])
 	if _toast_time > 0.0:

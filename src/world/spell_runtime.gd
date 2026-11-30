@@ -370,7 +370,10 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			_credit(context)
 		fx.cast_circle(Elements.Type.WATER, player.global_position)
 		_ring(player.global_position, Elements.Type.WATER, 1.8)
-		feedback.emit("降雨：露天目標逐漸潮濕、熄滅燃燒；R 可切回晴天")
+		if time_of_day.is_snowing():
+			feedback.emit("天冷，雨落下來成了雪：不會弄濕目標；R 可切回晴天")
+		else:
+			feedback.emit("降雨：露天目標逐漸潮濕、熄滅燃燒；R 可切回晴天")
 		return
 	var element: int = spell["dominant"]
 	# 出杖點可能比角色碰撞半徑更靠前；先檢查身體到出杖點，不能穿過薄牆。

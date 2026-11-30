@@ -10,6 +10,8 @@ const ORDER := ["morning", "day", "dusk", "night"]
 const LABELS := {"morning": "晨", "day": "日", "dusk": "昏", "night": "夜"}
 const WEATHERS := ["clear", "rain"]
 const WEATHER_LABELS := {"clear": "晴", "rain": "雨"}
+## 天冷的場景（冬天的村莊、雪原）裡，「雨」這個天氣落下來的是雪。
+const SNOW_LABEL := "雪"
 const REFLECTION_SUN_LAYER := 1 << 3
 const MAIN_SUN_LAYER := 1 << 4
 const REFLECTION_CAPTURE_DISTANCE := 40.0
@@ -156,6 +158,9 @@ var current := "day"
 var weather := "clear"
 var rain_wetness := 0.0
 var rain_intensity := 0.0
+## 降雪強度 0–1。下雪時 rain_wetness 與 rain_intensity 都是 0：沒有雨絲、水窪和漣漪。
+var snow_intensity := 0.0
+var _cold := false
 var _scene_id := "village"
 var _season := "summer"
 var _outdoor := true
@@ -270,8 +275,18 @@ func apply_scene(def: SceneDef) -> void:
 	_scene_id = def.id
 	_season = def.season if def.supports_seasons else "summer"
 	_outdoor = def.outer_ground
+	_cold = _season == "winter" or bool(def.ambient.get("snow", false))
 	_presets = resolve(_scene_id, _season, weather, _outdoor)
 	set_time(current, true)
+
+
+## 目前的壞天氣是不是雪：露天、天冷，而且天氣是「雨」。陰天的光影照用雨天那一套。
+func is_snowing() -> bool:
+	return weather == "rain" and _cold and _outdoor
+
+
+func weather_label() -> String:
+	return SNOW_LABEL if is_snowing() else WEATHER_LABELS[weather]
 
 
 func set_weather(weather_name: String, instant: bool = false) -> void:
@@ -290,6 +305,7 @@ func toggle_weather(instant: bool = false) -> void:
 func _exit_tree() -> void:
 	rain_wetness = 0.0
 	rain_intensity = 0.0
+	snow_intensity = 0.0
 	RenderingServer.global_shader_parameter_set("rain_wetness", 0.0)
 	RenderingServer.global_shader_parameter_set("rain_intensity", 0.0)
 
@@ -365,8 +381,15 @@ func _apply(p: Dictionary) -> void:
 		m.emission_energy_multiplier = p["lamps"] * 5.0
 	rain_wetness = float(p["rain_wetness"]) if _outdoor else 0.0
 	rain_intensity = float(p["rain_intensity"]) if _outdoor else 0.0
+	# 天冷時同一份天氣強度改用來下雪；雨的兩個數值歸零，地面不積水、不起漣漪。
+	snow_intensity = 0.0
+	if _cold and _outdoor:
+		snow_intensity = rain_intensity
+		rain_wetness = 0.0
+		rain_intensity = 0.0
 	RenderingServer.global_shader_parameter_set("rain_wetness", rain_wetness)
 	RenderingServer.global_shader_parameter_set("rain_intensity", rain_intensity)
+	var snowing := snow_intensity > 0.15
 	var raining := rain_intensity > 0.15
 	if is_inside_tree():
 		for l in get_tree().get_nodes_in_group("warm_lights"):
@@ -377,8 +400,10 @@ func _apply(p: Dictionary) -> void:
 			(n as GPUParticles3D).emitting = p["night"] > 0.3 and not raining
 		for n in get_tree().get_nodes_in_group("rain_only"):
 			(n as GPUParticles3D).emitting = raining
+		for n in get_tree().get_nodes_in_group("snow_only"):
+			(n as GPUParticles3D).emitting = snowing
 		for n in get_tree().get_nodes_in_group("dry_only"):
 			if n is GPUParticles3D:
-				(n as GPUParticles3D).emitting = not raining
+				(n as GPUParticles3D).emitting = not (raining or snowing)
 			elif n is Node3D:
-				(n as Node3D).visible = not raining
+				(n as Node3D).visible = not (raining or snowing)
