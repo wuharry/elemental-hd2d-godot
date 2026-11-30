@@ -4,24 +4,40 @@ extends Node3D
 ## 三個固定容量的 MultiMesh（空中看板、地面貼花、光束方塊）加一小池無陰影點光；
 ## 不逐顆建立或刪除節點。粒子尺寸逐格取整到 1/32 公尺的像素，形狀在 fx_particle.gdshader。
 
-enum Shape { DOT, STAR, STREAK, DROP, PUFF, RING, LEAF, FLAME, SHARD, CHUNK, BUBBLE, RUNE, SPLAT, SHOCK, BOLT, SNOW }
+## 16 以後是序列幀（assets/fx/flipbooks.png 的列），由生命進度播完 8 格。
+enum Shape { DOT, STAR, STREAK, DROP, PUFF, RING, LEAF, FLAME, SHARD, CHUNK, BUBBLE, RUNE, SPLAT, SHOCK, BOLT, SNOW,
+	FB_FIRE, FB_SMOKE, FB_SPLASH, FB_FROST, FB_SPARK, FB_SWIRL, FB_BLAST, FB_BLOOM }
+enum Warp { HEAT, SHOCK }
 enum Family { FIRE, WATER, ICE, SPARK, EARTH, ARCANE, LIFE, VAPOR }
 
 const PX := 1.0 / 32.0
 const MAX_AIR := 720
 const MAX_GROUND := 48
+const MAX_WARP := 32
 const MAX_SEGMENTS := 192
 const MAX_LIGHTS := 6
+const MAX_SPARK_BURSTS := 6
+const SPARK_LIFETIME := 0.66
+const SPARK_FLOOR_THICKNESS := 2.0
 const GROUND_Y := 0.045
-const SMOKE := Color(0.05, 0.042, 0.05)
-const SMOKE_END := Color(0.016, 0.014, 0.02)
+## 黑煙刻意壓得很暗：亮的火焰旁邊要有夠暗的東西，對比才出得來。
+const SMOKE := Color(0.03, 0.025, 0.03)
+const SMOKE_END := Color(0.008, 0.007, 0.01)
+const DUST := Color(0.36, 0.27, 0.18)
+const DUST_END := Color(0.12, 0.09, 0.07)
 
+var _profile: GraphicsProfile
 var _air: Pool
 var _ground: Pool
+var _warp: Pool
 var _seg_multi: MultiMesh
 var _seg_buffer := PackedFloat32Array()
 var _segs: Array[Dictionary] = []
 var _lights: Array[Dictionary] = []
+var _sparks: Array[Dictionary] = []
+var _spark_floor: GPUParticlesCollisionBox3D
+var _spark_trail_mat: StandardMaterial3D
+var _spark_warmed_up := false
 var _beams: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _reach := 0.0
@@ -169,12 +185,15 @@ class Pool:
 		multi.visible_instance_count = count
 
 
-func _init() -> void:
+func _init(profile: GraphicsProfile = null) -> void:
 	name = "SpellFx"
+	_profile = profile if profile != null else GraphicsProfile.current()
 	_air = Pool.new(MAX_AIR, false)
 	_ground = Pool.new(MAX_GROUND, true)
 	_add_instance("AirParticles", _air.multi, Mats.fx_particle(false))
 	_add_instance("GroundDecals", _ground.multi, Mats.fx_particle(true))
+	_warp = Pool.new(MAX_WARP, false)
+	_add_instance("HeatWarp", _warp.multi, Mats.fx_distort())
 	_seg_multi = MultiMesh.new()
 	_seg_multi.transform_format = MultiMesh.TRANSFORM_3D
 	_seg_multi.use_colors = true
@@ -196,6 +215,126 @@ func _init() -> void:
 		light.add_to_group("magic_lights")
 		add_child(light)
 		_lights.append({"light": light, "energy": 0.0, "age": 0.0, "life": 0.0})
+	_build_spark_pool()
+
+
+func _ready() -> void:
+	if _profile.supports_gpu_particles and DisplayServer.get_name() != "headless":
+		warmup_sparks()
+
+
+func _build_spark_pool() -> void:
+	# 厚 2.0 m 地板粒子碰撞盒，頂面貼齊地面 y = 0.0，避免高速火花單幀穿隧。
+	_spark_floor = GPUParticlesCollisionBox3D.new()
+	_spark_floor.name = "SparkFloorCollider"
+	_spark_floor.size = Vector3(120.0, SPARK_FLOOR_THICKNESS, 120.0)
+	_spark_floor.position = Vector3(0.0, -SPARK_FLOOR_THICKNESS * 0.5, 0.0)
+	_spark_floor.cull_mask = 0xffffffff
+	_spark_floor.visible = _profile.supports_gpu_particles and _profile.spark_collision_enabled
+	add_child(_spark_floor)
+
+	_spark_trail_mat = StandardMaterial3D.new()
+	_spark_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_spark_trail_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_spark_trail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_spark_trail_mat.vertex_color_use_as_albedo = true
+	_spark_trail_mat.use_particle_trails = true
+
+	var offsets := PackedFloat32Array([0.0, 0.12, 0.62, 1.0])
+	var transparent := PackedColorArray([
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+	])
+	for i in MAX_SPARK_BURSTS:
+		var p := GPUParticles3D.new()
+		p.name = "SparkBurst%d" % i
+		p.layers = GraphicsProfile.VFX_SPARK_LAYER
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.visibility_aabb = AABB(Vector3(-8.0, -2.0, -8.0), Vector3(16.0, 10.0, 16.0))
+		p.lifetime = SPARK_LIFETIME
+		p.one_shot = true
+		p.explosiveness = 0.94
+		p.randomness = 0.38
+		p.fixed_fps = _profile.spark_fixed_fps
+		p.emitting = false
+
+		var proc := ParticleProcessMaterial.new()
+		proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		proc.emission_sphere_radius = 0.22
+		proc.direction = Vector3.UP
+		proc.spread = 60.0
+		proc.initial_velocity_min = 4.6
+		proc.initial_velocity_max = 10.4
+		proc.gravity = Vector3(0.0, -22.0, 0.0)
+		proc.damping_min = 1.2
+		proc.damping_max = 2.4
+		if _profile.spark_collision_enabled:
+			proc.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+			proc.collision_bounce = 0.54
+			proc.collision_friction = 0.20
+		else:
+			proc.collision_mode = ParticleProcessMaterial.COLLISION_DISABLED
+
+		var grad := Gradient.new()
+		grad.colors = transparent
+		grad.offsets = offsets
+		var ramp_tex := GradientTexture1D.new()
+		ramp_tex.gradient = grad
+		ramp_tex.use_hdr = true
+		proc.color_ramp = ramp_tex
+
+		if _profile.supports_gpu_particles:
+			p.amount = maxi(_profile.spark_burst_count, 1)
+			p.trail_enabled = true
+			p.trail_lifetime = _profile.spark_trail_lifetime
+			p.process_material = proc
+			var ribbon := RibbonTrailMesh.new()
+			ribbon.shape = _profile.spark_ribbon_shape
+			ribbon.size = _profile.spark_ribbon_size()
+			ribbon.sections = 3
+			ribbon.section_length = 0.055
+			ribbon.section_segments = 1
+			ribbon.material = _spark_trail_mat
+			p.draw_pass_1 = ribbon
+		else:
+			p.visible = false
+
+		add_child(p)
+		_sparks.append({"node": p, "proc": proc, "grad": grad, "age": 0.0, "life": 0.0})
+
+
+## 進場以隱形 ADD 零亮度爆發預熱 GPU 管線（PSO），減少手機首次放招卡頓。
+func warmup_sparks() -> void:
+	if _spark_warmed_up or not _profile.supports_gpu_particles or _sparks.is_empty():
+		return
+	_spark_warmed_up = true
+	var slot: Dictionary = _sparks[0]
+	var grad: Gradient = slot["grad"]
+	grad.colors = PackedColorArray([
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0),
+	])
+	var p: GPUParticles3D = slot["node"]
+	p.position = Vector3(0.0, 0.5, 0.0)
+	p.amount_ratio = 0.08
+	p.restart()
+	p.emitting = true
+
+
+func graphics_profile() -> GraphicsProfile:
+	return _profile
+
+
+func active_spark_bursts() -> int:
+	var active := 0
+	for slot in _sparks:
+		if float(slot["life"]) > 0.0:
+			active += 1
+	return active
 
 
 func _add_instance(label: String, multi: MultiMesh, material: Material) -> void:
@@ -286,6 +425,114 @@ static func hdr(c: Color, gain: float) -> Color:
 	return Color(l.r * gain, l.g * gain, l.b * gain, 1.0)
 
 
+## 雙平台安全 HDR（<= 1.95）核心白化絲帶火花色階：[白熱核心, 高飽和中段, 深色尾段, 透明收尾]。
+static func spark_ramp(e: int) -> PackedColorArray:
+	var core: Color
+	var mid: Color
+	var tail: Color
+	match e:
+		Elements.Type.FIRE, Elements.Type.LAVA:
+			core = Color(1.95, 1.55, 0.72, 1.0)
+			mid = Color(1.90, 0.58, 0.08, 1.0)
+			tail = Color(1.15, 0.18, 0.02, 1.0)
+		Elements.Type.LIGHTNING:
+			core = Color(1.68, 1.38, 1.95, 1.0)
+			mid = Color(1.18, 0.36, 1.92, 1.0)
+			tail = Color(0.62, 0.14, 1.25, 1.0)
+		Elements.Type.ARCANE, Elements.Type.MAGIC_CRYSTAL:
+			core = Color(1.95, 1.18, 1.58, 1.0)
+			mid = Color(1.88, 0.24, 0.72, 1.0)
+			tail = Color(0.92, 0.08, 0.55, 1.0)
+		Elements.Type.ICE, Elements.Type.CRYSTAL:
+			core = Color(1.32, 1.92, 1.95, 1.0)
+			mid = Color(0.28, 1.48, 1.92, 1.0)
+			tail = Color(0.08, 0.65, 1.28, 1.0)
+		Elements.Type.PLASMA:
+			core = Color(1.95, 1.48, 1.95, 1.0)
+			mid = Color(1.68, 0.42, 1.92, 1.0)
+			tail = Color(0.95, 0.16, 1.28, 1.0)
+		Elements.Type.LIGHT:
+			core = Color(1.95, 1.90, 1.45, 1.0)
+			mid = Color(1.92, 1.52, 0.52, 1.0)
+			tail = Color(1.25, 0.85, 0.16, 1.0)
+		Elements.Type.EARTH, Elements.Type.METAL:
+			core = Color(1.95, 1.72, 1.18, 1.0)
+			mid = Color(1.65, 1.05, 0.38, 1.0)
+			tail = Color(0.95, 0.52, 0.16, 1.0)
+		Elements.Type.SUPERCONDUCT:
+			core = Color(1.45, 1.78, 1.95, 1.0)
+			mid = Color(0.48, 1.12, 1.92, 1.0)
+			tail = Color(0.18, 0.52, 1.32, 1.0)
+		Elements.Type.MAGNETISM:
+			core = Color(1.95, 1.35, 1.72, 1.0)
+			mid = Color(1.85, 0.32, 0.92, 1.0)
+			tail = Color(1.05, 0.12, 0.52, 1.0)
+		Elements.Type.WATER:
+			core = Color(1.38, 1.88, 1.95, 1.0)
+			mid = Color(0.26, 1.24, 1.90, 1.0)
+			tail = Color(0.08, 0.54, 1.15, 1.0)
+		Elements.Type.POISON:
+			core = Color(1.68, 1.95, 1.05, 1.0)
+			mid = Color(0.86, 1.82, 0.24, 1.0)
+			tail = Color(0.36, 0.96, 0.08, 1.0)
+		Elements.Type.LIFE, Elements.Type.WOOD:
+			core = Color(1.52, 1.95, 1.28, 1.0)
+			mid = Color(0.44, 1.78, 0.68, 1.0)
+			tail = Color(0.16, 0.92, 0.32, 1.0)
+		_:
+			var pal := palette(e)
+			var c_hi := Color.WHITE.lerp(pal[1], 0.45)
+			var c_mid := pal[0]
+			core = Color(c_hi.r * 1.95, c_hi.g * 1.95, c_hi.b * 1.95, 1.0)
+			mid = Color(c_mid.r * 1.88, c_mid.g * 1.88, c_mid.b * 1.88, 1.0)
+			tail = Color(c_mid.r * 1.05, c_mid.g * 1.05, c_mid.b * 1.05, 1.0)
+	core = GraphicsProfile.clamp_hdr(core)
+	mid = GraphicsProfile.clamp_hdr(mid)
+	tail = GraphicsProfile.clamp_hdr(tail)
+	var fade := Color(tail.r * 0.2, tail.g * 0.2, tail.b * 0.2, 0.0)
+	return PackedColorArray([core, mid, tail, fade])
+
+
+## 從物件池取一格發射像素寬度彈跳火花（只負責純視覺演出，零節點生滅）。
+func spark_burst(e: int, at: Vector3, power := 1.0) -> void:
+	if not _profile.supports_gpu_particles or _sparks.is_empty():
+		return
+	if power < 0.4 or family(e) == Family.VAPOR:
+		return
+	var best: Dictionary = _sparks[0]
+	for slot in _sparks:
+		if float(slot["life"]) - float(slot["age"]) < float(best["life"]) - float(best["age"]):
+			best = slot
+	if _spark_floor != null:
+		_spark_floor.position = Vector3(at.x, -SPARK_FLOOR_THICKNESS * 0.5, at.z)
+	var proc: ParticleProcessMaterial = best["proc"]
+	var fam := family(e)
+	if fam == Family.LIFE:
+		proc.initial_velocity_min = 3.2
+		proc.initial_velocity_max = 7.4
+		proc.gravity = Vector3(0.0, -13.0, 0.0)
+		proc.collision_bounce = 0.28
+	elif fam == Family.WATER:
+		proc.initial_velocity_min = 3.6
+		proc.initial_velocity_max = 8.4
+		proc.gravity = Vector3(0.0, -20.0, 0.0)
+		proc.collision_bounce = 0.32
+	else:
+		proc.initial_velocity_min = 4.6
+		proc.initial_velocity_max = 10.4
+		proc.gravity = Vector3(0.0, -22.0, 0.0)
+		proc.collision_bounce = 0.54
+	var grad: Gradient = best["grad"]
+	grad.colors = spark_ramp(e)
+	var p: GPUParticles3D = best["node"]
+	p.position = Vector3(at.x, maxf(at.y, 0.22), at.z)
+	p.amount_ratio = clampf(power, 0.45, 1.0)
+	p.restart()
+	p.emitting = true
+	best["age"] = 0.0
+	best["life"] = SPARK_LIFETIME
+
+
 # ---------- 低階發射 ----------
 
 func emit(shape: int, at: Vector3, velocity: Vector3, seconds: float, px0: float, px1: float,
@@ -297,6 +544,12 @@ func emit(shape: int, at: Vector3, velocity: Vector3, seconds: float, px0: float
 func decal(shape: int, at: Vector3, seconds: float, px0: float, px1: float, from: Color, to: Color, spin := 0.0) -> void:
 	_ground.add(shape, Vector3(at.x, GROUND_Y, at.z), Vector3.ZERO, seconds, px0, px1, from, to, 0.0, 0.0,
 		false, spin, _rng.randf() * TAU, _rng.randf())
+
+
+## 熱浪或衝擊波：把後方畫面推開幾個像素。strength 1 約等於最多 7 格位移。
+func warp(kind: int, at: Vector3, velocity: Vector3, seconds: float, px0: float, px1: float, strength := 1.0) -> void:
+	_warp.add(kind, at, velocity, seconds, px0, px1, Color(strength, 0, 0), Color(strength * 0.4, 0, 0), 0.0, 0.5,
+		false, 0.0, 0.0, _rng.randf())
 
 
 func segment(a: Vector3, b: Vector3, width: float, from: Color, to: Color, seconds: float) -> void:
@@ -331,6 +584,7 @@ func _process(delta: float) -> void:
 	_tick_beams(delta)
 	_air.update(delta, right, up)
 	_ground.update(delta, right, up)
+	_warp.update(delta, right, up)
 	_update_segments(delta)
 	for slot in _lights:
 		if float(slot["life"]) <= 0.0:
@@ -344,6 +598,14 @@ func _process(delta: float) -> void:
 			light.visible = false
 		else:
 			light.light_energy = float(slot["energy"]) * (1.0 - t) * (1.0 - t)
+	for slot in _sparks:
+		if float(slot["life"]) <= 0.0:
+			continue
+		slot["age"] = float(slot["age"]) + delta
+		if float(slot["age"]) >= float(slot["life"]):
+			slot["life"] = 0.0
+			slot["age"] = 0.0
+			(slot["node"] as GPUParticles3D).emitting = false
 
 
 func _update_segments(delta: float) -> void:
@@ -427,16 +689,35 @@ func _fan(dir: Vector3, spread: float) -> Vector3:
 
 # ---------- 施法起手 ----------
 
-## 杖尖的小爆閃：一圈擴散環、往前噴的火花，和一下很快熄掉的局部光。
+## 杖尖的爆閃：一小團白熱的爆心、擴散環、往前噴的火花，和一下很快熄掉的局部光。
 func muzzle(e: int, at: Vector3, dir: Vector3) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.6)
 	var mid := hdr(pal[0], 1.5)
-	emit(Shape.RING, at, dir * 0.6, 0.16, 4, 15, hot, mid)
-	for i in 8:
-		emit(Shape.STAR if i % 3 == 0 else Shape.DOT, at, _fan(dir, 0.55) * _r(2.5, 6.0), _r(0.14, 0.3),
-			4 if i % 3 == 0 else 2, 1, hot, mid, 0.0, 4.5)
-	flash(at, pal[0].lerp(pal[1], 0.4), 1.3, 2.4, 0.18)
+	emit(_body(e), at + dir * 0.1, dir * 1.2, 0.2, 12, 24, hdr(pal[1], 1.7), mid)
+	emit(Shape.RING, at, dir * 0.6, 0.16, 4, 17, hot, mid)
+	for i in 10:
+		emit(Shape.STAR if i % 3 == 0 else Shape.DOT, at, _fan(dir, 0.55) * _r(2.5, 6.5), _r(0.14, 0.3),
+			5 if i % 3 == 0 else 2, 1, hot, mid, 0.0, 4.5)
+	flash(at, pal[0].lerp(pal[1], 0.4), 1.6, 2.6, 0.18)
+
+
+## 每個元素家族的主體序列幀。
+func _body(e: int) -> int:
+	match family(e):
+		Family.FIRE:
+			return Shape.FB_BLAST
+		Family.WATER:
+			return Shape.FB_SPLASH
+		Family.ICE:
+			return Shape.FB_FROST
+		Family.SPARK:
+			return Shape.FB_SPARK
+		Family.EARTH, Family.VAPOR:
+			return Shape.FB_SMOKE
+		Family.LIFE:
+			return Shape.FB_BLOOM
+	return Shape.FB_SWIRL
 
 
 ## 腳下一閃即逝的像素法陣，讓出手有預備動作；不留在地上。
@@ -448,38 +729,44 @@ func cast_circle(e: int, feet: Vector3) -> void:
 # ---------- 飛行物尾跡 ----------
 
 ## step 是這一格飛過的距離；發射點沿這段路徑打散，尾跡才不會一格一團。
+## 四層：序列幀主體、白熱亮芯（主體自己的亮度階）、飛濺與黑煙、熱浪扭曲（色光由飛行物自己帶）。
 func trail(e: int, head: Vector3, dir: Vector3, delta: float, step := 0.0) -> void:
 	var at := head - dir * _r(0.0, step)
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.4)
 	var mid := hdr(pal[0], 1.5)
 	var low := hdr(pal[0].darkened(0.5), 0.9)
+	var body := hdr(pal[0].lerp(pal[1], 0.45), 1.5 + 0.2)
+	var ember := hdr(pal[0].darkened(0.35), 0.8)
 	match family(e):
 		Family.FIRE:
-			for i in _n(72.0 * delta):
-				emit(Shape.FLAME, at + _sphere() * 0.12, -dir * _r(0.6, 2.2) + Vector3.UP * _r(0.4, 1.1) + _sphere() * 0.4,
-					_r(0.26, 0.46), _r(7, 11), 2, hot, low)
-			for i in _n(28.0 * delta):
+			for i in _n(64.0 * delta):
+				emit(Shape.FB_FIRE, at + _sphere() * 0.12, -dir * _r(0.4, 1.8) + Vector3.UP * _r(0.5, 1.3) + _sphere() * 0.3,
+					_r(0.32, 0.55), _r(13, 18), _r(22, 30), body, ember, 0.0, 1.0)
+			for i in _n(30.0 * delta):
 				emit(Shape.DOT, at + _sphere() * 0.1, -dir * _r(0.5, 2.0) + _sphere() * 1.2 + Vector3.UP * 1.2,
 					_r(0.35, 0.65), 2, 1, hot, mid, 3.5)
-			for i in _n(15.0 * delta):
-				emit(Shape.PUFF, at - dir * 0.3 + _sphere() * 0.1, Vector3.UP * _r(0.5, 1.0) + _sphere() * 0.25,
-					_r(0.45, 0.8), 5, 13, SMOKE, SMOKE_END, 0.0, 1.2)
+			for i in _n(16.0 * delta):
+				emit(Shape.FB_SMOKE, at - dir * 0.35 + _sphere() * 0.1, Vector3.UP * _r(0.6, 1.2) + _sphere() * 0.25,
+					_r(0.6, 1.0), 12, _r(24, 32), SMOKE, SMOKE_END, 0.0, 1.0)
+			for i in _n(10.0 * delta):
+				warp(Warp.HEAT, at, Vector3.UP * 0.8, 0.4, 26, 44, 0.8)
 		Family.EARTH:
-			for i in _n(42.0 * delta):
-				emit(Shape.PUFF, at - dir * 0.2 + _sphere() * 0.14, _sphere() * 0.35 + Vector3.UP * 0.3,
-					_r(0.4, 0.7), 5, 14, hdr(Color("#b39a78"), 0.8), hdr(Color("#6f6152"), 0.55), 0.0, 1.5)
+			for i in _n(34.0 * delta):
+				emit(Shape.FB_SMOKE, at - dir * 0.2 + _sphere() * 0.14, _sphere() * 0.35 + Vector3.UP * 0.3,
+					_r(0.45, 0.8), 10, _r(20, 28), DUST, DUST_END, 0.0, 1.5)
 			for i in _n(22.0 * delta):
 				emit(Shape.CHUNK, at + _sphere() * 0.16, -dir * _r(0.5, 1.5) + _sphere() * 1.0 + Vector3.UP * 1.5,
-					_r(0.4, 0.7), _r(3, 5), 2, hdr(Color("#a08a70"), 1.0), hdr(Color("#5f5248"), 0.8), 9.0, 0.0, false, _r(-8, 8))
+					_r(0.4, 0.7), _r(3, 5), 2, hdr(Color("#a08a70"), 1.0), hdr(Color("#3a322c"), 0.6), 9.0, 0.0, false, _r(-8, 8))
 		Family.SPARK:
-			for i in _n(26.0 * delta):
-				emit(Shape.BOLT, at + _sphere() * 0.14, Vector3.ZERO, _r(0.05, 0.11), _r(6, 10), _r(6, 10),
-					hot, mid, 0.0, 0.0, false, 0.001)
-			for i in _n(18.0 * delta):
+			for i in _n(22.0 * delta):
+				emit(Shape.FB_SPARK, at + _sphere() * 0.1, Vector3.ZERO, _r(0.1, 0.18), _r(14, 20), _r(18, 26), body, mid, 0.0, 0.0, false, 0.001)
+			for i in _n(20.0 * delta):
 				emit(Shape.DOT, at, -dir * _r(1.0, 3.0) + _sphere() * 1.5, _r(0.15, 0.3), 2, 1, hot, mid, 4.0)
 		_:
-			for i in _n(34.0 * delta):
+			for i in _n(26.0 * delta):
+				emit(_body(e), at + _sphere() * 0.08, -dir * _r(0.4, 1.4) + _sphere() * 0.3, _r(0.25, 0.45), _r(10, 14), _r(16, 22), body, low)
+			for i in _n(24.0 * delta):
 				emit(Shape.DOT, at + _sphere() * 0.08, -dir * _r(0.4, 1.4) + _sphere() * 0.4, _r(0.2, 0.42), _r(3, 5), 1, hot, low)
 			for i in _n(9.0 * delta):
 				emit(Shape.STAR, at + _sphere() * 0.16, _sphere() * 0.4, _r(0.25, 0.45), 5, 1, hot, mid)
@@ -488,73 +775,93 @@ func trail(e: int, head: Vector3, dir: Vector3, delta: float, step := 0.0) -> vo
 # ---------- 命中 ----------
 
 ## 命中爆點。power 1 是一般命中；較小的值給連鎖、餘波用。
+## 每個家族都是同一套層次：序列幀爆心（自帶白熱芯與暗色描邊）→ 飛濺碎屑 → 暗色的煙或殘痕 → 閃光與衝擊波扭曲。
 func impact(e: int, at: Vector3, power := 1.0) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.8)
 	var mid := hdr(pal[0], 1.6)
 	var low := hdr(pal[0].darkened(0.55), 0.8)
+	var body := hdr(pal[0].lerp(pal[1], 0.45), 1.6 + 0.2)
+	var ember := hdr(pal[0].darkened(0.4), 0.8)
 	var near_ground := at.y < 1.6
+	var big := minf(46.0 * power, 48.0)
 	emit(Shape.RING, at, Vector3.ZERO, 0.22, 6, 32.0 * power, hot, mid)
 	emit(Shape.STAR, at, Vector3.ZERO, 0.12, 26.0 * power, 7, hdr(pal[1], 3.4), hot)
 	if near_ground:
 		decal(Shape.SHOCK, at, 0.32, 10, 64.0 * power, hot, mid)
-	flash(at, pal[0].lerp(pal[1], 0.4), 2.4 * power, 3.4, 0.26)
+	flash(at, pal[0].lerp(pal[1], 0.4), 3.0 * power, 3.8, 0.28)
+	warp(Warp.SHOCK, at, Vector3.ZERO, 0.26, 20, 84.0 * power, power)
+	spark_burst(e, at, power)
 	var many := int(round(15.0 * power))
 	match family(e):
 		Family.FIRE:
-			# 先一團亮的爆心，再是外擴火舌、落地火星，最後留下往上飄的黑煙。
-			emit(Shape.PUFF, at, Vector3.ZERO, 0.2, 12, 34.0 * power, hdr(pal[1], 3.2), mid)
-			for i in many + 3:
-				emit(Shape.FLAME, at + _sphere() * 0.18, _dome() * _r(1.4, 4.2), _r(0.3, 0.58), _r(8, 13), 2, hot, low, -1.5, 2.2)
+			emit(Shape.FB_BLAST, at, Vector3.ZERO, 0.34, 26.0 * power, big, hdr(pal[0].lerp(pal[1], 0.6), 2.0), ember)
+			for i in many - 5:
+				emit(Shape.FB_FIRE, at + _sphere() * 0.2, _dome() * _r(1.2, 3.4), _r(0.38, 0.65), _r(14, 20), _r(24, 32), body, ember, -1.2, 2.4)
 			for i in many + 4:
 				emit(Shape.DOT, at, _dome() * _r(2.0, 6.0) + Vector3.UP * 1.5, _r(0.5, 1.0), _r(2, 3), 1, hot, mid, 7.0, 0.6)
 			for i in 7:
-				emit(Shape.PUFF, at + _sphere() * 0.25, Vector3.UP * _r(0.6, 1.4) + _sphere() * 0.6, _r(0.8, 1.3), 8, 21,
-					SMOKE, SMOKE_END, 0.0, 1.4)
+				emit(Shape.FB_SMOKE, at + _sphere() * 0.3, Vector3.UP * _r(0.7, 1.6) + _sphere() * 0.6, _r(1.0, 1.6), 16, _r(32, 44),
+					SMOKE, SMOKE_END, 0.0, 1.2)
+			warp(Warp.HEAT, at + Vector3.UP * 0.4, Vector3.UP * 0.9, 0.9, 40, 64, 1.0)
 			if near_ground:
-				decal(Shape.SPLAT, at, 2.6, 24.0 * power, 26.0 * power, Color(0.012, 0.01, 0.012), Color(0.02, 0.016, 0.018))
+				decal(Shape.SPLAT, at, 3.0, 26.0 * power, 28.0 * power, Color(0.006, 0.005, 0.006), Color(0.012, 0.01, 0.012))
 		Family.WATER:
+			emit(Shape.FB_SPLASH, at, Vector3.UP * 0.6, 0.4, 22.0 * power, big, body, mid)
+			for i in 4:
+				emit(Shape.FB_SPLASH, at + _sphere() * 0.3, _dome() * _r(0.8, 1.8), _r(0.3, 0.5), 10, _r(18, 26), body, mid, 3.0)
 			for i in many + 3:
 				emit(Shape.DROP, at, _dome() * _r(1.5, 3.6) + Vector3.UP * _r(1.5, 3.0), _r(0.4, 0.7), _r(5, 7), 3, hot, mid, 10.0, 0.0, true)
 			if near_ground:
 				for i in 3:
 					decal(Shape.RING, at + _disc(0.35), 0.35 + i * 0.12, 4, 20.0 + i * 8.0, hot, mid)
-				decal(Shape.SPLAT, at, 1.6, 20, 24, hdr(pal[0].darkened(0.35), 0.5), hdr(pal[0].darkened(0.5), 0.35))
+				decal(Shape.SPLAT, at, 1.8, 22, 26, hdr(pal[0].darkened(0.6), 0.3), hdr(pal[0].darkened(0.7), 0.2))
 		Family.ICE:
+			emit(Shape.FB_FROST, at, Vector3.ZERO, 0.42, 20.0 * power, big, hdr(pal[1], 1.5), mid, 0.0, 0.0, false, 0.6)
+			for i in 3:
+				emit(Shape.FB_FROST, at + _sphere() * 0.35, _sphere() * 0.6, _r(0.3, 0.5), 8, _r(16, 24), body, mid, 0.0, 0.0, false, _r(-2, 2))
 			for i in many - 2:
 				emit(Shape.SHARD, at, _dome() * _r(2.5, 5.5), _r(0.3, 0.55), _r(7, 10), 4, hot, mid, 6.0, 0.5, true)
 			for i in many:
 				emit(Shape.SNOW, at + _sphere() * 0.3, _sphere() * 0.8 + Vector3.UP * 0.3, _r(0.5, 1.0), 5, 3, hot, mid, 0.6, 1.0)
-			for i in 3:
-				emit(Shape.PUFF, at + _sphere() * 0.2, _sphere() * 0.5, _r(0.4, 0.7), 6, 13, hdr(pal[1], 0.8), hdr(pal[0], 0.5), 0.0, 1.5)
+			for i in 4:
+				emit(Shape.FB_SMOKE, at + _sphere() * 0.25, _sphere() * 0.5, _r(0.5, 0.8), 12, _r(24, 32), hdr(pal[1], 0.85), hdr(pal[0], 0.4), 0.0, 1.5)
 			if near_ground:
 				decal(Shape.SPLAT, at, 2.2, 22, 24, hdr(pal[1], 0.75), hdr(pal[0], 0.45))
 		Family.SPARK:
-			for i in many:
-				emit(Shape.BOLT, at + _sphere() * 0.35, Vector3.ZERO, _r(0.07, 0.17), _r(11, 19), _r(11, 19), hot, mid, 0.0, 0.0, false, 0.001)
+			for i in 3:
+				emit(Shape.FB_SPARK, at + _sphere() * 0.12, Vector3.ZERO, _r(0.14, 0.24), 22.0 * power, big, hdr(pal[1], 1.9), mid, 0.0, 0.0, false, 0.001)
+			for i in many - 6:
+				emit(Shape.BOLT, at + _sphere() * 0.4, Vector3.ZERO, _r(0.07, 0.17), _r(11, 19), _r(11, 19), hot, mid, 0.0, 0.0, false, 0.001)
 			for i in many + 2:
 				emit(Shape.DOT, at, _sphere() * _r(3.0, 7.5), _r(0.2, 0.42), _r(2, 3), 1, hot, mid, 8.0, 1.0)
+			if near_ground:
+				decal(Shape.SPLAT, at, 1.6, 16, 18, Color(0.008, 0.006, 0.012), Color(0.014, 0.01, 0.02))
 		Family.EARTH:
 			for i in many:
 				emit(Shape.CHUNK, at, _dome() * _r(1.5, 4.0) + Vector3.UP * _r(2.0, 3.5), _r(0.55, 0.9), _r(4, 8), 3,
-					hdr(Color("#a08a70"), 1.0), hdr(Color("#5f5248"), 0.8), 11.0, 0.0, false, _r(-9, 9))
-			for i in 9:
-				emit(Shape.PUFF, at + _sphere() * 0.25, _dome() * _r(0.6, 1.8), _r(0.6, 1.0), 8, 24,
-					hdr(Color("#b39a78"), 0.8), hdr(Color("#6f6152"), 0.5), 0.0, 1.8)
+					hdr(Color("#a08a70"), 1.0), hdr(Color("#3a322c"), 0.6), 11.0, 0.0, false, _r(-9, 9))
+			for i in 8:
+				emit(Shape.FB_SMOKE, at + _sphere() * 0.3, _dome() * _r(0.6, 1.8), _r(0.7, 1.2), 14, _r(30, 42), DUST, DUST_END, 0.0, 1.8)
 			for i in 5:
 				emit(Shape.DOT, at, _dome() * _r(2.0, 4.0), _r(0.3, 0.5), 2, 1, hot, mid, 6.0)
 			if near_ground:
-				decal(Shape.SPLAT, at, 2.6, 22.0 * power, 24.0 * power, Color(0.03, 0.025, 0.022), Color(0.04, 0.034, 0.03))
+				decal(Shape.SPLAT, at, 3.0, 24.0 * power, 26.0 * power, Color(0.014, 0.011, 0.01), Color(0.022, 0.018, 0.016))
 		Family.LIFE:
+			emit(Shape.FB_BLOOM, at, Vector3.UP * 0.4, 0.5, 16.0 * power, big * 0.8, body, mid)
+			for i in 5:
+				emit(Shape.FB_BLOOM, at + _sphere() * 0.4, Vector3.UP * _r(0.6, 1.4), _r(0.4, 0.7), 6, _r(12, 18), body, mid)
 			for i in many - 2:
 				emit(Shape.LEAF, at + _sphere() * 0.2, _sphere() * 0.9 + Vector3.UP * _r(0.8, 1.8), _r(0.7, 1.1), 5, 3, mid, low, 1.2, 1.0, false, _r(-5, 5))
 			for i in many:
 				emit(Shape.STAR, at + _sphere() * 0.3, Vector3.UP * _r(0.6, 1.6) + _sphere() * 0.4, _r(0.45, 0.85), 4, 1, hot, mid)
 		Family.VAPOR:
-			for i in many:
-				emit(Shape.PUFF, at + _sphere() * 0.2, _dome() * _r(0.8, 2.2), _r(0.55, 1.0), 6, 18, hdr(pal[1], 0.95), hdr(pal[0], 0.55), -0.6, 1.8)
+			for i in many - 4:
+				emit(Shape.FB_SMOKE, at + _sphere() * 0.25, _dome() * _r(0.8, 2.2), _r(0.7, 1.2), 14, _r(30, 44), hdr(pal[1], 0.85), hdr(pal[0], 0.4), -0.6, 1.8)
+			warp(Warp.HEAT, at + Vector3.UP * 0.3, Vector3.UP * 0.8, 0.8, 36, 60, 0.9)
 		_:
 			var ruby := hdr(pal[1], 2.2)
+			emit(Shape.FB_SWIRL, at, Vector3.ZERO, 0.45, 20.0 * power, big, hdr(pal[0], 1.7), hdr(pal[1], 1.0), 0.0, 0.0, false, 5.0)
 			for i in many + 2:
 				emit(Shape.STAR, at, _sphere() * _r(1.5, 3.8), _r(0.35, 0.7), 5, 1, hot if i % 2 == 0 else ruby, mid, 0.0, 3.0)
 			emit(Shape.RING, at, Vector3.ZERO, 0.32, 3, 30.0 * power, mid, low)
@@ -565,38 +872,56 @@ func impact(e: int, at: Vector3, power := 1.0) -> void:
 # ---------- 扇形噴射（水、冰、蒸汽） ----------
 
 ## reaches 是扇面各射線被牆擋住前的距離，粒子壽命依它截斷，不穿牆。
+## 主體是沿噴射方向邊飛邊放大的序列幀團，噴口密集所以最亮；外圍是細碎飛濺。
 func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, delta: float) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 1.9)
 	var mid := hdr(pal[0], 1.4)
 	var low := hdr(pal[0].darkened(0.4), 0.8)
+	var body := hdr(pal[0].lerp(pal[1], 0.45), 1.4 + 0.2)
+	var deep := hdr(pal[0].darkened(0.3), 0.9)
+	for i in _n(60.0 * delta):
+		emit(Shape.STAR, origin + _sphere() * 0.06, _fan(dir, 0.3) * _r(1.0, 3.0), 0.1, _r(7, 11), 3, hdr(pal[1], 3.0), hot)
 	match e:
 		Elements.Type.ICE:
-			for i in _n(210.0 * delta):
+			for i in _n(110.0 * delta):
+				var ray := _ray(dir, reaches, half_angle)
+				var speed := _r(7.0, 11.0)
+				emit(Shape.FB_FROST, origin + ray * 0.2, ray * speed + _sphere() * 0.4,
+					minf(_reach / speed * 1.1, 0.55), 8, _r(18, 26), body, deep, 0.0, 0.6, false, _r(-3, 3))
+			for i in _n(150.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				var speed := _r(9.0, 13.0)
 				emit(Shape.SHARD, origin + _sphere() * 0.08, ray * speed + Vector3.UP * _r(-0.3, 0.6),
 					minf(_reach / speed, 0.55), _r(7, 11), 5, hdr(pal[1], 2.2), mid, 0.0, 0.0, true)
-			for i in _n(170.0 * delta):
+			for i in _n(140.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				var speed := _r(4.0, 8.0)
 				emit(Shape.SNOW, origin + _sphere() * 0.1, ray * speed + _sphere() * 0.6,
 					minf(_reach / speed * 1.4, 0.7), _r(3, 5), 2, hot, mid, 0.5, 2.2)
-			for i in _n(64.0 * delta):
+			for i in _n(50.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
-				emit(Shape.PUFF, origin + ray * 0.3, ray * _r(4.0, 8.0), _r(0.4, 0.65), 6, 19,
-					hdr(pal[1], 0.9), hdr(pal[0], 0.5), 0.0, 2.6)
+				emit(Shape.FB_SMOKE, origin + ray * 0.3, ray * _r(4.0, 8.0), _r(0.45, 0.7), 10, _r(22, 30),
+					hdr(pal[1], 0.85), hdr(pal[0], 0.4), 0.0, 2.6)
 		Elements.Type.STEAM:
-			for i in _n(180.0 * delta):
+			for i in _n(170.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				var speed := _r(7.0, 12.0)
-				emit(Shape.PUFF, origin + ray * 0.2, ray * speed + Vector3.UP * _r(0.3, 1.2),
-					minf(_reach / speed * 2.4, 0.95), 7, _r(20, 30), hdr(pal[1], 0.82), hdr(pal[0], 0.5), -0.8, 2.4)
+				emit(Shape.FB_SMOKE, origin + ray * 0.2, ray * speed + Vector3.UP * _r(0.3, 1.2),
+					minf(_reach / speed * 2.4, 0.95), 10, _r(28, 42), hdr(pal[1], 0.7), hdr(pal[0], 0.35), -0.8, 2.4)
 			for i in _n(70.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				emit(Shape.DOT, origin, ray * _r(8.0, 12.0) + _sphere() * 0.5, _r(0.2, 0.4), _r(2, 3), 1, hdr(pal[1], 1.8), mid, 0.0, 1.5)
+			for i in _n(22.0 * delta):
+				var ray := _ray(dir, reaches, half_angle)
+				warp(Warp.HEAT, origin + ray * 0.5, ray * _r(4.0, 7.0), 0.45, 28, 52, 0.9)
 		_:
-			for i in _n(430.0 * delta):
+			for i in _n(120.0 * delta):
+				var ray := _ray(dir, reaches, half_angle)
+				var speed := _r(8.0, 12.0)
+				emit(Shape.FB_SPLASH, origin + ray * 0.2, ray * speed + Vector3.UP * _r(0.2, 1.2),
+					minf(_reach / speed * 1.1, 0.5), 9, _r(18, 28), body, deep, 4.0, 0.4)
+			for i in _n(300.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				var speed := _r(9.0, 13.0)
 				emit(Shape.STREAK, origin + _sphere() * 0.08, ray * speed + Vector3.UP * _r(0.1, 1.3),
@@ -604,9 +929,6 @@ func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, h
 			for i in _n(130.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				emit(Shape.DOT, origin, ray * _r(6.0, 11.0) + _sphere() * 0.9 + Vector3.UP * 1.0, _r(0.25, 0.5), _r(2, 4), 1, hdr(pal[1], 2.2), low, 9.0)
-			for i in _n(50.0 * delta):
-				var ray := _ray(dir, reaches, half_angle)
-				emit(Shape.PUFF, origin + ray * _r(0.3, 1.0), ray * _r(5.0, 9.0), _r(0.25, 0.4), 5, 13, hdr(pal[1], 1.2), hdr(pal[0], 0.7), 2.0, 2.0)
 			for i in _n(34.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
 				var at := origin + ray * _reach * _r(0.55, 1.0)
@@ -741,32 +1063,39 @@ func zone_ambient(e: int, center: Vector3, radius: float, delta: float) -> void:
 	var hot := hdr(pal[1], 2.3)
 	var mid := hdr(pal[0], 1.5)
 	var low := hdr(pal[0].darkened(0.5), 0.8)
+	var body := hdr(pal[0].lerp(pal[1], 0.45), 1.5 + 0.2)
+	var ember := hdr(pal[0].darkened(0.4), 0.8)
 	var area := radius * radius / 2.25
 	match e:
 		Elements.Type.FIRE:
-			for i in _n(55.0 * area * delta):
-				emit(Shape.FLAME, center + _disc(radius * 0.85) + Vector3.UP * 0.14, Vector3.UP * _r(0.9, 1.9), _r(0.38, 0.7), _r(8, 13), 2, hot, low)
-			for i in _n(9.0 * area * delta):
+			for i in _n(34.0 * area * delta):
+				emit(Shape.FB_FIRE, center + _disc(radius * 0.85) + Vector3.UP * 0.2, Vector3.UP * _r(0.9, 1.9), _r(0.45, 0.8), _r(14, 20), _r(24, 34), body, ember)
+			for i in _n(12.0 * area * delta):
 				emit(Shape.DOT, center + _disc(radius * 0.8) + Vector3.UP * 0.2, Vector3.UP * _r(1.5, 3.0) + _sphere() * 0.5, _r(0.5, 1.0), 2, 1, hot, mid, 1.0)
+			for i in _n(7.0 * area * delta):
+				emit(Shape.FB_SMOKE, center + _disc(radius * 0.7) + Vector3.UP * 0.8, Vector3.UP * _r(0.8, 1.4), _r(1.0, 1.5), 14, _r(28, 40), SMOKE, SMOKE_END, 0.0, 0.6)
 			for i in _n(4.0 * area * delta):
-				emit(Shape.PUFF, center + _disc(radius * 0.7) + Vector3.UP * 0.6, Vector3.UP * _r(0.7, 1.2), _r(0.7, 1.1), 5, 13, SMOKE, SMOKE_END, 0.0, 0.8)
+				warp(Warp.HEAT, center + _disc(radius * 0.6) + Vector3.UP * 0.6, Vector3.UP * 0.9, 0.7, 36, 60, 0.8)
 		Elements.Type.LAVA:
 			for i in _n(9.0 * area * delta):
 				emit(Shape.BUBBLE, center + _disc(radius * 0.75) + Vector3.UP * 0.07, Vector3.ZERO, _r(0.35, 0.6), 4, 10, hot, mid)
 			for i in _n(22.0 * area * delta):
 				emit(Shape.DOT, center + _disc(radius * 0.8) + Vector3.UP * 0.1, Vector3.UP * _r(1.5, 3.2) + _sphere() * 0.6, _r(0.5, 0.9), 2, 1, hot, mid, 4.0)
-			for i in _n(14.0 * area * delta):
-				emit(Shape.FLAME, center + _disc(radius * 0.8) + Vector3.UP * 0.1, Vector3.UP * _r(0.5, 1.0), _r(0.3, 0.5), _r(6, 9), 1, hot, low)
-			for i in _n(3.0 * area * delta):
-				emit(Shape.PUFF, center + _disc(radius * 0.6) + Vector3.UP * 0.5, Vector3.UP * _r(0.6, 1.0), _r(0.8, 1.2), 6, 15, SMOKE, SMOKE_END, 0.0, 0.8)
+			for i in _n(10.0 * area * delta):
+				emit(Shape.FB_FIRE, center + _disc(radius * 0.8) + Vector3.UP * 0.15, Vector3.UP * _r(0.5, 1.0), _r(0.35, 0.6), _r(10, 14), _r(16, 22), body, ember)
+			for i in _n(6.0 * area * delta):
+				emit(Shape.FB_SMOKE, center + _disc(radius * 0.6) + Vector3.UP * 0.5, Vector3.UP * _r(0.6, 1.1), _r(1.0, 1.5), 12, _r(26, 36), SMOKE, SMOKE_END, 0.0, 0.6)
+			for i in _n(4.0 * area * delta):
+				warp(Warp.HEAT, center + _disc(radius * 0.6) + Vector3.UP * 0.5, Vector3.UP * 0.8, 0.7, 36, 60, 0.8)
 		Elements.Type.POISON:
 			for i in _n(18.0 * area * delta):
 				emit(Shape.BUBBLE, center + _disc(radius * 0.8) + Vector3.UP * 0.08, Vector3.UP * _r(0.25, 0.8), _r(0.6, 1.0), 4, 9, hot, mid)
-			for i in _n(8.0 * area * delta):
-				emit(Shape.PUFF, center + _disc(radius * 0.7) + Vector3.UP * 0.2, Vector3.UP * _r(0.3, 0.6), _r(0.8, 1.2), 5, 13, hdr(pal[0], 0.7), hdr(pal[0].darkened(0.5), 0.35), 0.0, 0.5)
+			for i in _n(9.0 * area * delta):
+				emit(Shape.FB_SMOKE, center + _disc(radius * 0.7) + Vector3.UP * 0.25, Vector3.UP * _r(0.3, 0.7), _r(0.9, 1.4), 10, _r(22, 32),
+					hdr(pal[0].darkened(0.45), 0.5), hdr(pal[0].darkened(0.75), 0.25), 0.0, 0.5)
 		Elements.Type.SUPERCONDUCT:
-			for i in _n(14.0 * area * delta):
-				emit(Shape.BOLT, center + _disc(radius * 0.85) + Vector3.UP * _r(0.1, 0.7), Vector3.ZERO, _r(0.06, 0.12), _r(7, 12), _r(7, 12), hot, mid, 0.0, 0.0, false, 0.001)
+			for i in _n(8.0 * area * delta):
+				emit(Shape.FB_SPARK, center + _disc(radius * 0.8) + Vector3.UP * _r(0.2, 0.7), Vector3.ZERO, _r(0.1, 0.18), 14, _r(18, 26), body, mid, 0.0, 0.0, false, 0.001)
 			for i in _n(8.0 * area * delta):
 				emit(Shape.SNOW, center + _disc(radius * 0.85) + Vector3.UP * _r(0.3, 1.0), Vector3.DOWN * 0.4, _r(0.6, 1.0), 3, 1, hot, mid)
 		_:
@@ -781,7 +1110,9 @@ func pulse(e: int, center: Vector3, radius: float) -> void:
 	var mid := hdr(pal[0], 1.5)
 	var low := hdr(pal[0].darkened(0.5), 0.8)
 	decal(Shape.SHOCK, center, 0.42, 10, radius * 64.0, hot, mid)
-	flash(center + Vector3.UP * 0.7, pal[0].lerp(pal[1], 0.4), 1.8, radius + 2.0, 0.4)
+	flash(center + Vector3.UP * 0.7, pal[0].lerp(pal[1], 0.4), 2.2, radius + 2.0, 0.4)
+	warp(Warp.SHOCK, center + Vector3.UP * 0.5, Vector3.ZERO, 0.34, 24, minf(radius * 64.0, 150.0), 0.8)
+	emit(_body(e), center + Vector3.UP * 0.8, Vector3.UP * 0.5, 0.45, 18, 40, hdr(pal[1], 1.6), mid)
 	var is_life := family(e) == Family.LIFE
 	for i in 18:
 		var a := float(i) * TAU / 18.0 + _r(-0.1, 0.1)
@@ -798,8 +1129,8 @@ func raise(e: int, at: Vector3) -> void:
 	decal(Shape.SHOCK, at, 0.3, 8, 40, hdr(pal[1], 1.8), hdr(pal[0], 1.0))
 	for i in 9:
 		var out := _disc(1.0).normalized()
-		emit(Shape.PUFF, at + out * 0.3 + Vector3.UP * 0.1, out * _r(0.8, 1.8) + Vector3.UP * 0.4, _r(0.5, 0.85), 5, 14,
-			hdr(Color("#b39a78"), 0.8), hdr(Color("#6f6152"), 0.5), 0.0, 2.0)
+		emit(Shape.FB_SMOKE, at + out * 0.3 + Vector3.UP * 0.15, out * _r(0.8, 1.8) + Vector3.UP * 0.4, _r(0.6, 1.0), 12, _r(24, 34),
+			DUST, DUST_END, 0.0, 2.0)
 	for i in 8:
 		emit(Shape.CHUNK if family(e) == Family.EARTH else Shape.SHARD, at + Vector3.UP * 0.2, _dome() * _r(1.5, 3.5) + Vector3.UP * 2.0,
 			_r(0.5, 0.8), 4, 2, hdr(pal[1], 1.6), hdr(pal[0], 1.0), 10.0, 0.0, false, _r(-8, 8))

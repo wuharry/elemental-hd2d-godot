@@ -5,6 +5,9 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 // 實例色是線性 HDR；INSTANCE_CUSTOM = (形狀, 生命 0–1, 亂數種子, 畫面旋轉角)。
 
 uniform bool ground = false;
+// 序列幀圖集（tools/gen_fx_flipbooks.gd）：8 格 × 8 種，每格 48×48，R 是亮度階、A 是遮罩。
+// 形狀編號 16 以上播放序列幀：16 火團、17 煙、18 水冠、19 冰晶、20 電弧、21 漩渦、22 爆炸、23 綻放。
+uniform sampler2D flipbook : filter_nearest, repeat_disable;
 
 varying vec4 tint;
 varying vec4 data;
@@ -48,6 +51,27 @@ void fragment() {
 	float core = 0.0;
 	float shade = 0.0;
 
+	if (shape >= 16) {
+		// 序列幀：生命 0→1 播完 8 格。亮度階決定顏色，暗色描邊壓到接近黑，亮芯輸出 HDR，
+		// 同一顆粒子裡就有明暗對比，白天的草地和夜晚都讀得出輪廓。
+		vec2 t = clamp(r * 0.5 + 0.5, 0.0, 0.999);
+		ivec2 texel = ivec2(int(t.x * 48.0), int((1.0 - t.y) * 48.0));
+		int frame = min(int(life * 8.0), 7);
+		vec4 px_data = texelFetch(flipbook, ivec2(frame * 48, (shape - 16) * 48) + texel, 0);
+		if (px_data.a < 0.5 || tint.a <= bayer(cell + floor(seed * 16.0)) * 0.999) {
+			discard;
+		}
+		float peak = max(max(tint.r, tint.g), tint.b);
+		vec3 col = tint.rgb * 0.5;
+		if (px_data.r < 0.37) {
+			col = tint.rgb * 0.07;
+		} else if (px_data.r > 0.87) {
+			col = tint.rgb * 2.1 + vec3(0.55 * peak);
+		} else if (px_data.r > 0.62) {
+			col = tint.rgb * 1.15;
+		}
+		ALBEDO = col;
+	} else {
 	if (shape == 0) {
 		// 光點：小尺寸自然變成十字或方塊
 		mask = step(d, 0.9);
@@ -151,4 +175,5 @@ void fragment() {
 	}
 	vec3 c = tint.rgb * (1.0 - shade);
 	ALBEDO = mix(c, c * 1.8 + 0.18 * max(max(c.r, c.g), c.b), core);
+	}
 }

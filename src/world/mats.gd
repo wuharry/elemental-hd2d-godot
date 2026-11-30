@@ -216,8 +216,18 @@ static func fx_particle(ground: bool) -> ShaderMaterial:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://shaders/fx_particle.gdshader")
 		mat.set_shader_parameter("ground", ground)
+		mat.set_shader_parameter("flipbook", preload("res://assets/fx/flipbooks.png"))
 		_cache[key] = mat
 	return _cache[key]
+
+
+static func fx_distort() -> ShaderMaterial:
+	const KEY := "fx_distort"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_distort.gdshader")
+		_cache[KEY] = mat
+	return _cache[KEY]
 
 
 static func fx_beam() -> ShaderMaterial:

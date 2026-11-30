@@ -21,7 +21,7 @@
 | A2 | 貼圖一律 nearest | 世界用 `NEAREST_WITH_MIPMAPS`，角色與 UI 用 `NEAREST` | 糊掉的像素不是像素風 |
 | A3 | 幾何只用方塊與三角柱 | `BoxMesh`、`PrismMesh`、交叉面片（花草）；可將這些原始幾何合併成 `ArrayMesh`，不改形狀；不用圓柱、球、平滑曲面 | 體素感來自方塊，圓滑幾何會出戲 |
 | A4 | 貼圖不畫光影 | 貼圖只放固有色與 `_n` 法線圖；明暗全部交給即時光 | 四個時段共用同一套貼圖，畫死的陰影在夜晚會穿幫 |
-| A5 | 貼圖不手改 | 改 `tools/gen_textures.gd`、`tools/gen_character.gd` 或 `tools/gen_element_icons.gd` 後重跑；PNG 是產物 | 可重現，也能一次調整全套色調 |
+| A5 | 貼圖不手改 | 改 `tools/gen_textures.gd`、`tools/gen_character.gd`、`tools/gen_element_icons.gd` 或 `tools/gen_fx_flipbooks.gd` 後重跑；PNG 是產物 | 可重現，也能一次調整全套色調 |
 | A6 | 方塊貼圖走 triplanar | `Mats.tri()`（local triplanar），用 `BoxMesh.size` 定尺寸，**不要用 node scale**；合併時由 `Mats.batched_tri()` 與頂點自訂欄位保留原始座標、法線與切線 | scale 會把像素拉長，破壞 A1 |
 | A7 | 光影數值只放一處 | 四時段、場景微調、四季與晴雨天氣的太陽、環境光、霧、窗光、路燈全部在 `src/world/time_of_day.gd` 的 `PRESETS` | 調色時不用滿專案找數字 |
 | A8 | 暖冷對比 | 人造光（窗、路燈、營火）一律暖色；陰影與夜晚環境光偏冷 | 兩張參考圖的氛圍都靠這個 |
@@ -76,6 +76,7 @@ cd /Users/harvey/repo/elemental-hd2d-godot
 godot --headless --path . --script res://tools/gen_textures.gd    # 重產世界貼圖
 godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
 godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
+godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子的像素序列幀
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
