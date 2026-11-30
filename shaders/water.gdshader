@@ -15,6 +15,12 @@ uniform vec3 shallow : source_color = vec3(0.14, 0.36, 0.40);
 // 水流方向與速度（公尺／秒，世界 XZ）。池塘是 0，河流才有。
 uniform vec2 flow = vec2(0.0, 0.0);
 uniform float has_reflection = 0.0;
+// 天空倒影的處理：亮度落在這個範圍以上視為天空；染水色的倍率與保底、天空與物體倒影各自的佔比。
+uniform vec2 sky_luma_range = vec2(0.30, 0.58);
+uniform float sky_tint_gain = 2.4;
+uniform float sky_tint_floor = 0.12;
+uniform float sky_reflection = 0.42;
+uniform float object_reflection = 1.15;
 global uniform float rain_intensity;
 
 varying vec3 wpos;
@@ -122,16 +128,24 @@ void fragment() {
 	// 壓住白天／黃昏亮天空過曝，同時微幅抬高真正自發光點（暖窗／路燈／火盆／傳送門）在夜水中的明亮度。
 	float refl_peak = max(refl_col.r, max(refl_col.g, refl_col.b));
 	float refl_sat = refl_peak - min(refl_col.r, min(refl_col.g, refl_col.b));
-	float emissive_hint = smoothstep(0.76, 0.99, refl_peak) * (0.35 + 0.65 * smoothstep(0.08, 0.40, refl_sat));
+	// 燈火要又亮又有彩度才算；黃昏的粉色天空亮但彩度低，不能被當成燈火再提亮一次。
+	float emissive_hint = smoothstep(0.80, 0.99, refl_peak) * smoothstep(0.26, 0.55, refl_sat);
+	// 鏡像裡亮而平的部分是天空。這個俯角下整片水面都映著天空，原樣混進來會把水色洗成灰白，
+	// 所以天空倒影染上水色並降低佔比；岸石、樹、角色這些較暗的倒影維持原樣，對比才出得來。
+	float refl_luma = dot(refl_col, vec3(0.299, 0.587, 0.114));
+	float sky_like = smoothstep(sky_luma_range.x, sky_luma_range.y, refl_luma) * (1.0 - emissive_hint);
+	// 太陽與月亮的圓盤三個色版都接近全白，保留成水面上的亮點，不當成天空壓掉。
+	sky_like *= 1.0 - smoothstep(0.90, 0.98, refl_peak - refl_sat);
 	vec3 refl_soft = refl_col / (vec3(1.0) + refl_col * 0.42);
 	refl_col = refl_soft * mix(vec3(0.74, 0.87, 0.96), vec3(1.0), 0.50) * (0.82 + emissive_hint * 0.88);
+	refl_col = mix(refl_col, refl_col * (shallow * sky_tint_gain + sky_tint_floor), sky_like);
 
 	// 4. 針對 33° 俯視角調校的藝術化菲涅爾曲線（白天看得到池底與倒影並存，夜晚突顯燈火與建築輪廓）
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fresnel = mix(0.28, 0.78, pow(1.0 - ndotv, 2.0));
 	fresnel *= mix(0.52, 1.0, smoothstep(0.0, 0.28, safe_depth));
 	float lamp_boost = emissive_hint * 0.30;
-	float refl_mix = clamp(fresnel + lamp_boost, 0.0, 0.86) * has_reflection;
+	float refl_mix = clamp(fresnel * mix(object_reflection, sky_reflection, sky_like) + lamp_boost, 0.0, 0.86) * has_reflection;
 
 	vec3 composed = mix(under_col, refl_col, refl_mix);
 
@@ -153,6 +167,6 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.78;
 	ROUGHNESS = 0.05;
 	METALLIC = 0.0;
-	SPECULAR = 1.0;
+	SPECULAR = 0.6;
 	ALPHA = 1.0;
 }
