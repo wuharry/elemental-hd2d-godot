@@ -30,7 +30,7 @@ const ATLAS_COLUMNS := CharacterAnimation.COLUMNS
 const ATLAS_ROWS := CharacterAnimation.ROWS
 enum Facing { FRONT, BACK, SIDE }
 
-@export_range(1.0, 30.0, 0.5) var walk_fps := 18.0
+@export_range(1.0, 30.0, 0.5) var walk_fps := 12.0
 @export_range(1.0, 6.0, 0.1) var idle_period := 3.2
 const BREATH_PERIOD := 0.8
 

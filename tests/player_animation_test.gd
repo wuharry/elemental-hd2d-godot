@@ -116,13 +116,19 @@ func _check_atlas() -> void:
 				frame.flip_x() # 背面杖在右邊，翻正後用相同的部位檢查。
 			var legs := frame.get_region(Rect2i(24, 42, 18, 5))
 			var bottom := legs.get_used_rect().end.y + 41
-			var contact := column < 4 or column == 4 or column == 7
-			feet_aligned = feet_aligned and (bottom == 46 if contact else bottom < 46)
+			# 每一格都要有腳踩在地上；走路時左右腳輪流抬起（4–6 遠側著地、7–9 近側著地）。
+			feet_aligned = feet_aligned and bottom == 46
 			# 靴子使用皮革色，袍襬金邊和法杖從此區域排除。
 			var leather := [Color("#593241"), Color("#8f5144")]
 			var far_boot := _color_bounds(frame, Rect2i(24, 42, 7, 5), leather)
 			var near_boot := _color_bounds(frame, Rect2i(32, 42, 10, 5), leather)
 			separate_boots = separate_boots and far_boot.has_area() and near_boot.has_area()
+			if column >= 7:
+				feet_aligned = feet_aligned and near_boot.end.y > far_boot.end.y
+			elif column >= 4:
+				feet_aligned = feet_aligned and far_boot.end.y > near_boot.end.y
+			else:
+				feet_aligned = feet_aligned and far_boot.end.y == near_boot.end.y
 			for y in range(42, 47):
 				separate_boots = separate_boots and not frame.get_pixel(31, y) in leather
 			gripping_staff = gripping_staff and _has_grip(frame)
@@ -130,7 +136,7 @@ func _check_atlas() -> void:
 		_check(unclipped, "方向 %d 沒有裁掉帽尖、法杖或腳" % row)
 		_check(gripping_staff, "方向 %d 十格的掌心上下均連接杖柄" % row)
 		_check(no_baked_weapon, "方向 %d 的角色本體沒有烘焙法杖晶石" % row)
-		_check(feet_aligned, "方向 %d 保留接地幀與騰空幀的腳底高度" % row)
+		_check(feet_aligned, "方向 %d 每格都有腳著地，走路時左右腳輪流抬起" % row)
 		_check(separate_boots, "方向 %d 的雙靴各自成形且維持間隙" % row)
 
 

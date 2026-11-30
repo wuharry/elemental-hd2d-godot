@@ -501,13 +501,22 @@ static func draw_body_maps(facing: int, pose: int, wearing_hat := true) -> Dicti
 	var far_foot := Vector2i(27, 43)
 	var near_foot := Vector2i(32, 43)
 	if walking:
-		body = Vector2i([0, 1, 1, 0, -1, -1][step], [0, -1, -2, 0, -1, -2][step])
-		hat = Vector2i([-1, 0, 1, 1, 0, -1][step], [-2, 0, -1, -2, 0, -1][step])
-		hem_sway = [1, 1, 0, -1, -1, 0][step]
+		# 參考 Crusaders Quest 的跑步：每一格都有一隻腳踩在地上，左右腳輪流抬起；
+		# 身體只上下起伏（跨步中段最高），側面固定前傾一格，帽子慢一格跟上。
+		# 0–2 格遠側腳著地、近側腳抬起往前；3–5 格換腳。
+		body = Vector2i(1 if side else 0, [0, -1, 0, 0, -1, 0][step])
+		hat = Vector2i(body.x, [0, 0, -1, 0, 0, -1][step])
+		hem_sway = [1, 1, 0, 0, -1, -1][step]
 		hand_swing = [1, 2, 1, -1, -2, -1][step]
-		# 前後腳交替跨出衣襬，接地與騰空各有清楚的鞋底。
-		far_foot += Vector2i([-2, -1, 0, 0, -1, -2][step], [0, -1, -3, -2, -2, -1][step])
-		near_foot += Vector2i([0, 1, 2, 2, 1, 0][step], [-2, -2, -1, 0, -1, -3][step])
+		far_foot.y += [0, 0, 0, -2, -3, -1][step]
+		near_foot.y += [-2, -3, -1, 0, 0, 0][step]
+		if side:
+			# 側面看得到步幅：著地腳往後滑，抬起的腳往前擺。雙靴之間仍留一格空隙。
+			far_foot.x += [0, -1, -2, -2, -1, 0][step]
+			near_foot.x += [0, 2, 3, 3, 2, 0][step]
+		else:
+			# 正背面衣襬往遠側擺時，近側腳跟著外移一格，袍內才不會露出封閉的空洞。
+			near_foot.x += [0, 0, 0, 0, 1, 1][step]
 	else:
 		body.y = [0, -1, 0, 0][pose]
 		hat.y = [0, 0, -1, 0][pose]
