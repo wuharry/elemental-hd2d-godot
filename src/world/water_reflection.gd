@@ -15,6 +15,21 @@ var viewport: SubViewport
 var camera: Camera3D
 var _bound_mats: Dictionary = {}
 var _active := false
+## 鏡像專用的精簡環境：沿用主環境的天空、環境光、霧色與色調，但不做 SSAO／SSIL／SSR／體積霧／glow。
+## 倒影會被水波打散再染水色，這些螢幕空間效果在倒影裡看不出來，卻要整套再算一次。
+var _mirror_env: Environment
+var _main_env: Environment
+var _visible := true
+## 主鏡頭看不到任何水面時整個鏡像停畫；判定時把水面外擴這麼多公尺，鏡頭轉回來不會慢一幀。
+const VISIBILITY_MARGIN := 1.5
+const MIRRORED_ENV_PROPERTIES := [
+	"background_mode", "background_color", "background_energy_multiplier", "sky", "sky_custom_fov", "sky_rotation",
+	"ambient_light_source", "ambient_light_color", "ambient_light_energy", "ambient_light_sky_contribution",
+	"reflected_light_source", "tonemap_mode", "tonemap_exposure", "tonemap_white",
+	"fog_enabled", "fog_light_color", "fog_light_energy", "fog_sun_scatter", "fog_density",
+	"fog_aerial_perspective", "fog_sky_affect", "fog_height", "fog_height_density",
+	"adjustment_enabled", "adjustment_brightness", "adjustment_contrast", "adjustment_saturation",
+]
 
 
 ## 計算跨水平面 y = plane_y 的右手系鏡像變換（不翻轉背面剔除，UV 對應 (u, 1 - v)）。
@@ -61,6 +76,9 @@ func _ready() -> void:
 		indoor_env.tonemap_mode = Environment.TONE_MAPPER_ACES
 		indoor_env.tonemap_white = 6.0
 		camera.environment = indoor_env
+	else:
+		_mirror_env = Environment.new()
+		camera.environment = _mirror_env
 	viewport.add_child(camera)
 
 	_apply_clip_plane()
@@ -85,8 +103,59 @@ func _process(_delta: float) -> void:
 		return
 	var main_cam := main_vp.get_camera_3d()
 	if main_cam != null and main_cam != camera:
-		sync_to_camera(main_cam, main_vp.get_visible_rect().size)
+		_set_visible(_any_water_in_view(main_cam))
+		if _visible:
+			_sync_environment()
+			sync_to_camera(main_cam, main_vp.get_visible_rect().size)
 	_bind_water_materials()
+
+
+## 每幀把主環境會隨時段、天氣變動的屬性抄到精簡環境；天空資源共用，不另外算一份。
+func _sync_environment() -> void:
+	if _mirror_env == null:
+		return
+	if _main_env == null:
+		var holders := get_tree().root.find_children("*", "WorldEnvironment", true, false)
+		if holders.is_empty():
+			return
+		_main_env = (holders[0] as WorldEnvironment).environment
+	if _main_env == null:
+		return
+	for property: String in MIRRORED_ENV_PROPERTIES:
+		var value: Variant = _main_env.get(property)
+		if _mirror_env.get(property) != value:
+			_mirror_env.set(property, value)
+
+
+func is_rendering() -> bool:
+	return _active and _visible
+
+
+func _set_visible(now_visible: bool) -> void:
+	if now_visible == _visible:
+		return
+	_visible = now_visible
+	if _active:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _visible else SubViewport.UPDATE_DISABLED
+
+
+## 任一塊水面（外擴後）與主鏡頭視錐相交就算看得到。
+func _any_water_in_view(main_cam: Camera3D) -> bool:
+	var planes := main_cam.get_frustum()
+	for node in get_tree().get_nodes_in_group("water_surfaces"):
+		var mesh := node as MeshInstance3D
+		if mesh == null or not mesh.is_visible_in_tree():
+			continue
+		var box := (mesh.global_transform * mesh.get_aabb()).grow(VISIBILITY_MARGIN)
+		var inside := true
+		for plane: Plane in planes:
+			# 視錐平面朝外；離平面最「內側」的角都在外面，整塊就在視錐外。
+			if plane.is_point_over(box.get_support(-plane.normal)):
+				inside = false
+				break
+		if inside:
+			return true
+	return false
 
 
 func sync_to_camera(main_cam: Camera3D, main_size: Vector2 = Vector2(1280, 720)) -> void:

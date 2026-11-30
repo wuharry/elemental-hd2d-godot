@@ -174,6 +174,7 @@ func _setup(case: Dictionary) -> void:
 
 
 ## BENCH_OFF=reflection,ssao,ssil,ssr,volfog,glow,dof,shadows：量測時暫時關掉某項功能，用來估它各自的成本。
+## 另有調低檔位的開關：reflshadow、reflscale、blend、splits2、msaa、msaa2、fxaa、shadowsize、shadowfilter、dofq、fogsize。
 ## 只在這次執行內生效，不改遊戲設定；shadows 僅供歸因，交接文件規定不能靠關陰影達標。
 func _apply_off() -> void:
 	var off := OS.get_environment("BENCH_OFF").split(",", false)
@@ -198,6 +199,30 @@ func _apply_off() -> void:
 	if off.has("shadows"):
 		for light in root.find_children("*", "Light3D", true, false):
 			(light as Light3D).shadow_enabled = false
+	if off.has("reflshadow"):
+		tod.reflection_sun.shadow_enabled = false
+	if off.has("blend"):
+		tod.sun.directional_shadow_blend_splits = false
+	if off.has("splits2"):
+		tod.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if off.has("msaa"):
+		root.msaa_3d = Viewport.MSAA_DISABLED
+	if off.has("msaa2"):
+		root.msaa_3d = Viewport.MSAA_2X
+	if off.has("fxaa"):
+		root.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	if off.has("shadowsize"):
+		RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	if off.has("shadowfilter"):
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	if off.has("dofq"):
+		RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, false)
+		RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_HEXAGON)
+	if off.has("fogsize"):
+		RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
+	if off.has("reflscale"):
+		GraphicsProfile.current().water_reflection_scale = 0.35
 	if off.has("reflection"):
 		for node in get_nodes_in_group("water_reflections"):
 			node.process_mode = Node.PROCESS_MODE_DISABLED

@@ -263,6 +263,55 @@ func _test_time_sync(tod: TimeOfDay) -> void:
 		"Main camera keeps four cascades and planar reflection keeps orthogonal shadow light")
 
 
+## 鏡像那一遍的省成本做法：精簡環境（不重算螢幕空間後製）與看不到水時停畫。
+func _test_mirror_budget(tod: TimeOfDay) -> void:
+	var reflection := get_first_node_in_group("water_reflections") as WaterReflection
+	_check(reflection != null, "village has a planar reflection to budget")
+	if reflection == null:
+		return
+	var lean: Environment = reflection.camera.environment
+	_check(lean != null and lean != tod.env, "outdoor mirror pass uses its own lean environment")
+	if lean == null:
+		return
+	reflection.call("_sync_environment")
+	_check(not lean.ssao_enabled and not lean.ssil_enabled and not lean.ssr_enabled
+		and not lean.volumetric_fog_enabled and not lean.glow_enabled,
+		"lean mirror environment skips SSAO, SSIL, SSR, volumetric fog and glow")
+	_check(lean.sky == tod.env.sky and lean.background_mode == tod.env.background_mode
+		and lean.ambient_light_color.is_equal_approx(tod.env.ambient_light_color)
+		and is_equal_approx(lean.ambient_light_energy, tod.env.ambient_light_energy)
+		and lean.fog_light_color.is_equal_approx(tod.env.fog_light_color)
+		and lean.tonemap_mode == tod.env.tonemap_mode,
+		"lean mirror environment follows the main sky, ambient light, fog colour and tonemap")
+	tod.set_time("night", true)
+	reflection.call("_sync_environment")
+	_check(lean.ambient_light_color.is_equal_approx(tod.env.ambient_light_color),
+		"lean mirror environment tracks time-of-day changes")
+	tod.set_time("day", true)
+	var water: MeshInstance3D = null
+	for node in get_nodes_in_group("water_surfaces"):
+		if node is MeshInstance3D:
+			water = node
+			break
+	_check(water != null, "village has a water surface to look at")
+	if water == null:
+		return
+	var centre := (water.global_transform * water.get_aabb()).get_center()
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.global_position = centre + Vector3(0, 12, 12)
+	cam.look_at(centre)
+	await process_frame
+	_check(reflection.call("_any_water_in_view", cam), "water in front of the camera keeps the mirror pass on")
+	cam.look_at(cam.global_position + (cam.global_position - centre))
+	await process_frame
+	_check(not reflection.call("_any_water_in_view", cam), "camera facing away from all water lets the mirror pass stop")
+	reflection.call("_set_visible", false)
+	_check(not reflection.is_rendering(), "mirror pass reports stopped when no water is in view")
+	reflection.call("_set_visible", true)
+	cam.free()
+
+
 func _run() -> void:
 	_test_union()
 	_test_mirror_math()
@@ -290,6 +339,7 @@ func _run() -> void:
 		_check_world(world, expected[scene_id]["count"], expected[scene_id]["level"])
 		if scene_id == "village":
 			await _test_time_sync(tod)
+			await _test_mirror_budget(tod)
 		tod.set_time("day", true)
 		world.free()
 		await process_frame

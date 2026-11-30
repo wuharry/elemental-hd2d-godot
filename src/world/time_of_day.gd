@@ -184,7 +184,8 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = _profile.directional_shadow_mode
 	sun.directional_shadow_max_distance = 90.0
-	sun.directional_shadow_blend_splits = true
+	# 分級交界不做混合：混合區要取樣兩級陰影，量到約 1.5 ms；斜俯視的固定鏡頭下交界不明顯。
+	sun.directional_shadow_blend_splits = false
 	sun.light_angular_distance = 1.2
 	sun.shadow_blur = 1.2
 	sun.light_volumetric_fog_energy = 1.0 if _profile.volumetric_fog_enabled else 0.0
