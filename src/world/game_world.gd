@@ -95,23 +95,27 @@ func _house(cfg: Dictionary) -> void:
 
 func _ambient() -> void:
 	var a: Dictionary = def.ambient
+	var hx := maxf(26.0, def.play_half.x)
+	var hz := maxf(16.0, def.play_half.y)
+	var snow_region: Rect2 = a.get("snow_rect", Rect2(-(hx + 8.0), -(hz + 8.0), (hx + 8.0) * 2.0, (hz + 8.0) * 2.0))
+	var storm_region: Rect2 = a.get("snow_rect", Rect2(-(hx + 12.0), -(hz + 10.0), (hx + 12.0) * 2.0, (hz + 10.0) * 2.0))
 	if a.get("dust", false):
-		add_child(AmbientLife.dust())
+		add_child(AmbientLife.dust(Vector2(hx, hz)))
 	if a.get("fireflies", false):
-		add_child(AmbientLife.fireflies())
+		add_child(AmbientLife.fireflies(Vector2(hx, maxf(14.0, def.play_half.y - 2.0))))
 	if a.get("clouds", false):
 		add_child(AmbientLife.clouds())
 	if int(a.get("birds", 0)) > 0:
 		add_child(AmbientLife.birds(int(a["birds"]), a.get("bird_height", Vector2(6.5, 9.5)), a.get("bird_tint", Color("#3a3440")), a.get("bird_orbit", 1.0)))
 	if a.get("snow", false):
-		add_child(AmbientLife.snowfall())
+		add_child(AmbientLife.snowfall(snow_region))
 	if a.get("petals", false):
-		add_child(AmbientLife.petals())
+		add_child(AmbientLife.petals(Vector2(maxf(28.0, def.play_half.x), maxf(20.0, def.play_half.y))))
 	if def.outer_ground:
-		add_child(AmbientLife.rain())
-		add_child(AmbientLife.rain_splashes())
+		add_child(AmbientLife.rain(Vector2(maxf(32.0, def.play_half.x + 4.0), maxf(22.0, def.play_half.y + 4.0))))
+		add_child(AmbientLife.rain_splashes(Vector2(hx, maxf(18.0, def.play_half.y))))
 		if a.get("snow", false):
-			add_child(AmbientLife.snowstorm())
+			add_child(AmbientLife.snowstorm(storm_region))
 	var leaf_ramp: Array = a.get("leaf_ramp", [])
 	var leaf_amount: int = int(a.get("leaf_amount", 14))
 	for p in leaf_emitters:

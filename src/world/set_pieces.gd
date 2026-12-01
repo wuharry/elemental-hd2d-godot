@@ -710,33 +710,147 @@ static func timber_support(width: float = 3.0, height: float = 3.2, lantern: boo
 	return root
 
 
-## 黑曜紅符文門：稜角黑曜石門框、封死的門板與發紅光的符文條。原點貼牆、面朝 +Z。
-static func rune_gate(width: float = 3.4, height: float = 4.2) -> Node3D:
+## 黑曜紅符文門：階梯黑曜石基座、稜角多重門拱與發紅光的符文段落（對照 ref3 概念圖，純方塊＋三角柱 A3）。
+## 原點貼牆或崖邊、面朝 +Z。
+static func rune_gate(width: float = 3.8, height: float = 4.6) -> Node3D:
 	var root := Node3D.new()
-	var obsidian := Mats.tri("brick", Color("#3a3444"), 0.35, 1.2)
-	var slab := Mats.tri("flagstone", Color("#2a2632"), 0.3, 1.0)
-	var rune := Mats.emissive(Color("#ff4a2a"), 2.6)
-	Build.box(root, Vector3(width, height, 0.3), Vector3(0, height * 0.5, 0.15), slab)
+	var obsidian := Mats.tri("brick", Color("#342e42"), 0.35, 1.2)
+	var basalt := Mats.tri("stone_wall", Color("#464056"), 0.75, 1.3)
+	var slab := Mats.tri("flagstone", Color("#221e2c"), 0.3, 1.0)
+	var rune := Mats.emissive(Color("#ff4626"), 3.1)
+	var rune_gold := Mats.emissive(Color("#ff9838"), 2.4)
+	# 三階黑曜石台座
+	for step in 3:
+		var sw := width + 2.6 - step * 0.45
+		var sd := 2.2 - step * 0.42
+		Build.box(root, Vector3(sw, 0.18, sd), Vector3(0, 0.09 + step * 0.18, sd * 0.5), basalt if step == 0 else obsidian)
+		Build.box(root, Vector3(sw * 0.65, 0.05, 0.06), Vector3(0, 0.16 + step * 0.18, sd + 0.02), rune_gold)
+	var base_y := 0.54
+	# 封死的深淵門芯
+	Build.box(root, Vector3(width, height, 0.34), Vector3(0, base_y + height * 0.5, 0.22), slab)
 	for side: float in [-1.0, 1.0]:
-		var x := side * (width * 0.5 + 0.5)
-		Build.box(root, Vector3(1.3, 0.5, 1.3), Vector3(x, 0.25, 0.5), obsidian)
-		Build.box(root, Vector3(1.0, height + 0.4, 1.0), Vector3(x, (height + 0.4) * 0.5, 0.45), obsidian)
-		Build.box(root, Vector3(0.9, 1.2, 0.9), Vector3(side * (width * 0.5 + 0.1), height + 0.7, 0.45), obsidian, Vector3(0, 0, side * 38.0))
-		Build.box(root, Vector3(0.12, height * 0.6, 0.06), Vector3(x, height * 0.5, 0.97), rune)
-		Build.box(root, Vector3(0.1, height * 0.5, 0.05), Vector3(side * width * 0.28, height * 0.5, 0.32), rune)
-	Build.box(root, Vector3(width + 0.6, 0.9, 1.0), Vector3(0, height + 1.2, 0.45), obsidian)
-	Build.box(root, Vector3(0.7, 0.7, 0.08), Vector3(0, height * 0.62, 0.32), rune, Vector3(0, 0, 45))
-	Build.box(root, Vector3(0.4, 0.4, 0.1), Vector3(0, height * 0.62, 0.33), slab, Vector3(0, 0, 45))
-	Build.box(root, Vector3(width * 0.6, 0.08, 0.05), Vector3(0, height * 0.24, 0.32), rune)
+		var x := side * (width * 0.5 + 0.55)
+		Build.box(root, Vector3(1.36, 0.5, 1.36), Vector3(x, base_y + 0.25, 0.55), basalt)
+		Build.box(root, Vector3(1.06, height + 0.3, 1.06), Vector3(x, base_y + (height + 0.3) * 0.5, 0.5), obsidian)
+		Build.box(root, Vector3(0.96, 1.3, 0.96), Vector3(side * (width * 0.5 + 0.12), base_y + height + 0.6, 0.5), obsidian, Vector3(0, 0, side * 38.0))
+		# 柱面分段紅符文（模擬概念圖兩側的發光符文列）
+		for r_idx in 5:
+			var ry := base_y + 0.75 + r_idx * (height * 0.16)
+			Build.box(root, Vector3(0.24, 0.22, 0.06), Vector3(x, ry, 1.05), rune if r_idx % 2 == 0 else rune_gold)
+			Build.box(root, Vector3(0.12, 0.08, 0.07), Vector3(x + side * 0.1, ry + 0.08, 1.06), obsidian)
+	Build.box(root, Vector3(width + 0.8, 0.95, 1.08), Vector3(0, base_y + height + 1.15, 0.5), obsidian)
+	# 拱頂三枚發光符文印記與門芯裂紋
+	for top_i in [-1, 0, 1]:
+		Build.box(root, Vector3(0.28, 0.28, 0.07), Vector3(top_i * 0.85, base_y + height + 1.15, 1.06), rune, Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.76, 0.76, 0.08), Vector3(0, base_y + height * 0.62, 0.41), rune, Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.44, 0.44, 0.1), Vector3(0, base_y + height * 0.62, 0.42), slab, Vector3(0, 0, 45))
+	Build.box(root, Vector3(width * 0.62, 0.08, 0.05), Vector3(0, base_y + height * 0.25, 0.41), rune_gold)
 	var light := OmniLight3D.new()
-	light.position = Vector3(0, height * 0.6, 1.6)
+	light.position = Vector3(0, base_y + height * 0.58, 1.8)
 	light.light_color = Color("#ff5a34")
-	light.light_energy = 2.2
-	light.omni_range = 8.0
-	light.omni_attenuation = 1.4
+	light.light_energy = 2.6
+	light.omni_range = 9.5
+	light.omni_attenuation = 1.35
 	light.light_volumetric_fog_energy = 0.4
 	root.add_child(light)
-	Build.collider(root, Vector3(width + 2.4, 5.0, 1.2), Vector3(0, 2.5, 0.4))
+	Build.collider(root, Vector3(width + 2.6, 5.5, 2.2), Vector3(0, 2.75, 0.9))
+	return root
+
+
+## 覆苔藤蔓雙石柱列（LONG GONE／ref1 風格）：兩根石柱配殘缺橫梁與垂落方塊藤蔓。沿 local X 展開。
+static func vine_colonnade(col_seed: int, span: float = 4.2, height: float = 4.4) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = col_seed * 6133 + 17
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#9fa29c"), 0.95, 1.4)
+	var brick := Mats.tri("brick", Color("#b2aea8"), 0.95, 1.3)
+	var moss := Mats.foliage(Color("#9ec478"), 0.012)
+	var vine_dark := Mats.foliage(Color("#6f9e58"), 0.018)
+	for side: float in [-1.0, 1.0]:
+		var x := side * span * 0.5
+		var ph := height if side < 0 else height * rng.randf_range(0.76, 0.94)
+		Build.box(root, Vector3(1.36, 0.36, 1.36), Vector3(x, 0.18, 0), stone)
+		Build.box(root, Vector3(0.92, ph - 0.7, 0.92), Vector3(x, 0.36 + (ph - 0.7) * 0.5, 0), brick)
+		Build.box(root, Vector3(1.28, 0.34, 1.28), Vector3(x, ph - 0.17, 0), stone)
+		Build.box(root, Vector3(1.34, 0.14, 1.34), Vector3(x, ph + 0.06, 0), moss)
+		Build.collider(root, Vector3(1.3, 3.6, 1.3), Vector3(x, 1.8, 0))
+	# 殘斷橫梁與垂掛藤蔓條
+	var lintel_w := span * 0.72
+	var lintel_x := -span * 0.5 + lintel_w * 0.5 - 0.3
+	Build.box(root, Vector3(lintel_w, 0.58, 0.96), Vector3(lintel_x, height + 0.28, 0), stone)
+	Build.box(root, Vector3(lintel_w + 0.1, 0.16, 1.02), Vector3(lintel_x, height + 0.64, 0), moss)
+	for i in 7:
+		var vx := -span * 0.5 - 0.2 + i * (lintel_w / 6.5)
+		var vh := snappedf(rng.randf_range(0.75, 2.25), 0.125)
+		var vz := rng.randf_range(-0.46, 0.46)
+		Build.box(root, Vector3(0.125, vh, 0.125), Vector3(vx, height - vh * 0.5 + 0.1, vz), moss if i % 2 == 0 else vine_dark)
+	return root
+
+
+## 裝飾性覆雪／石砌階梯台座（不改變 y = 0 可行走平面，擺在路側或崖壁前做出高低差視覺層次，S10）。
+static func decorative_stairs(width: float, steps: int = 6, snow: bool = false) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("flagstone", Color("#aba8b6"), 0.9, 1.3)
+	var wall := Mats.tri("stone_wall", Color("#8a8898"), 0.95, 1.4)
+	var snow_mat: Material = Mats.tri("snow") if snow else null
+	var rise := 0.28
+	var run := 0.48
+	for i in steps:
+		var depth := (steps - i) * run
+		var y := rise * (i + 0.5)
+		var z := -i * run - depth * 0.5
+		Build.box(root, Vector3(width, rise, depth), Vector3(0, y, z), stone)
+		if snow and i % 2 == 1:
+			Build.box(root, Vector3(width * 0.86, 0.08, run * 0.85), Vector3(0, rise * (i + 1) + 0.03, -i * run - run * 0.5), snow_mat)
+	for side: float in [-1.0, 1.0]:
+		var sx := side * (width * 0.5 + 0.24)
+		var total_h := rise * steps + 0.36
+		var total_d := steps * run
+		Build.box(root, Vector3(0.48, total_h, total_d), Vector3(sx, total_h * 0.5, -total_d * 0.5), wall)
+		if snow:
+			Build.box(root, Vector3(0.54, 0.12, total_d + 0.08), Vector3(sx, total_h + 0.05, -total_d * 0.5), snow_mat)
+	Build.collider(root, Vector3(width + 0.96, 3.0, steps * run), Vector3(0, 1.5, -steps * run * 0.5))
+	return root
+
+
+## 地底神殿正門石雕壁面（對照 ref2 右側磚石浮雕門廊）：包在鐵柵門外圍，面朝 +Z。
+static func temple_facade(width: float = 11.0, height: float = 6.8) -> Node3D:
+	var root := Node3D.new()
+	var brick := Mats.tri("brick", Color("#9e8c88"), 0.92, 1.3)
+	var stone := Mats.tri("stone_wall", Color("#847a82"), 0.95, 1.4)
+	var trim := Mats.tri("flagstone", Color("#b8aca8"), 0.88, 1.2)
+	var gate_clear := 4.4
+	var wing := (width - gate_clear) * 0.5
+	for side: float in [-1.0, 1.0]:
+		var wx := side * (gate_clear * 0.5 + wing * 0.5)
+		Build.box(root, Vector3(wing, height, 0.9), Vector3(wx, height * 0.5, 0.45), brick)
+		# 雙壁柱與壁龕凹槽
+		for p_off: float in [-wing * 0.34, wing * 0.34]:
+			Build.box(root, Vector3(0.75, height + 0.3, 1.25), Vector3(wx + p_off, (height + 0.3) * 0.5, 0.62), stone)
+			Build.box(root, Vector3(0.95, 0.45, 1.4), Vector3(wx + p_off, 0.225, 0.7), trim)
+			Build.box(root, Vector3(0.95, 0.36, 1.4), Vector3(wx + p_off, height * 0.68, 0.7), trim)
+	# 門洞上方的厚重橫楣與浮雕冠頂
+	Build.box(root, Vector3(width + 0.8, 1.2, 1.3), Vector3(0, height - 0.4, 0.65), stone)
+	Build.box(root, Vector3(width + 1.2, 0.36, 1.5), Vector3(0, height + 0.36, 0.75), trim)
+	Build.box(root, Vector3(gate_clear + 1.6, 0.7, 1.45), Vector3(0, height + 0.88, 0.72), brick)
+	for i in 7:
+		var dentil_x := -width * 0.42 + i * (width * 0.84 / 6.0)
+		Build.box(root, Vector3(0.45, 0.28, 0.3), Vector3(dentil_x, height - 0.85, 1.35), trim)
+	return root
+
+
+## 發光礦石碎堆：散在礦軌與岩壁旁，強化礦坑敘事與暖橘點綴。
+static func ore_pile(ore_seed: int, glow: bool = true) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ore_seed * 4903 + 11
+	var root := Node3D.new()
+	var rock := Mats.tri("stone_wall", Color("#666072"), 0.95, 1.4)
+	var ember := Mats.emissive(Color("#ff7e28"), 2.2) if glow else Mats.tri("brick", Color("#8a6858"))
+	for i in 6:
+		var s := snappedf(rng.randf_range(0.25, 0.625), 0.0625)
+		var p := Vector3(rng.randf_range(-0.65, 0.65), s * 0.4, rng.randf_range(-0.55, 0.55))
+		Build.box(root, Vector3(s, s * 0.8, s), p, ember if (i % 2 == 1 and glow) else rock,
+			Vector3(rng.randf_range(-18, 18), rng.randf() * 90.0, rng.randf_range(-18, 18)))
 	return root
 
 
@@ -745,16 +859,16 @@ static func lava_floor(size: Vector2, lava_seed: int) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = lava_seed * 4447 + 9
 	var root := Node3D.new()
-	Build.box(root, Vector3(size.x, 0.3, size.y), Vector3(0, -0.15, 0), Mats.emissive(Color("#e8481a"), 1.3))
-	var crust := Mats.tri("stone_wall", Color("#3a2c30"), 0.9, 1.4)
-	var hot := Mats.emissive(Color("#ffa030"), 2.4)
-	for i in int(size.x * size.y * 0.3):
+	Build.box(root, Vector3(size.x, 0.3, size.y), Vector3(0, -0.15, 0), Mats.emissive(Color("#f25c1e"), 1.65))
+	var crust := Mats.tri("stone_wall", Color("#32262c"), 0.9, 1.4)
+	var hot := Mats.emissive(Color("#ffb838"), 2.8)
+	for i in int(size.x * size.y * 0.28):
 		var s := snappedf(rng.randf_range(0.5, 1.75), 0.125)
 		var p := Vector3(rng.randf_range(-0.5, 0.5) * size.x, 0.03, rng.randf_range(-0.5, 0.5) * size.y)
 		Build.box(root, Vector3(s, 0.1, s * rng.randf_range(0.5, 1.0)), p, crust, Vector3(0, rng.randf_range(0, 90), 0))
-	for i in int(size.x * 0.5):
+	for i in int(size.x * 0.65):
 		var p := Vector3(rng.randf_range(-0.5, 0.5) * size.x, 0.02, rng.randf_range(-0.4, 0.4) * size.y)
-		Build.box(root, Vector3(rng.randf_range(0.6, 1.6), 0.06, 0.125), p, hot, Vector3(0, rng.randf_range(-30, 30), 0))
+		Build.box(root, Vector3(rng.randf_range(0.7, 1.8), 0.06, 0.125), p, hot, Vector3(0, rng.randf_range(-30, 30), 0))
 	return root
 
 

@@ -16,6 +16,12 @@ static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
 	var mesh := _cross_mesh(0.5, 0.5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261117
+	var area := AREA
+	if def.play_half.x > 30.0 or def.play_half.y > 19.0:
+		var ax := def.play_half.x + 7.0
+		var az_back := def.play_half.y + 4.0
+		var az_front := def.play_half.y + 6.0
+		area = Rect2(-ax, -az_back, ax * 2.0, az_back + az_front)
 
 	# --- 草 ---
 	var grass_xf: Array[Transform3D] = []
@@ -24,7 +30,7 @@ static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
 	var tries := 0
 	while grass_xf.size() < GRASS_COUNT and tries < GRASS_COUNT * 4:
 		tries += 1
-		var p := AREA.position + Vector2(rng.randf(), rng.randf()) * AREA.size
+		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if not def.can_grow(p):
 			continue
 		# 靠近路邊稀一點，草地中央密
@@ -45,7 +51,7 @@ static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
 	tries = 0
 	while flower_xf.size() < FLOWER_COUNT and tries < FLOWER_COUNT * 30:
 		tries += 1
-		var p := AREA.position + Vector2(rng.randf(), rng.randf()) * AREA.size
+		var p := area.position + Vector2(rng.randf(), rng.randf()) * area.size
 		if not def.can_grow(p):
 			continue
 		var bed := _patch(p, 0.16, 5.5)

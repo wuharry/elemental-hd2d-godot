@@ -39,7 +39,7 @@ static func build(def: SceneDef) -> Node3D:
 	# --- 外圍一圈大地 ---
 	if def.outer_ground:
 		var h := def.world_size * 0.5
-		var far := 110.0
+		var far := maxf(110.0, h + 52.0)
 		_box(root, Rect2(-far, -far, far * 2.0, far - h), mat)
 		_box(root, Rect2(-far, h, far * 2.0, far - h), mat)
 		_box(root, Rect2(-far, -h, far - h, h * 2.0), mat)
@@ -120,9 +120,9 @@ static func _void_colliders(root: Node3D, def: SceneDef) -> void:
 				barrier.set_meta("spell_passthrough", true)
 
 
-## 路徑遮罩：R = 路面、G = 裸土。256px 蓋整個核心區，shader 裡再對齊像素格。
+## 路徑遮罩：R = 路面、G = 裸土。核心區擴大時同步拉高解析度，維持約 2.7–3.0 px／公尺。
 static func _mask(def: SceneDef) -> ImageTexture:
-	var res := 256
+	var res := 384 if def.world_size > 100.0 else 256
 	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
 	for y in res:
 		for x in res:
@@ -139,18 +139,20 @@ static func _terraces(root: Node3D, def: SceneDef) -> void:
 	var snow: bool = b.get("snow", false)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
+	var z_push := maxf(0.0, def.play_half.y - 19.0)
+	var x_span := maxf(70.0, def.play_half.x + 42.0)
 	var steps := [
-		{"z": -27.0, "h": 2.0, "depth": 10.0},
-		{"z": -35.0, "h": 4.5, "depth": 12.0},
-		{"z": -46.0, "h": 8.0, "depth": 20.0},
+		{"z": -27.0 - z_push, "h": 2.0, "depth": 10.0},
+		{"z": -35.0 - z_push, "h": 4.5, "depth": 12.0},
+		{"z": -46.0 - z_push, "h": 8.0, "depth": 20.0},
 	]
 	for st in steps:
 		var z: float = st["z"]
 		var h: float = st["h"]
 		var depth: float = st["depth"]
 		# 分段錯開，邊緣才不會是一條直線
-		var x := -70.0
-		while x < 70.0:
+		var x := -x_span
+		while x < x_span:
 			var seg := rng.randf_range(7.0, 14.0)
 			var zo := snappedf(rng.randf_range(-1.5, 1.5), 0.5)
 			var ho := snappedf(rng.randf_range(-0.5, 0.5), 0.25)
@@ -188,7 +190,7 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 	var hole: Rect2 = b.get("skylight", Rect2(-3, -6, 6, 5))
 	var top_y := h + 1.0
 	var mat := Mats.flat(Color.BLACK)
-	var big := 80.0
+	var big := maxf(80.0, maxf(hx, hz) + 52.0)
 	var pieces := [
 		Rect2(-big, -big, big * 2.0, big + hole.position.y),
 		Rect2(-big, hole.end.y, big * 2.0, big - hole.end.y),

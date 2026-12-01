@@ -58,15 +58,16 @@ static func _quad_mesh(size: float, mat: Material) -> QuadMesh:
 
 
 ## 飄在空中的塵埃／花粉。吃場景光，所以只有在光束裡才看得到。
-static func dust() -> GPUParticles3D:
+static func dust(half_xz: Vector2 = Vector2(26.0, 16.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 260
+	var area_ratio := clampf((half_xz.x * half_xz.y) / (26.0 * 16.0), 1.0, 2.4)
+	p.amount = int(roundf(260.0 * area_ratio))
 	p.lifetime = 10.0
 	p.preprocess = 10.0
-	p.visibility_aabb = AABB(Vector3(-40, -2, -30), Vector3(80, 16, 60))
+	p.visibility_aabb = AABB(Vector3(-half_xz.x - 14.0, -2, -half_xz.y - 14.0), Vector3((half_xz.x + 14.0) * 2.0, 16, (half_xz.y + 14.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(26, 3.2, 16)
+	pm.emission_box_extents = Vector3(half_xz.x, 3.2, half_xz.y)
 	pm.direction = Vector3(1, 0.1, 0.3)
 	pm.spread = 60.0
 	pm.initial_velocity_min = 0.08
@@ -125,15 +126,16 @@ static func leaves(pos: Vector3, radius: float, tint: Color, ramp_colors: Array 
 
 
 ## 夜晚的螢火蟲。加入 "night_only" 群組，由 TimeOfDay 開關。
-static func fireflies() -> GPUParticles3D:
+static func fireflies(half_xz: Vector2 = Vector2(26.0, 14.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 90
+	var area_ratio := clampf((half_xz.x * half_xz.y) / (26.0 * 14.0), 1.0, 2.4)
+	p.amount = int(roundf(90.0 * area_ratio))
 	p.lifetime = 7.0
 	p.preprocess = 7.0
-	p.visibility_aabb = AABB(Vector3(-40, -2, -30), Vector3(80, 10, 60))
+	p.visibility_aabb = AABB(Vector3(-half_xz.x - 14.0, -2, -half_xz.y - 16.0), Vector3((half_xz.x + 14.0) * 2.0, 10, (half_xz.y + 16.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(26, 0.9, 14)
+	pm.emission_box_extents = Vector3(half_xz.x, 0.9, half_xz.y)
 	pm.spread = 180.0
 	pm.initial_velocity_min = 0.1
 	pm.initial_velocity_max = 0.4
@@ -237,16 +239,19 @@ static func birds(count: int, height: Vector2 = Vector2(6.5, 9.5), tint: Color =
 	return tag(root, "birds")
 
 
-## 下雪：整個場景上空往下飄的白色小方塊，被風吹得斜斜的。
-static func snowfall() -> GPUParticles3D:
+## 下雪：整個場景（或指定露天區塊）上空往下飄的白色小方塊，被風吹得斜斜的。
+static func snowfall(region: Rect2 = Rect2(-34.0, -24.0, 68.0, 48.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 900
+	var half := region.size * 0.5
+	var center := region.get_center()
+	var area_ratio := clampf((region.size.x * region.size.y) / (68.0 * 48.0), 0.45, 2.4)
+	p.amount = int(roundf(900.0 * area_ratio))
 	p.lifetime = 7.0
 	p.preprocess = 7.0
-	p.visibility_aabb = AABB(Vector3(-44, -14, -34), Vector3(88, 20, 68))
+	p.visibility_aabb = AABB(Vector3(-half.x - 12.0, -14, -half.y - 12.0), Vector3((half.x + 12.0) * 2.0, 20, (half.y + 12.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(34, 0.5, 24)
+	pm.emission_box_extents = Vector3(half.x, 0.5, half.y)
 	pm.direction = Vector3(0.35, -1, 0.1)
 	pm.spread = 12.0
 	pm.initial_velocity_min = 1.2
@@ -262,23 +267,26 @@ static func snowfall() -> GPUParticles3D:
 	mesh.size = Vector3(0.06, 0.06, 0.06)
 	mesh.material = Mats.flat(Color("#f4f8ff"), 1.0)
 	p.draw_pass_1 = mesh
-	p.position = Vector3(0, 11.0, 0)
+	p.position = Vector3(center.x, 11.0, center.y)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return tag(p, "snowfall")
 
 
 ## 大雪：天冷的場景遇到壞天氣時取代雨。比平常的飄雪密、雪片大、被風吹得更斜。
 ## 加入 "snow_only" 群組，由 TimeOfDay 隨天氣開關。
-static func snowstorm() -> GPUParticles3D:
+static func snowstorm(region: Rect2 = Rect2(-38.0, -26.0, 76.0, 52.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 2600
+	var half := region.size * 0.5
+	var center := region.get_center()
+	var area_ratio := clampf((region.size.x * region.size.y) / (76.0 * 52.0), 0.45, 2.4)
+	p.amount = int(roundf(2600.0 * area_ratio))
 	p.lifetime = 4.2
 	p.preprocess = 4.2
 	p.emitting = false
-	p.visibility_aabb = AABB(Vector3(-48, -14, -36), Vector3(96, 20, 72))
+	p.visibility_aabb = AABB(Vector3(-half.x - 14.0, -14, -half.y - 12.0), Vector3((half.x + 14.0) * 2.0, 20, (half.y + 12.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(38, 0.5, 26)
+	pm.emission_box_extents = Vector3(half.x, 0.5, half.y)
 	pm.direction = Vector3(0.55, -1, 0.15)
 	pm.spread = 16.0
 	pm.initial_velocity_min = 2.6
@@ -295,22 +303,23 @@ static func snowstorm() -> GPUParticles3D:
 	# 帶一點自發光：夜裡雪片仍是灰白色，不會被夜晚環境光染成一顆顆深藍。
 	mesh.material = Mats.emissive(Color("#dfe8f6"), 0.3)
 	p.draw_pass_1 = mesh
-	p.position = Vector3(-4.0, 11.0, 0)
+	p.position = Vector3(center.x - 4.0, 11.0, center.y)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.add_to_group("snow_only")
 	return tag(p, "snowfall")
 
 
 ## 春季隨風飄過全村的粉白櫻花花瓣。
-static func petals() -> GPUParticles3D:
+static func petals(half_xz: Vector2 = Vector2(28.0, 20.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 180
+	var area_ratio := clampf((half_xz.x * half_xz.y) / (28.0 * 20.0), 1.0, 2.2)
+	p.amount = int(roundf(180.0 * area_ratio))
 	p.lifetime = 8.5
 	p.preprocess = 8.5
-	p.visibility_aabb = AABB(Vector3(-42, -12, -32), Vector3(84, 18, 64))
+	p.visibility_aabb = AABB(Vector3(-half_xz.x - 14.0, -12, -half_xz.y - 12.0), Vector3((half_xz.x + 14.0) * 2.0, 18, (half_xz.y + 12.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(28.0, 2.0, 20.0)
+	pm.emission_box_extents = Vector3(half_xz.x, 2.0, half_xz.y)
 	pm.direction = Vector3(0.85, -0.35, 0.25)
 	pm.spread = 32.0
 	pm.initial_velocity_min = 0.5
@@ -335,15 +344,16 @@ static func petals() -> GPUParticles3D:
 
 ## 下雨：細長斜落的半透明方塊雨絲（A3），吃場景光並在路燈／營火旁映出暖光。
 ## 加入 "rain_only" 群組，由 TimeOfDay 隨天氣開關。
-static func rain() -> GPUParticles3D:
+static func rain(half_xz: Vector2 = Vector2(32.0, 22.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 2200
+	var area_ratio := clampf((half_xz.x * half_xz.y) / (32.0 * 22.0), 1.0, 2.4)
+	p.amount = int(roundf(2200.0 * area_ratio))
 	p.lifetime = 0.8
 	p.preprocess = 1.0
-	p.visibility_aabb = AABB(Vector3(-42, -16, -32), Vector3(84, 20, 64))
+	p.visibility_aabb = AABB(Vector3(-half_xz.x - 12.0, -16, -half_xz.y - 12.0), Vector3((half_xz.x + 12.0) * 2.0, 20, (half_xz.y + 12.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(32.0, 0.6, 22.0)
+	pm.emission_box_extents = Vector3(half_xz.x, 0.6, half_xz.y)
 	pm.direction = Vector3(0.0, -1.0, 0.0)
 	pm.spread = 1.5
 	pm.initial_velocity_min = 15.5
@@ -372,15 +382,16 @@ static func rain() -> GPUParticles3D:
 
 
 ## 雨滴落地濺起的微粒水花（方塊，A3）。
-static func rain_splashes() -> GPUParticles3D:
+static func rain_splashes(half_xz: Vector2 = Vector2(26.0, 18.0)) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 240
+	var area_ratio := clampf((half_xz.x * half_xz.y) / (26.0 * 18.0), 1.0, 2.4)
+	p.amount = int(roundf(240.0 * area_ratio))
 	p.lifetime = 0.28
 	p.preprocess = 0.5
-	p.visibility_aabb = AABB(Vector3(-34, -1, -24), Vector3(68, 4, 48))
+	p.visibility_aabb = AABB(Vector3(-half_xz.x - 8.0, -1, -half_xz.y - 6.0), Vector3((half_xz.x + 8.0) * 2.0, 4, (half_xz.y + 6.0) * 2.0))
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(26.0, 0.02, 18.0)
+	pm.emission_box_extents = Vector3(half_xz.x, 0.02, half_xz.y)
 	pm.direction = Vector3(0.0, 1.0, 0.0)
 	pm.spread = 36.0
 	pm.initial_velocity_min = 0.45

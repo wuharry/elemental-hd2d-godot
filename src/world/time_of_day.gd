@@ -79,36 +79,36 @@ const PRESETS := {
 			"dusk": {"ambient_color": Color("#8a8fd0"), "sun_energy": 1.6},
 			"night": {"ambient_color": Color("#34487e"), "ambient_energy": 0.95, "sun_energy": 0.7},
 		},
-		# 霜林古道：森林到雪原的過渡，霧比森林薄、環境光略偏冷。
+		# 霜林古道：森林到雪原的過渡，強化《歧路旅人2》冷暮藍暗部與暖火光反差，霧保持 S5 安全上限內。
 		"frost_pass": {
-			"*": {"saturation": 1.08},
-			"morning": {"vol_density": 0.016, "fog_color": Color("#ecd8cc")},
-			"day": {"vol_density": 0.008, "ambient_color": Color("#b4c6e6"), "ambient_energy": 0.72, "sun_energy": 2.0},
-			"dusk": {"vol_density": 0.011, "ambient_color": Color("#8a8fd0")},
-			"night": {"ambient_color": Color("#30427a"), "ambient_energy": 0.95},
+			"*": {"saturation": 1.12, "contrast": 1.1},
+			"morning": {"vol_density": 0.016, "fog_color": Color("#eed6c6"), "sun_color": Color("#ffc68a")},
+			"day": {"vol_density": 0.008, "ambient_color": Color("#afc4e6"), "ambient_energy": 0.76, "sun_energy": 2.1},
+			"dusk": {"vol_density": 0.013, "ambient_color": Color("#7882c8"), "sky_top": Color("#334282"), "sky_horizon": Color("#f09e6e"), "lamps": 1.5, "glow": 0.88},
+			"night": {"ambient_color": Color("#2d4078"), "ambient_energy": 0.92, "lamps": 1.9, "glow": 0.86},
 		},
-		# 寒崖前庭：沿用雪原的冷色環境光，洞窟一側靠火盆與火把。
+		# 寒崖前庭：西側鋼藍冷雪光對撞東側石窟暖橘火盆，保留清楚水面與濕石板反光。
 		"cavern_entry": {
-			"*": {"saturation": 1.06},
-			"morning": {"ambient_color": Color("#a9b8dc"), "fog_color": Color("#e6d8d4"), "vol_density": 0.012, "sun_energy": 1.9},
-			"day": {"ambient_color": Color("#b4c8ea"), "ambient_energy": 0.74, "fog_color": Color("#dce6f4"), "fog_density": 0.004, "sun_energy": 1.9, "vol_density": 0.007},
-			"dusk": {"ambient_color": Color("#868bcc"), "sun_energy": 1.6},
-			"night": {"ambient_color": Color("#34487e"), "ambient_energy": 0.95, "sun_energy": 0.7},
+			"*": {"saturation": 1.1, "contrast": 1.1},
+			"morning": {"ambient_color": Color("#9fb2da"), "fog_color": Color("#dfd4d6"), "vol_density": 0.012, "sun_energy": 1.95, "lamps": 0.9},
+			"day": {"ambient_color": Color("#acc4ea"), "ambient_energy": 0.78, "fog_color": Color("#d6e2f2"), "fog_density": 0.004, "sun_energy": 1.95, "vol_density": 0.008, "lamps": 0.75},
+			"dusk": {"ambient_color": Color("#7682c4"), "sun_energy": 1.55, "lamps": 1.55, "glow": 0.88},
+			"night": {"ambient_color": Color("#30447c"), "ambient_energy": 0.95, "sun_energy": 0.75, "lamps": 1.95, "glow": 0.88},
 		},
-		# 熔岩礦坑：室內，頂部冷靛藍，暖光來自油燈與谷底熔岩。
+		# 熔岩礦坑：室內三色溫——頂部與西翼冷石板藍、木橋暖金油燈、谷底橘紅熔岩上打光（不再整片死黑偏紅）。
 		"lava_mine": {
 			"*": {
-				"sun_yaw": 180.0, "sun_pitch": -62.0,
-				"ambient_color": Color("#3c4682"), "ambient_energy": 1.05,
-				"sky_top": Color("#04050a"), "sky_horizon": Color("#0a080c"),
-				"fog_color": Color("#1c141c"), "fog_density": 0.003,
-				"vol_density": 0.008, "vol_albedo": Color("#ffd0b0"),
-				"lamps": 1.2, "night": 0.0, "saturation": 1.14, "glow": 0.95,
+				"sun_yaw": 162.0, "sun_pitch": -58.0,
+				"ambient_color": Color("#4e5ea4"), "ambient_energy": 1.28,
+				"sky_top": Color("#050710"), "sky_horizon": Color("#0c1020"),
+				"fog_color": Color("#181a2c"), "fog_density": 0.0025,
+				"vol_density": 0.008, "vol_albedo": Color("#ccd8ff"),
+				"lamps": 1.35, "night": 0.0, "saturation": 1.15, "contrast": 1.1, "glow": 0.92,
 			},
-			"morning": {"sun_color": Color("#c8d4ff"), "sun_energy": 1.8},
-			"day": {"sun_color": Color("#dfe8ff"), "sun_energy": 2.2},
-			"dusk": {"sun_color": Color("#b8a8e8"), "sun_energy": 1.6},
-			"night": {"sun_color": Color("#8aa8f0"), "sun_energy": 1.2},
+			"morning": {"sun_color": Color("#cfe0ff"), "sun_energy": 2.4},
+			"day": {"sun_color": Color("#e2ecff"), "sun_energy": 2.8},
+			"dusk": {"sun_color": Color("#b8c8f8"), "sun_energy": 2.1},
+			"night": {"sun_color": Color("#92b2f8"), "sun_energy": 1.7},
 		},
 		# 室內：四個時段只改天窗那道光，其餘固定。
 		"dungeon": {
