@@ -1,0 +1,750 @@
+class_name TownPieces
+extends RefCounted
+## 城鎮零件：木骨架外牆、噴泉廣場、三角旗、招牌、遮陽棚、花盆、露天酒館、市集攤位、城門與城牆。
+## 規則同 PropBuilder／SetPieces：只用方塊與三角柱、材質只從 Mats 拿、尺寸寫進 mesh.size（BLUEPRINT A3、A6）。
+## 沒有另開貼圖：上色的表面一律用 "snow" 這張近乎素面的貼圖染色，布料用同一張貼圖的隨風材質。
+## 這樣合併網格後，所有顏色各只多一個批次（色調存在頂點裡）。
+
+const Water := preload("res://src/world/water_surface.gd")
+
+const TIMBER := Color("#4a3324")
+const WOOD := Color("#9a7650")
+const WOOD_DARK := Color("#6b4a2e")
+const IRON := Color("#26262c")
+const GOLD := Color("#e8bd4c")
+const CREAM := Color("#f4ead2")
+const SANDSTONE := Color("#e2cc9c")
+const SAND_TRIM := Color("#e4d2aa")
+const FESTIVE := [Color("#d8473a"), Color("#f0a030"), Color("#f2d24a"), Color("#3f9a8f"), Color("#4a6fc0"), Color("#9a5ac0")]
+const BLOOMS := [Color("#e8504a"), Color("#f6a8c0"), Color("#f4c84a"), Color("#ffffff"), Color("#c890e0")]
+
+## 盆栽與樹籬的葉片貼圖與色調；場景依季節設定（同 TreeBuilder.bush 的用法）。
+static var leaf_tex := "leaves"
+static var leaf_tint := Color("#e6f0c0")
+static var leaf_snow := false
+
+
+static func set_greenery(tex_name: String, tint: Color, snow: bool = false) -> void:
+	leaf_tex = tex_name
+	leaf_tint = tint
+	leaf_snow = snow
+
+
+## 上了漆或抹了灰泥的素面。
+static func paint(color: Color) -> StandardMaterial3D:
+	return Mats.tri("snow", color, 0.9, 0.6)
+
+
+## 布料：整塊隨風輕晃；擋在鏡頭與主角之間時跟樹冠一樣鏤空。
+static func cloth(color: Color, sway: float = 0.03) -> ShaderMaterial:
+	return Mats.foliage(color, sway, "snow")
+
+
+static func _wood(tint: Color = WOOD) -> StandardMaterial3D:
+	return Mats.tri("planks", tint)
+
+
+static func _leaf(shade: float = 0.0, sway: float = 0.02) -> ShaderMaterial:
+	return Mats.foliage(leaf_tint.darkened(shade), sway, leaf_tex)
+
+
+static func _rng(seed_value: int, salt: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * salt + 17
+	return rng
+
+
+# ---------------------------------------------------------------------------
+# 木骨架房屋（HouseBuilder 在設定有 "plaster" 時呼叫）
+# ---------------------------------------------------------------------------
+
+## 在既有木屋的上層牆與山牆外加深色木骨架。root 是房屋節點，roof 是屋頂節點（屋脊沿 local X）。
+static func timber_frame(root: Node3D, roof: Node3D, cfg: Dictionary, ridge_len: float, span: float) -> void:
+	var w: float = cfg["w"]
+	var d: float = cfg["d"]
+	var base_h: float = cfg["base_h"]
+	var wall_h: float = cfg["wall_h"]
+	var roof_h: float = cfg["roof_h"]
+	var cols: int = cfg["cols"]
+	var floors: int = maxi(int(cfg["floors"]), 1)
+	var beam := _wood(TIMBER)
+	var top := base_h + wall_h
+	# 正面與左右兩側；背面鏡頭看不到，不加。
+	for k: int in [0, 1, 3]:
+		var face := Node3D.new()
+		face.rotation.y = PI * 0.5 * k
+		root.add_child(face)
+		var is_front := k == 0
+		var face_w := (w if is_front else d) + 0.2
+		var z := (d if is_front else w) * 0.5 + 0.13
+		Build.box(face, Vector3(face_w, 0.14, 0.07), Vector3(0, top - 0.07, z), beam)
+		for f in floors:
+			var y0 := base_h + f * 1.6
+			var y1 := minf(y0 + 1.6, top)
+			if f > 0:
+				Build.box(face, Vector3(face_w, 0.14, 0.07), Vector3(0, y0, z), beam)
+			if is_front:
+				for c in range(1, cols):
+					var x := (c - cols * 0.5) * (w / cols)
+					Build.box(face, Vector3(0.12, y1 - y0, 0.07), Vector3(x, (y0 + y1) * 0.5, z), beam)
+			else:
+				# 側牆中央一扇窗，兩邊各一根斜撐
+				var dx := face_w * 0.5 - 1.0
+				var dy := y1 - y0 - 0.25
+				var length := sqrt(dx * dx + dy * dy)
+				var angle := rad_to_deg(atan2(dy, dx))
+				for side: float in [-1.0, 1.0]:
+					Build.box(face, Vector3(length, 0.1, 0.07),
+						Vector3(side * (0.85 + dx * 0.5), y0 + 0.12 + dy * 0.5, z), beam, Vector3(0, 0, -side * angle))
+	# 兩端山牆：沿屋坡的斜梁、橫梁、中柱與短柱
+	var half := span * 0.5
+	var a := atan2(roof_h, half)
+	var slope := sqrt(half * half + roof_h * roof_h)
+	for end: float in [-1.0, 1.0]:
+		var gable := Node3D.new()
+		gable.position.x = end * ridge_len * 0.5
+		gable.rotation.y = end * PI * 0.5
+		roof.add_child(gable)
+		Build.box(gable, Vector3(span - 0.1, 0.14, 0.07), Vector3(0, 0.07, 0.03), beam)
+		for side: float in [-1.0, 1.0]:
+			var center := Vector2(half * 0.5, roof_h * 0.5) + Vector2(-sin(a), -cos(a)) * 0.24
+			Build.box(gable, Vector3(slope * 0.8, 0.12, 0.07), Vector3(side * center.x, center.y, 0.03), beam,
+				Vector3(0, 0, -side * rad_to_deg(a)))
+			var stud_h := roof_h * 0.58 - 0.34
+			if stud_h > 0.2:
+				Build.box(gable, Vector3(0.1, stud_h, 0.07), Vector3(side * half * 0.42, 0.14 + stud_h * 0.5, 0.03), beam)
+		var collar_w := half * 0.76 - 0.24
+		if collar_w > 0.3:
+			Build.box(gable, Vector3(collar_w, 0.1, 0.07), Vector3(0, roof_h * 0.62, 0.03), beam)
+			Build.box(gable, Vector3(0.1, roof_h * 0.26, 0.07), Vector3(0, roof_h * 0.76, 0.03), beam)
+
+
+# ---------------------------------------------------------------------------
+# 街道裝飾
+# ---------------------------------------------------------------------------
+
+## 一串三角旗：從原點沿 local X 拉到 length，中間下垂 sag 公尺。
+static func bunting(length: float, seed_value: int, sag: float = 0.45) -> Node3D:
+	var root := Node3D.new()
+	var rope := paint(Color("#6b5a48"))
+	var segs := maxi(4, int(length / 0.52))
+	for i in segs:
+		var t0 := float(i) / segs
+		var t1 := float(i + 1) / segs
+		var p0 := Vector2(t0 * length, -sag * 4.0 * t0 * (1.0 - t0))
+		var p1 := Vector2(t1 * length, -sag * 4.0 * t1 * (1.0 - t1))
+		var mid := (p0 + p1) * 0.5
+		Build.box(root, Vector3(p0.distance_to(p1) + 0.02, 0.04, 0.04), Vector3(mid.x, mid.y, 0), rope,
+			Vector3(0, 0, rad_to_deg((p1 - p0).angle())))
+		var color: Color = FESTIVE[(i + seed_value) % FESTIVE.size()]
+		Build.prism(root, Vector3(0.3, 0.36, 0.03), Vector3(mid.x, mid.y - 0.2, 0), cloth(color, 0.035), Vector3(0, 0, 180))
+	return root
+
+
+## 纏著彩帶的節慶柱，頂端可以拉三角旗。
+static func festival_pole(height: float, seed_value: int) -> Node3D:
+	var root := Node3D.new()
+	var pole := paint(Color("#4a68b0")) if seed_value % 2 == 0 else _wood(WOOD_DARK)
+	Build.box(root, Vector3(0.4, 0.2, 0.4), Vector3(0, 0.1, 0), Mats.tri("stone_wall"))
+	Build.box(root, Vector3(0.14, height, 0.14), Vector3(0, height * 0.5, 0), pole)
+	var bands := int((height - 0.7) / 0.3)
+	for i in bands:
+		var color: Color = FESTIVE[(seed_value + i * 2) % FESTIVE.size()]
+		var tilt := 16.0 if i % 2 == 0 else -16.0
+		Build.box(root, Vector3(0.19, 0.07, 0.19), Vector3(0, 0.5 + i * 0.3, 0), paint(color), Vector3(0, 0, tilt))
+	Build.box(root, Vector3(0.22, 0.07, 0.22), Vector3(0, height + 0.03, 0), paint(GOLD))
+	Build.box(root, Vector3(0.13, 0.13, 0.13), Vector3(0, height + 0.15, 0), paint(GOLD), Vector3(45, 0, 45))
+	Build.collider(root, Vector3(0.26, 3.0, 0.26), Vector3(0, 1.5, 0))
+	return root
+
+
+## 掛在門楣上方的店招：原點貼牆，面朝 +Z。kind：tavern／potion／smith／bakery／inn／item。
+static func shop_sign(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.flat(IRON, 0.6)
+	Build.box(root, Vector3(0.96, 0.05, 0.05), Vector3(0, 0.36, 0.15), iron)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.05, 0.05, 0.16), Vector3(side * 0.44, 0.36, 0.07), iron)
+		Build.box(root, Vector3(0.03, 0.12, 0.03), Vector3(side * 0.3, 0.28, 0.15), iron)
+	Build.box(root, Vector3(0.8, 0.46, 0.06), Vector3(0, 0, 0.15), _wood(Color("#c49a62")))
+	Build.box(root, Vector3(0.86, 0.05, 0.08), Vector3(0, 0.235, 0.15), _wood(TIMBER))
+	Build.box(root, Vector3(0.86, 0.05, 0.08), Vector3(0, -0.235, 0.15), _wood(TIMBER))
+	var z := 0.195
+	match kind:
+		"tavern":
+			Build.box(root, Vector3(0.18, 0.2, 0.03), Vector3(-0.03, -0.03, z), paint(Color("#e8b040")))
+			Build.box(root, Vector3(0.22, 0.07, 0.035), Vector3(-0.03, 0.1, z), paint(Color.WHITE))
+			Build.box(root, Vector3(0.07, 0.13, 0.03), Vector3(0.12, -0.03, z), paint(Color("#b98030")))
+		"potion":
+			Build.box(root, Vector3(0.2, 0.16, 0.03), Vector3(0, -0.07, z), paint(Color("#9a5ac0")))
+			Build.box(root, Vector3(0.08, 0.12, 0.03), Vector3(0, 0.06, z), paint(Color("#c8e4f0")))
+			Build.box(root, Vector3(0.1, 0.04, 0.035), Vector3(0, 0.14, z), paint(Color("#b98a54")))
+		"smith":
+			Build.box(root, Vector3(0.06, 0.32, 0.03), Vector3(0, 0, z), paint(Color("#d8dce4")), Vector3(0, 0, 45))
+			Build.box(root, Vector3(0.18, 0.05, 0.035), Vector3(-0.07, -0.07, z), paint(GOLD), Vector3(0, 0, 45))
+		"bakery":
+			Build.box(root, Vector3(0.32, 0.16, 0.03), Vector3(0, -0.01, z), paint(Color("#d99a4a")))
+			for i in 3:
+				Build.box(root, Vector3(0.03, 0.12, 0.035), Vector3(-0.09 + i * 0.09, -0.01, z), paint(Color("#f6dca0")), Vector3(0, 0, 24))
+		"inn":
+			Build.box(root, Vector3(0.2, 0.2, 0.03), Vector3(-0.02, 0, z), paint(Color("#f2d24a")), Vector3(0, 0, 45))
+			Build.box(root, Vector3(0.16, 0.16, 0.035), Vector3(0.06, 0.03, z), paint(Color("#c49a62")), Vector3(0, 0, 45))
+		_:
+			Build.box(root, Vector3(0.2, 0.2, 0.03), Vector3(0, 0, z), paint(Color("#3f9a8f")), Vector3(0, 0, 45))
+			Build.box(root, Vector3(0.09, 0.09, 0.035), Vector3(0, 0.02, z), paint(Color("#c8f0e8")), Vector3(0, 0, 45))
+	return root
+
+
+## 條紋遮陽棚：原點在牆面上緣中央，往 +Z 斜下。
+static func awning(width: float, color_a: Color, color_b: Color, depth: float = 0.85) -> Node3D:
+	var root := Node3D.new()
+	var tilt := deg_to_rad(20.0)
+	var slope := Node3D.new()
+	slope.rotation.x = tilt
+	root.add_child(slope)
+	var stripes := maxi(2, int(round(width / 0.26)))
+	var sw := width / stripes
+	var iron := Mats.flat(IRON, 0.6)
+	for i in stripes:
+		var x := -width * 0.5 + (i + 0.5) * sw
+		var mat := cloth(color_a if i % 2 == 0 else color_b, 0.012)
+		Build.box(slope, Vector3(sw, 0.04, depth), Vector3(x, 0, depth * 0.5), mat)
+		Build.box(root, Vector3(sw, 0.14, 0.03), Vector3(x, -sin(tilt) * depth - 0.07, cos(tilt) * depth), mat)
+	for side: float in [-1.0, 1.0]:
+		Build.box(slope, Vector3(0.04, 0.04, depth), Vector3(side * (width * 0.5 - 0.02), -0.04, depth * 0.5), iron)
+	return root
+
+
+## 掛在牆上或橫桿上的長旗：原點在上緣中央，面朝 +Z。
+static func hanging_banner(color: Color, height: float = 1.6, width: float = 0.7) -> Node3D:
+	var root := Node3D.new()
+	var mat := cloth(color, 0.02)
+	Build.box(root, Vector3(width + 0.2, 0.07, 0.07), Vector3(0, 0, 0.06), _wood(TIMBER))
+	Build.box(root, Vector3(width, height, 0.03), Vector3(0, -height * 0.5, 0.06), mat)
+	for side: float in [-1.0, 1.0]:
+		Build.prism(root, Vector3(width * 0.5, 0.22, 0.03), Vector3(side * width * 0.25, -height - 0.11, 0.06), mat, Vector3(0, 0, 180))
+	var gold := cloth(GOLD, 0.02)
+	Build.box(root, Vector3(width, 0.08, 0.035), Vector3(0, -height + 0.14, 0.065), gold)
+	Build.box(root, Vector3(0.26, 0.26, 0.035), Vector3(0, -height * 0.42, 0.065), gold, Vector3(0, 0, 45))
+	return root
+
+
+## 立旗：木柱加橫桿，掛一面長旗。
+static func banner_post(color: Color, height: float = 3.0) -> Node3D:
+	var root := Node3D.new()
+	Build.box(root, Vector3(0.36, 0.18, 0.36), Vector3(0, 0.09, 0), Mats.tri("stone_wall"))
+	Build.box(root, Vector3(0.12, height, 0.12), Vector3(0, height * 0.5, 0), _wood(WOOD_DARK))
+	Build.box(root, Vector3(0.18, 0.08, 0.18), Vector3(0, height + 0.03, 0), paint(GOLD))
+	var flag := hanging_banner(color, minf(1.5, height - 1.3))
+	flag.position = Vector3(0, height - 0.12, 0.06)
+	root.add_child(flag)
+	Build.collider(root, Vector3(0.26, 3.0, 0.26), Vector3(0, 1.5, 0))
+	return root
+
+
+## 盆栽：陶盆加一叢葉子與幾朵花。
+static func pot(seed_value: int, s: float = 1.0) -> Node3D:
+	var rng := _rng(seed_value, 6151)
+	var root := Node3D.new()
+	var clay := paint(Color("#b8623e"))
+	Build.box(root, Vector3(0.34, 0.3, 0.34) * s, Vector3(0, 0.15 * s, 0), clay)
+	Build.box(root, Vector3(0.4 * s, 0.07, 0.4 * s), Vector3(0, 0.3 * s, 0), clay)
+	_tuft(root, rng, Vector3(0, 0.34 * s, 0), 0.4 * s, 3)
+	return root
+
+
+## 長花槽：木箱或石槽，上面一排葉子與花。meta "flower_spots" 交給 FoliageField 種真的花。
+static func planter(width: float, seed_value: int, stone: bool = false) -> Node3D:
+	var rng := _rng(seed_value, 7333)
+	var root := Node3D.new()
+	var body: Material = Mats.tri("stone_wall", Color("#d8d2c6")) if stone else _wood(Color("#8a6444"))
+	Build.box(root, Vector3(width, 0.32, 0.38), Vector3(0, 0.16, 0), body)
+	Build.box(root, Vector3(width + 0.06, 0.06, 0.44), Vector3(0, 0.31, 0), body)
+	var spots: Array[Vector3] = []
+	var n := maxi(2, int(width / 0.3))
+	for i in n:
+		var x := -width * 0.5 + (i + 0.5) * (width / n)
+		_tuft(root, rng, Vector3(x, 0.34, 0), 0.3, 1)
+		spots.append(Vector3(x, 0.36, 0.08))
+	root.set_meta("flower_spots", spots)
+	return root
+
+
+static func _tuft(root: Node3D, rng: RandomNumberGenerator, at: Vector3, size: float, blooms: int) -> void:
+	for i in 2:
+		var s := snappedf(size * rng.randf_range(0.7, 1.0), 0.0625)
+		Build.box(root, Vector3(s, s * 0.8, s), at + Vector3(rng.randf_range(-0.06, 0.06), s * 0.4 + i * 0.1, rng.randf_range(-0.05, 0.05)), _leaf(0.12 * i))
+	if leaf_snow:
+		Build.box(root, Vector3(size * 0.8, 0.08, size * 0.8), at + Vector3(0, size * 0.85, 0), Mats.tri("snow"))
+		return
+	for i in blooms:
+		var color: Color = BLOOMS[rng.randi() % BLOOMS.size()]
+		Build.box(root, Vector3(0.09, 0.09, 0.09), at + Vector3(rng.randf_range(-0.16, 0.16), size * rng.randf_range(0.7, 1.0), rng.randf_range(0.02, 0.16)), cloth(color, 0.02))
+
+
+## 矮樹籬：石緣加一排修剪過的葉子方塊。沿 local X。
+static func hedge(length: float, seed_value: int) -> Node3D:
+	var rng := _rng(seed_value, 5231)
+	var root := Node3D.new()
+	Build.box(root, Vector3(length, 0.14, 0.56), Vector3(0, 0.07, 0), Mats.tri("stone_wall", Color("#cfc9bc")))
+	var x := -length * 0.5
+	while x < length * 0.5 - 0.1:
+		var bw := minf(snappedf(rng.randf_range(0.5, 0.75), 0.125), length * 0.5 - x)
+		var bh := snappedf(rng.randf_range(0.5, 0.75), 0.0625)
+		Build.box(root, Vector3(bw, bh, 0.44), Vector3(x + bw * 0.5, 0.14 + bh * 0.5, 0), _leaf(0.1 * (rng.randi() % 2)))
+		if leaf_snow:
+			Build.box(root, Vector3(bw, 0.08, 0.46), Vector3(x + bw * 0.5, 0.16 + bh, 0), Mats.tri("snow"))
+		x += bw
+	Build.collider(root, Vector3(length, 1.2, 0.5), Vector3(0, 0.6, 0))
+	return root
+
+
+## 攀在牆上的常春藤：原點貼牆、面朝 +Z，從地面往上長。
+static func ivy(width: float, height: float, seed_value: int) -> Node3D:
+	var rng := _rng(seed_value, 4409)
+	var root := Node3D.new()
+	var x := -width * 0.5
+	while x < width * 0.5:
+		var bw := snappedf(rng.randf_range(0.25, 0.5), 0.125)
+		var column := height * rng.randf_range(0.45, 1.0)
+		var y := 0.0
+		while y < column:
+			var bh := snappedf(rng.randf_range(0.375, 0.75), 0.125)
+			Build.box(root, Vector3(bw, bh, 0.14), Vector3(x + bw * 0.5, y + bh * 0.5, 0.07), _leaf(0.14 * (rng.randi() % 2), 0.012))
+			y += bh
+		x += bw
+	return root
+
+
+static func bollard() -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#bdb6c4"))
+	Build.box(root, Vector3(0.24, 0.46, 0.24), Vector3(0, 0.23, 0), stone)
+	Build.box(root, Vector3(0.3, 0.08, 0.3), Vector3(0, 0.5, 0), stone)
+	Build.collider(root, Vector3(0.24, 1.0, 0.24), Vector3(0, 0.5, 0))
+	return root
+
+
+## 長椅：椅背在 -Z，面朝 +Z。
+static func bench(length: float = 1.4) -> Node3D:
+	var root := Node3D.new()
+	var wood := _wood(Color("#a8825a"))
+	var dark := _wood(WOOD_DARK)
+	Build.box(root, Vector3(length, 0.07, 0.42), Vector3(0, 0.42, 0), wood)
+	Build.box(root, Vector3(length, 0.3, 0.06), Vector3(0, 0.72, -0.2), wood)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.08, 0.42, 0.4), Vector3(side * (length * 0.5 - 0.1), 0.21, 0), dark)
+		Build.box(root, Vector3(0.08, 0.5, 0.07), Vector3(side * (length * 0.5 - 0.1), 0.64, -0.2), dark)
+	Build.collider(root, Vector3(length, 1.0, 0.44), Vector3(0, 0.5, 0))
+	return root
+
+
+## 佈告欄：兩根柱子、木板、幾張紙與小屋簷。
+static func notice_board() -> Node3D:
+	var root := Node3D.new()
+	var dark := _wood(WOOD_DARK)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.12, 1.8, 0.12), Vector3(side * 0.7, 0.9, 0), dark)
+	Build.box(root, Vector3(1.3, 0.9, 0.06), Vector3(0, 1.15, 0), _wood(Color("#b08a5e")))
+	Build.box(root, Vector3(1.7, 0.08, 0.5), Vector3(0, 1.84, 0.06), Mats.tri("roof", SceneDef.ROOF_RED), Vector3(14, 0, 0))
+	var papers := [Vector3(-0.36, 1.26, 0.3), Vector3(0.02, 1.12, 0.26), Vector3(0.38, 1.3, 0.22), Vector3(0.3, 0.92, 0.2)]
+	for i in papers.size():
+		var p: Vector3 = papers[i]
+		Build.box(root, Vector3(p.z, p.z * 1.3, 0.02), Vector3(p.x, p.y, 0.04), paint(CREAM if i % 2 == 0 else Color("#f0dca8")), Vector3(0, 0, (i - 1.5) * 5.0))
+	Build.collider(root, Vector3(1.5, 1.6, 0.2), Vector3(0, 0.8, 0))
+	return root
+
+
+## 石板鋪面：略高於地面的一片石板，邊緣有幾塊錯出去的散石。草由場景的 can_grow 排除。
+static func paving(size: Vector2, seed_value: int, tint: Color = Color("#e6c4b4")) -> Node3D:
+	var rng := _rng(seed_value, 3559)
+	var root := Node3D.new()
+	# "roof" 是全套貼圖裡最淺的磚紋，染色後當鋪面磚；flagstone 本身太暗，染不亮。
+	var stone := Mats.tri("roof", tint, 0.9, 0.5)
+	var edge := Mats.tri("roof", tint.darkened(0.16), 0.9, 0.5)
+	Build.box(root, Vector3(size.x, 0.05, size.y), Vector3(0, 0.0, 0), stone)
+	# 一圈深一階的收邊
+	Build.box(root, Vector3(size.x + 0.5, 0.04, size.y + 0.5), Vector3(0, -0.005, 0), edge)
+	for i in int((size.x + size.y) * 0.8):
+		var s := snappedf(rng.randf_range(0.375, 0.75), 0.125)
+		var along := rng.randf_range(-0.5, 0.5)
+		var p := Vector2(along * size.x, (size.y * 0.5 + 0.3) * (1.0 if rng.randf() < 0.5 else -1.0))
+		if rng.randf() < 0.5:
+			p = Vector2((size.x * 0.5 + 0.3) * (1.0 if rng.randf() < 0.5 else -1.0), along * size.y)
+		Build.box(root, Vector3(s, 0.04, s * rng.randf_range(0.7, 1.0)), Vector3(p.x, -0.002, p.y), edge, Vector3(0, rng.randf_range(-20, 20), 0))
+	return root
+
+
+# ---------------------------------------------------------------------------
+# 噴泉廣場
+# ---------------------------------------------------------------------------
+
+## 法師石像：長袍、尖帽、高舉法杖。杖頭晶石是暖色燈，跟路燈一起亮。原點在腳底。
+static func mage_statue() -> Node3D:
+	var root := Node3D.new()
+	var stone := paint(Color("#bcb8ae"))
+	var shade := paint(Color("#98948c"))
+	Build.box(root, Vector3(0.62, 0.3, 0.52), Vector3(0, 0.15, 0), shade)
+	Build.box(root, Vector3(0.54, 0.34, 0.46), Vector3(0, 0.46, 0), stone)
+	Build.box(root, Vector3(0.46, 0.34, 0.4), Vector3(0, 0.78, 0), stone)
+	Build.box(root, Vector3(0.6, 0.16, 0.38), Vector3(0, 1.0, 0), shade)
+	Build.box(root, Vector3(0.38, 0.36, 0.36), Vector3(0, 1.26, 0), stone)
+	# 尖帽：帽簷加三段往後彎的帽尖
+	Build.box(root, Vector3(0.74, 0.06, 0.74), Vector3(0, 1.46, 0), shade)
+	Build.box(root, Vector3(0.4, 0.18, 0.4), Vector3(0, 1.58, 0), stone)
+	Build.box(root, Vector3(0.28, 0.18, 0.28), Vector3(-0.03, 1.75, -0.02), stone)
+	Build.box(root, Vector3(0.16, 0.18, 0.16), Vector3(-0.09, 1.91, -0.04), stone, Vector3(0, 0, 18))
+	# 左手垂在身側，右手舉杖
+	Build.box(root, Vector3(0.13, 0.44, 0.15), Vector3(-0.36, 0.76, 0.02), stone)
+	Build.box(root, Vector3(0.13, 0.46, 0.15), Vector3(0.38, 1.14, 0.06), stone, Vector3(0, 0, -24))
+	Build.box(root, Vector3(0.07, 2.1, 0.07), Vector3(0.5, 1.2, 0.12), shade)
+	Build.box(root, Vector3(0.26, 0.06, 0.1), Vector3(0.5, 2.22, 0.12), shade)
+	Build.box(root, Vector3(0.2, 0.2, 0.2), Vector3(0.5, 2.4, 0.12), Mats.lamp_glow(), Vector3(45, 0, 45))
+	Build.warm_light(root, Vector3(0.5, 2.5, 0.4), 2.0, 6.5)
+	return root
+
+
+## 八角噴泉：石砌水池、中央石柱與水盤，柱頂站著法師石像。
+static func fountain() -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#d0cabe"), 0.95, 1.3)
+	var cap := Mats.tri("flagstone", Color("#f4e8dc"), 0.9, 1.2)
+	var apothem := 1.6
+	for i in 8:
+		var seg := Node3D.new()
+		seg.rotation.y = TAU * i / 8.0
+		root.add_child(seg)
+		Build.box(seg, Vector3(1.46, 0.5, 0.3), Vector3(0, 0.25, apothem), stone)
+		Build.box(seg, Vector3(1.56, 0.08, 0.42), Vector3(0, 0.54, apothem), cap)
+	var rects := [Rect2(-1.42, -0.6, 2.84, 1.2), Rect2(-0.6, -1.42, 1.2, 2.84), Rect2(-1.05, -1.05, 2.1, 2.1)]
+	var bed := Mats.tri("flagstone", Color("#b9c6c8"))
+	for i in rects.size():
+		var rect: Rect2 = rects[i]
+		Build.box(root, Vector3(rect.size.x, 0.1 + i * 0.02, rect.size.y), Vector3(0, 0.05 + i * 0.01, 0), bed)
+	Water.add_surface(root, rects, 0.42, 0.06, Water.material())
+	Water.share_reflection(root, rects, 0.42)
+	# 中央石柱與兩層水盤
+	Build.box(root, Vector3(0.8, 0.7, 0.8), Vector3(0, 0.35, 0), stone)
+	Build.box(root, Vector3(1.3, 0.12, 1.3), Vector3(0, 0.74, 0), cap, Vector3(0, 45, 0))
+	Build.box(root, Vector3(1.0, 0.1, 1.0), Vector3(0, 0.76, 0), cap)
+	Build.box(root, Vector3(0.56, 0.3, 0.56), Vector3(0, 0.95, 0), stone)
+	Build.box(root, Vector3(0.76, 0.08, 0.76), Vector3(0, 1.12, 0), cap)
+	# 四道落水
+	var fall := paint(Color("#cdeaf4"))
+	for i in 4:
+		var jet := Node3D.new()
+		jet.rotation.y = PI * 0.5 * i + PI * 0.25
+		root.add_child(jet)
+		Build.box(jet, Vector3(0.1, 0.34, 0.05), Vector3(0, 0.58, 0.9), fall)
+	var statue := mage_statue()
+	statue.position = Vector3(0, 1.16, 0)
+	root.add_child(statue)
+	Build.collider(root, Vector3(3.3, 1.6, 3.3), Vector3(0, 0.8, 0))
+	return root
+
+
+# ---------------------------------------------------------------------------
+# 露天酒館與市集
+# ---------------------------------------------------------------------------
+
+## 掛燈木柱：暖光，跟路燈一樣由 TimeOfDay 控制亮度。
+static func lantern_post(height: float = 2.3) -> Node3D:
+	var root := Node3D.new()
+	var dark := _wood(WOOD_DARK)
+	var iron := Mats.flat(IRON, 0.6)
+	Build.box(root, Vector3(0.3, 0.16, 0.3), Vector3(0, 0.08, 0), Mats.tri("stone_wall"))
+	Build.box(root, Vector3(0.12, height, 0.12), Vector3(0, height * 0.5, 0), dark)
+	Build.box(root, Vector3(0.1, 0.07, 0.44), Vector3(0, height - 0.14, 0.2), dark)
+	Build.box(root, Vector3(0.03, 0.14, 0.03), Vector3(0, height - 0.24, 0.36), iron)
+	Build.box(root, Vector3(0.2, 0.24, 0.2), Vector3(0, height - 0.43, 0.36), Mats.lamp_glow())
+	Build.box(root, Vector3(0.26, 0.05, 0.26), Vector3(0, height - 0.29, 0.36), iron)
+	Build.box(root, Vector3(0.24, 0.04, 0.24), Vector3(0, height - 0.56, 0.36), iron)
+	Build.warm_light(root, Vector3(0, height - 0.5, 0.5), 2.4, 7.0)
+	Build.collider(root, Vector3(0.26, 3.0, 0.26), Vector3(0, 1.5, 0))
+	return root
+
+
+## 長桌與兩條長凳，桌上有酒杯、盤子與一盞小燈。沿 local X。
+static func long_table(length: float, seed_value: int) -> Node3D:
+	var rng := _rng(seed_value, 2797)
+	var root := Node3D.new()
+	var wood := _wood(Color("#b08a5e"))
+	var dark := _wood(WOOD_DARK)
+	Build.box(root, Vector3(length, 0.08, 0.8), Vector3(0, 0.66, 0), wood)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.12, 0.62, 0.66), Vector3(side * (length * 0.5 - 0.3), 0.31, 0), dark)
+		Build.box(root, Vector3(length - 0.2, 0.07, 0.3), Vector3(0, 0.38, side * 0.7), wood)
+		for end: float in [-1.0, 1.0]:
+			Build.box(root, Vector3(0.08, 0.38, 0.26), Vector3(end * (length * 0.5 - 0.35), 0.19, side * 0.7), dark)
+	Build.box(root, Vector3(length - 0.5, 0.07, 0.07), Vector3(0, 0.2, 0), dark)
+	var mug := paint(Color("#c98c3a"))
+	var foam := paint(Color.WHITE)
+	var plate := paint(Color("#ece4d0"))
+	var n := int(length / 0.6)
+	for i in n:
+		var x := -length * 0.5 + (i + 0.5) * (length / n) + rng.randf_range(-0.08, 0.08)
+		var z := (0.22 if i % 2 == 0 else -0.22) + rng.randf_range(-0.05, 0.05)
+		if rng.randf() < 0.6:
+			Build.box(root, Vector3(0.1, 0.13, 0.1), Vector3(x, 0.765, z), mug)
+			Build.box(root, Vector3(0.11, 0.03, 0.11), Vector3(x, 0.84, z), foam)
+		else:
+			Build.box(root, Vector3(0.2, 0.025, 0.2), Vector3(x, 0.71, z), plate)
+			Build.box(root, Vector3(0.1, 0.06, 0.08), Vector3(x, 0.75, z), paint(Color("#d99a4a")))
+	Build.box(root, Vector3(0.1, 0.14, 0.1), Vector3(0, 0.77, 0), Mats.lamp_glow())
+	Build.box(root, Vector3(0.13, 0.03, 0.13), Vector3(0, 0.855, 0), Mats.flat(IRON, 0.6))
+	Build.collider(root, Vector3(length, 1.0, 1.7), Vector3(0, 0.5, 0))
+	return root
+
+
+## 咖啡座：小方桌、兩張凳子與一頂階梯狀的陽傘。
+static func cafe_table(color_a: Color, color_b: Color) -> Node3D:
+	var root := Node3D.new()
+	var dark := _wood(WOOD_DARK)
+	Build.box(root, Vector3(0.1, 0.6, 0.1), Vector3(0, 0.3, 0), dark)
+	Build.box(root, Vector3(0.84, 0.06, 0.84), Vector3(0, 0.63, 0), _wood(Color("#b08a5e")))
+	Build.box(root, Vector3(0.88, 0.03, 0.88), Vector3(0, 0.675, 0), paint(CREAM), Vector3(0, 45, 0))
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.3, 0.36, 0.3), Vector3(side * 0.74, 0.18, 0.12), _wood(Color("#a8825a")))
+	Build.box(root, Vector3(0.1, 0.12, 0.1), Vector3(0.18, 0.75, 0.14), paint(Color("#c98c3a")))
+	Build.box(root, Vector3(0.06, 2.2, 0.06), Vector3(0, 1.1, 0), dark)
+	var sizes := [1.9, 1.4, 0.9, 0.4]
+	for i in sizes.size():
+		var s: float = sizes[i]
+		Build.box(root, Vector3(s, 0.1, s), Vector3(0, 1.95 + i * 0.1, 0), cloth(color_a if i % 2 == 0 else color_b, 0.012))
+	Build.box(root, Vector3(0.1, 0.1, 0.1), Vector3(0, 2.38, 0), paint(GOLD))
+	Build.collider(root, Vector3(0.9, 1.2, 0.9), Vector3(0, 0.6, 0))
+	return root
+
+
+## 三個酒桶：兩個立著，一個橫躺在上面。
+static func barrel_stack() -> Node3D:
+	var root := Node3D.new()
+	var wood := _wood(Color("#8d6540"))
+	var iron := Mats.flat(IRON, 0.5)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.62, 0.9, 0.62), Vector3(side * 0.37, 0.45, 0), wood)
+		Build.box(root, Vector3(0.7, 0.07, 0.7), Vector3(side * 0.37, 0.24, 0), iron)
+		Build.box(root, Vector3(0.7, 0.07, 0.7), Vector3(side * 0.37, 0.66, 0), iron)
+	Build.box(root, Vector3(0.9, 0.6, 0.6), Vector3(0, 1.2, 0), wood)
+	Build.box(root, Vector3(0.07, 0.68, 0.68), Vector3(-0.24, 1.2, 0), iron)
+	Build.box(root, Vector3(0.07, 0.68, 0.68), Vector3(0.24, 1.2, 0), iron)
+	Build.box(root, Vector3(0.06, 0.08, 0.08), Vector3(0.48, 1.08, 0), paint(GOLD))
+	Build.collider(root, Vector3(1.4, 1.5, 0.7), Vector3(0, 0.75, 0))
+	return root
+
+
+## 露天吧台：櫃台、酒桶、後方酒架與條紋棚。面朝 +Z。
+static func bar_counter() -> Node3D:
+	var root := Node3D.new()
+	var dark := _wood(WOOD_DARK)
+	var wood := _wood(Color("#b08a5e"))
+	Build.box(root, Vector3(3.0, 0.9, 0.6), Vector3(0, 0.45, 0), dark)
+	Build.box(root, Vector3(3.2, 0.07, 0.76), Vector3(0, 0.93, 0), wood)
+	for i in 4:
+		Build.box(root, Vector3(0.6, 0.6, 0.05), Vector3(-1.05 + i * 0.7, 0.45, 0.31), _wood(Color("#8a6444")))
+	# 櫃台上的橫躺酒桶與酒杯
+	Build.box(root, Vector3(0.56, 0.46, 0.5), Vector3(-1.1, 1.2, 0), _wood(Color("#8d6540")))
+	Build.box(root, Vector3(0.06, 0.52, 0.56), Vector3(-1.25, 1.2, 0), Mats.flat(IRON, 0.5))
+	Build.box(root, Vector3(0.06, 0.52, 0.56), Vector3(-0.95, 1.2, 0), Mats.flat(IRON, 0.5))
+	for i in 3:
+		Build.box(root, Vector3(0.1, 0.13, 0.1), Vector3(0.1 + i * 0.36, 1.03, 0.14), paint(Color("#c98c3a")))
+		Build.box(root, Vector3(0.11, 0.03, 0.11), Vector3(0.1 + i * 0.36, 1.105, 0.14), paint(Color.WHITE))
+	# 後方酒架
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.12, 2.4, 0.12), Vector3(side * 1.6, 1.2, -0.95), dark)
+	Build.box(root, Vector3(3.2, 0.9, 0.4), Vector3(0, 0.45, -0.95), dark)
+	var bottles := [Color("#3f9a8f"), Color("#9a5ac0"), Color("#d8473a"), Color("#f2d24a"), Color("#4a6fc0")]
+	for row in 2:
+		Build.box(root, Vector3(3.2, 0.06, 0.34), Vector3(0, 1.3 + row * 0.45, -0.95), wood)
+		for i in 9:
+			var h := 0.18 + 0.06 * ((i + row) % 3)
+			Build.box(root, Vector3(0.1, h, 0.1), Vector3(-1.36 + i * 0.34, 1.33 + row * 0.45 + h * 0.5, -0.93), paint(bottles[(i + row * 2) % bottles.size()]))
+	Build.box(root, Vector3(3.4, 0.1, 0.14), Vector3(0, 2.4, -0.95), dark)
+	var shade := awning(3.5, Color("#c8473a"), CREAM, 1.15)
+	shade.position = Vector3(0, 2.46, -1.0)
+	root.add_child(shade)
+	var sign := shop_sign("tavern")
+	sign.position = Vector3(0, 0.45, 0.24)
+	root.add_child(sign)
+	Build.box(root, Vector3(0.18, 0.22, 0.18), Vector3(1.6, 2.0, -0.6), Mats.lamp_glow())
+	Build.box(root, Vector3(0.18, 0.22, 0.18), Vector3(-1.6, 2.0, -0.6), Mats.lamp_glow())
+	Build.warm_light(root, Vector3(0, 1.9, 0.3), 2.6, 7.5)
+	Build.collider(root, Vector3(3.3, 1.6, 1.7), Vector3(0, 0.8, -0.45))
+	return root
+
+
+## 市集攤位：木桌、四根柱子、條紋棚與幾箱貨。面朝 +Z。
+static func market_stall(color_a: Color, color_b: Color, seed_value: int) -> Node3D:
+	var rng := _rng(seed_value, 1933)
+	var root := Node3D.new()
+	var dark := _wood(WOOD_DARK)
+	Build.box(root, Vector3(2.3, 0.1, 1.0), Vector3(0, 0.82, 0), _wood(Color("#b08a5e")))
+	Build.box(root, Vector3(2.2, 0.5, 0.06), Vector3(0, 0.55, 0.45), cloth(color_a, 0.008))
+	for sx: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.1, 1.9, 0.1), Vector3(sx * 1.15, 0.95, 0.5), dark)
+		Build.box(root, Vector3(0.1, 2.3, 0.1), Vector3(sx * 1.15, 1.15, -0.5), dark)
+	var shade := awning(2.7, color_a, color_b, 1.35)
+	shade.position = Vector3(0, 2.32, -0.62)
+	root.add_child(shade)
+	var goods := [Color("#d8473a"), Color("#f0a030"), Color("#7ab648"), Color("#f2d24a"), Color("#9a5ac0")]
+	for i in 3:
+		var x := -0.75 + i * 0.75
+		Build.box(root, Vector3(0.6, 0.2, 0.6), Vector3(x, 0.97, 0.05), _wood(Color("#a58258")), Vector3(-14, 0, 0))
+		var color: Color = goods[(seed_value + i) % goods.size()]
+		for k in 6:
+			Build.box(root, Vector3(0.14, 0.13, 0.14), Vector3(x - 0.17 + (k % 3) * 0.17, 1.1 - (k / 3) * 0.03, -0.06 + (k / 3) * 0.2 + rng.randf_range(-0.02, 0.02)), paint(color.darkened(rng.randf() * 0.12)))
+	# 攤位旁的麻袋與木箱
+	Build.box(root, Vector3(0.44, 0.5, 0.4), Vector3(1.55, 0.25, 0.2), paint(Color("#c8b088")))
+	Build.box(root, Vector3(0.3, 0.12, 0.28), Vector3(1.55, 0.54, 0.2), paint(Color("#b89c70")))
+	Build.box(root, Vector3(0.5, 0.5, 0.5), Vector3(-1.6, 0.25, 0.1), _wood(Color("#a58258")), Vector3(0, 18, 0))
+	Build.collider(root, Vector3(2.4, 1.6, 1.1), Vector3(0, 0.8, 0))
+	return root
+
+
+## 手推車：兩個八角輪、車斗與把手，載著乾草或木桶。
+static func cart(seed_value: int) -> Node3D:
+	var root := Node3D.new()
+	var wood := _wood(Color("#a07a50"))
+	var dark := _wood(WOOD_DARK)
+	Build.box(root, Vector3(1.5, 0.1, 0.84), Vector3(0, 0.56, 0), wood)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(1.5, 0.3, 0.06), Vector3(0, 0.76, side * 0.42), wood)
+		Build.box(root, Vector3(0.66, 0.66, 0.08), Vector3(-0.1, 0.36, side * 0.5), dark)
+		Build.box(root, Vector3(0.66, 0.66, 0.08), Vector3(-0.1, 0.36, side * 0.5), dark, Vector3(0, 0, 45))
+		Build.box(root, Vector3(0.16, 0.16, 0.12), Vector3(-0.1, 0.36, side * 0.52), paint(GOLD))
+		Build.box(root, Vector3(1.0, 0.07, 0.07), Vector3(1.2, 0.5, side * 0.34), dark, Vector3(0, 0, -10))
+	Build.box(root, Vector3(0.06, 0.3, 0.84), Vector3(-0.75, 0.76, 0), wood)
+	Build.box(root, Vector3(0.08, 0.5, 0.08), Vector3(0.7, 0.26, 0), dark)
+	if seed_value % 2 == 0:
+		var hay := paint(Color("#e8c85a"))
+		Build.box(root, Vector3(1.3, 0.34, 0.7), Vector3(-0.05, 0.84, 0), hay)
+		Build.box(root, Vector3(0.9, 0.24, 0.56), Vector3(-0.1, 1.1, 0.02), paint(Color("#f0d67a")), Vector3(0, 8, 0))
+	else:
+		Build.box(root, Vector3(0.5, 0.6, 0.5), Vector3(-0.35, 0.92, 0), _wood(Color("#8d6540")))
+		Build.box(root, Vector3(0.46, 0.4, 0.44), Vector3(0.3, 0.82, 0.05), paint(Color("#c8b088")))
+	Build.collider(root, Vector3(1.6, 1.2, 1.0), Vector3(0, 0.6, 0))
+	return root
+
+
+# ---------------------------------------------------------------------------
+# 城門與城牆
+# ---------------------------------------------------------------------------
+
+## 砂岩方石：同樣借淺色磚紋染色（brick 貼圖偏深灰紫，染不出砂岩色）。
+static func _castle_brick() -> StandardMaterial3D:
+	return Mats.tri("roof", SANDSTONE, 0.95, 0.5)
+
+
+static func _castle_stone() -> StandardMaterial3D:
+	return Mats.tri("stone_wall", Color("#d8ccb4"), 0.95, 1.4)
+
+
+## 一排城垛：沿 local X，中心在原點。
+static func _merlons(parent: Node3D, length: float, y: float, z: float) -> void:
+	var trim := paint(SAND_TRIM)
+	var n := maxi(1, int(length / 1.1))
+	var step := length / n
+	for i in n:
+		Build.box(parent, Vector3(step * 0.56, 0.5, 0.3), Vector3(-length * 0.5 + (i + 0.5) * step, y + 0.25, z), trim)
+
+
+## 城牆：沿 local X，正面朝 +Z。牆頂有走道與城垛。
+static func castle_wall(length: float, height: float = 4.0) -> Node3D:
+	var root := Node3D.new()
+	Build.box(root, Vector3(length, height, 1.2), Vector3(0, height * 0.5, 0), _castle_brick())
+	Build.box(root, Vector3(length, 0.6, 1.44), Vector3(0, 0.3, 0), _castle_stone())
+	Build.box(root, Vector3(length, 0.16, 1.36), Vector3(0, height - 0.45, 0), paint(SAND_TRIM))
+	Build.box(root, Vector3(length, 0.3, 1.5), Vector3(0, height, 0), paint(SAND_TRIM))
+	_merlons(root, length, height + 0.15, 0.6)
+	_merlons(root, length, height + 0.15, -0.6)
+	Build.collider(root, Vector3(length, 5.0, 1.3), Vector3(0, 2.5, 0))
+	return root
+
+
+## 方形城樓：石基、磚身、外挑的垛口與箭孔。原點在地面中心。
+static func castle_tower(size: float = 3.2, height: float = 6.4) -> Node3D:
+	var root := Node3D.new()
+	var trim := paint(SAND_TRIM)
+	var dark := paint(Color("#3a3038"))
+	Build.box(root, Vector3(size, height, size), Vector3(0, height * 0.5, 0), _castle_brick())
+	Build.box(root, Vector3(size + 0.3, 0.8, size + 0.3), Vector3(0, 0.4, 0), _castle_stone())
+	Build.box(root, Vector3(size + 0.16, 0.16, size + 0.16), Vector3(0, height * 0.55, 0), trim)
+	Build.box(root, Vector3(size + 0.5, 0.5, size + 0.5), Vector3(0, height - 0.1, 0), trim)
+	for k in 4:
+		var face := Node3D.new()
+		face.rotation.y = PI * 0.5 * k
+		root.add_child(face)
+		_merlons(face, size + 0.5, height + 0.15, size * 0.5 + 0.1)
+		if k < 2:
+			# 正面與右側看得到：箭孔、一扇亮燈的小窗
+			Build.box(face, Vector3(0.16, 0.8, 0.06), Vector3(-size * 0.22, height * 0.34, size * 0.5 + 0.01), dark)
+			Build.box(face, Vector3(0.16, 0.8, 0.06), Vector3(size * 0.22, height * 0.34, size * 0.5 + 0.01), dark)
+			Build.box(face, Vector3(0.62, 0.84, 0.08), Vector3(0, height * 0.76, size * 0.5 + 0.02), trim)
+			Build.box(face, Vector3(0.44, 0.66, 0.1), Vector3(0, height * 0.76, size * 0.5 + 0.03), Mats.lamp_glow())
+			Build.box(face, Vector3(0.05, 0.66, 0.11), Vector3(0, height * 0.76, size * 0.5 + 0.035), dark)
+	Build.collider(root, Vector3(size + 0.2, 6.0, size + 0.2), Vector3(0, 3.0, 0))
+	return root
+
+
+## 城門：兩座城樓夾著門樓，階梯狀拱門、對開木門、半升的鐵柵、盾徽與兩盞門燈。
+## 原點在門洞地面中央，正面朝 +Z，整體寬約 11 公尺。
+static func castle_gate() -> Node3D:
+	var root := Node3D.new()
+	var brick := _castle_brick()
+	var stone := _castle_stone()
+	var trim := paint(SAND_TRIM)
+	var iron := Mats.flat(IRON, 0.6)
+	var open_w := 3.2
+	var open_h := 3.1
+	var house_w := 4.7
+	var house_h := 5.0
+	var depth := 1.8
+	# 門樓：兩側門墩 + 門洞上方的牆
+	for side: float in [-1.0, 1.0]:
+		var pier_w := (house_w - open_w) * 0.5
+		var px := side * (open_w * 0.5 + pier_w * 0.5)
+		Build.box(root, Vector3(pier_w, house_h, depth), Vector3(px, house_h * 0.5, 0), brick)
+		Build.box(root, Vector3(pier_w + 0.16, 0.7, depth + 0.2), Vector3(px, 0.35, 0), stone)
+		# 階梯狀的拱肩
+		Build.box(root, Vector3(0.5, 0.5, depth), Vector3(side * (open_w * 0.5 - 0.25), open_h - 0.25, 0), trim)
+		Build.box(root, Vector3(0.3, 0.26, depth), Vector3(side * (open_w * 0.5 - 0.65), open_h - 0.13, 0), trim)
+		Build.box(root, Vector3(0.22, open_h - 0.5, 0.16), Vector3(side * (open_w * 0.5 + 0.02), (open_h - 0.5) * 0.5, depth * 0.5 + 0.02), trim)
+		# 門燈
+		Build.box(root, Vector3(0.07, 0.07, 0.4), Vector3(side * 2.05, 2.5, depth * 0.5 + 0.2), iron)
+		Build.box(root, Vector3(0.22, 0.28, 0.22), Vector3(side * 2.05, 2.28, depth * 0.5 + 0.36), Mats.lamp_glow())
+		Build.box(root, Vector3(0.28, 0.05, 0.28), Vector3(side * 2.05, 2.45, depth * 0.5 + 0.36), iron)
+		Build.warm_light(root, Vector3(side * 2.05, 2.2, depth * 0.5 + 0.8), 2.8, 8.5)
+	Build.box(root, Vector3(open_w, house_h - open_h, depth), Vector3(0, (house_h + open_h) * 0.5, 0), brick)
+	Build.box(root, Vector3(open_w + 0.5, 0.3, depth + 0.12), Vector3(0, open_h + 0.15, 0), trim)
+	Build.box(root, Vector3(house_w + 0.3, 0.4, depth + 0.3), Vector3(0, house_h, 0), trim)
+	_merlons(root, house_w + 0.3, house_h + 0.2, depth * 0.5)
+	_merlons(root, house_w + 0.3, house_h + 0.2, -depth * 0.5)
+	# 對開木門與鐵件
+	Build.box(root, Vector3(open_w, open_h, 0.2), Vector3(0, open_h * 0.5, -0.2), _wood(Color("#7a5636")))
+	Build.box(root, Vector3(0.06, open_h, 0.22), Vector3(0, open_h * 0.5, -0.2), _wood(TIMBER))
+	for i in 3:
+		Build.box(root, Vector3(open_w, 0.12, 0.24), Vector3(0, 0.5 + i * 0.95, -0.2), iron)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.14, 0.2, 0.26), Vector3(side * 0.3, 1.35, -0.2), paint(GOLD))
+	# 半升的鐵柵：只露出下緣一截
+	var bars := 7
+	for i in bars:
+		var x := -open_w * 0.5 + (i + 0.5) * (open_w / bars)
+		Build.box(root, Vector3(0.09, 0.7, 0.09), Vector3(x, open_h - 0.6, 0.35), iron)
+		Build.box(root, Vector3(0.12, 0.12, 0.12), Vector3(x, open_h - 1.0, 0.35), iron, Vector3(0, 0, 45))
+	Build.box(root, Vector3(open_w, 0.1, 0.1), Vector3(0, open_h - 0.5, 0.35), iron)
+	# 盾徽
+	var front := depth * 0.5
+	Build.box(root, Vector3(1.0, 1.0, 0.1), Vector3(0, 4.1, front + 0.04), paint(GOLD), Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.74, 0.74, 0.12), Vector3(0, 4.1, front + 0.05), paint(Color("#b8473a")), Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.3, 0.3, 0.14), Vector3(0, 4.1, front + 0.06), paint(GOLD), Vector3(0, 0, 45))
+	# 兩座城樓略往前凸
+	for side: float in [-1.0, 1.0]:
+		var tower := castle_tower(3.2, 6.4)
+		tower.position = Vector3(side * (house_w * 0.5 + 1.6), 0, 0.4)
+		root.add_child(tower)
+		var flag := hanging_banner(Color("#b8473a"), 2.2, 0.8)
+		flag.position = Vector3(side * (house_w * 0.5 + 1.6), 4.3, 0.4 + 1.6 + 0.04)
+		root.add_child(flag)
+	Build.collider(root, Vector3(house_w, 6.0, depth), Vector3(0, 3.0, 0))
+	return root

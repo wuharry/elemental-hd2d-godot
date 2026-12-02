@@ -1,0 +1,115 @@
+# 冒險場景風格、生成 Prompt 與漸層串聯 harness
+
+修改或新增野外冒險／地牢場景、調整過圖路線，或用 AI 產生新場景概念圖前，先讀這份與 [BLUEPRINT.md](../BLUEPRINT.md)（第 2、8 節硬規則優先：方塊與三角柱 A3、32 px／公尺 A1、貼圖不畫光影 A4、光影數值只放 `TimeOfDay.PRESETS` A7）。
+
+---
+
+## 1. 五大視覺美學支柱（只取場景風格與光影，不照抄既有作品構圖）
+
+本作所有場景與概念圖生成 Prompt 統一融合以下五種視覺表達：
+
+1. **《歧路旅人 II》的立體微縮盒庭（Living Diorama & Tilt-Shift）**
+   - 固定 `33°` 斜俯角、`25°` 窄長焦視角壓縮空間，以前後兩段強散景（Bokeh）把焦點鎖在中景可玩平面。
+   - **三層縱深鐵則（S10）**：極前景必放焦外遮擋框景（垂落楓枝、覆雪松枝、斷裂石柱、礦坑木樑與垂鏈）；中景是引導動線的折線道路＋一眼認出的核心地標；遠景用高差台地、雪崖或窟壁封死地平線。
+   - **極端暖冷色溫張力（A8）**：營火、路燈、火盆、油燈一律暖琥珀／金橘色；環境暗部、夜空、石窟頂部一律冷靛藍／石板紫。
+2. **《The Last Night》的真 3D 方向色光與濕面長反射**
+   - 在破石板路、火盆前、融雪池畔刻意配置低粗糙度水窪、淺水或薄冰，把暖色火光拉長成像素對齊的波紋倒影。
+   - 低濃度體積霧（亮燈時嚴守 `vol_density ≤ 0.02`）搭配天窗／洞口斜射光束，讓 2 頭身像素角色走過明暗交界時呈現銳利的即時 3D 輪廓光（Rim Light）。
+3. **《LONG GONE：遠逝》的荒廢時間感與環境敘事密度**
+   - 拒絕空曠死板的大平地（S11）：每一區都用「時間留下的痕跡」填滿故事感——傾倒的方塊石柱、橫樑垂落的像素藤蔓苔蘚、半埋地面的碎石、探險者留下的補給木箱與帳篷、脫軌或載滿發光礦石的廢棄礦車。
+4. **溫馨治癒微縮景觀的色彩層次與呼吸感**
+   - 村莊與林地保留飽滿溫暖的季節色票（春櫻粉、夏翠綠、秋金橘、冬霜藍白），搭配隨風搖曳的花草樹冠、飄落葉片／雪粒、蝴蝶、飛鳥、炊煙與洞頂滴水（A10）。
+5. **《Minecraft Dungeons II》×《楓之谷》的獨立盒庭與視覺漸層預告（Biome Graduation）**
+   - 每張地圖都是尺度充裕、邊界明確的獨立盒庭；走到邊界門檻（木拱掛燈、山隘石門、崖壁鐵柵門）點互動鍵或按 `E` 過圖，落點在對面入口往場內退 `2.65m` 的安全處。
+   - **交界材質預告**：在出口前 `8–14m` 提前滲入下一張地圖的地表材質、植被與色溫（如森林東口轉秋黃並見初雪堆、雪原東岸鑿出火把石門、地下城北門嵌上咬合銅齒輪），消除切圖割裂感。
+
+---
+
+## 2. 標準場景生成 Prompt 規範（Master Prompt System）
+
+產生任何新場景概念圖時，**必須將「共用風格鎖定骨架（Master Style Anchor）」接在最前面**，再接各場景描述與負面提示詞。生成圖僅供構圖、色溫與漸層核對，進 Godot 時一律由 `SceneDef`＋`SetPieces` 以純方塊／三角柱組裝。
+
+### 2.1 共用風格鎖定骨架（Master Style Anchor — 必貼最前面）
+
+```text
+Original HD-2D voxel-diorama fantasy action-RPG environment, viewed from an elevated three-quarter perspective camera (33 degrees downward pitch, rotated 22 degrees, narrow 25-degree telephoto lens compression), strong tilt-shift macro photography depth of field with heavily blurred extreme foreground framing elements (branches, broken pillars, timber beams, or hanging chains) and soft bokeh terraced background sealing the horizon.
+Visual style synthesis:
+1) Octopath Traveler II's multi-layered miniature diorama depth and dramatic warm-amber practical firelight against cool slate-indigo ambient shadows;
+2) The Last Night's crisp real-time 3D directional lighting, edge rim highlights, atmospheric diagonal light shafts in controlled low-density mist, and elongated warm reflections across wet flagstones, puddles, and water ripples;
+3) LONG GONE's rich post-ruin environmental storytelling density — mossy leaning square colonnades, hanging voxel vines, cracked flagstones, scattered wooden supply crates, fallen logs, and time-worn expedition remnants with zero empty flat ground;
+4) Warm miniature landscape color harmony with living particle details (drifting leaves, square pixel snow, rising embers, glowing spores).
+Strict geometry & texture rules: Everything is constructed exclusively from chunky cubic voxel blocks and angular triangular prisms with crisp 32-pixels-per-meter nearest-neighbor pixel-art textures and tactile pixel normal-map relief. Strictly NO smooth cylinders, NO spheres, NO round curved arches, NO painterly gradients. Chibi architectural scale (one storey 1.6m, doors 1.5m, arches ~3m). ACES filmic tone mapping, subtle HDR bloom. No UI, no HUD, no text, no characters, no watermarks.
+```
+
+### 2.2 分區場景 Prompt 模板
+
+#### A. 霜林古道遺蹟（`frost_pass`：森林 → 雪原漸層）
+```text
+Scene: "Frostwood Ruin Pass" — an expansive wide mountain pass showing a three-stage left-to-right biome graduation from golden-green autumn forest on the left, across a sunken wet flagstone ruin plaza in the center, up to a snow-blanketed alpine gate on the right.
+- Left zone (Forest entry): Golden-amber broadleaf trees, mossy fallen logs, wooden trail arch with a glowing warm-amber iron lantern.
+- Center zone (Overgrown Sanctuary): Cracked sunken flagstones with rain puddles reflecting a warm explorer's campfire in long pixelated ripples; twin square stone pillars connected by vine-draped lintels, glowing cyan mushrooms in damp moss, stacked wooden crates, diagonal dusk sunbeam.
+- Right zone (Alpine Snow exit): Decorative stepped snow-capped stone terraces flanking the ascending road as grass turns to frost tufts and layered blocky snowdrifts; snow-laden tiered conifers; monumental angular basalt mountain-pass archway flanked by twin roaring bronze braziers and drifting square snowflakes.
+```
+
+#### B. 寒崖地底前庭（`cavern_entry`：露天雪崖 → 地底石窟漸層）
+```text
+Scene: "Frostcliff Cavern Antechamber" — an expansive left-to-right transition from an outdoor moonlit snow gorge on the left into a sheltered subterranean stone temple gate on the right.
+- Left zone (Outdoor Snow Gorge): Layered white voxel snowbanks, faceted turquoise-cyan ice spikes, stacked stone cairns, warm trail lantern, and square snowflakes falling strictly in the outdoor left sky under steel-blue moonlight.
+- Center zone (Meltwater Threshold): Decorative stepped stone stairs descending beside a dark-teal sunken meltwater pool dotted with square floating ice floes; a glowing violet-magenta crystal fissure carved into the north rock cliff casting cool magical rim light.
+- Right zone (Subterranean Temple Gate): Sheltered under a dark cavern overhang (no snow inside), dressed brick pilasters and stepped stone cornice framing an iron portcullis dungeon gate, flanked by crimson banners and roaring bronze braziers casting long warm orange reflections across wet flagstones, with rusted iron chains blurred in the upper-right foreground.
+```
+
+#### C. 深淵熔岩礦坑（`lava_mine`：古石地牢 → 火山深淵三色溫漸層）
+```text
+Scene: "Abyssal Lava Mine" — a grand subterranean cavern progressing left-to-right from cool slate-lit dungeon masonry across a deep magma gorge to an obsidian rune sanctum on the eastern cliff.
+- Left zone (Dungeon Masonry Wing): Cool silver-blue skylight shaft illuminating cracked slate-grey flagstones, iron portcullis entrance framed by interlocking octagonal bronze voxel gears, mossy broken pillars, and wooden crates.
+- Center zone (Volcanic Chasm Crossing): A 5.5-meter-deep jagged basalt gorge with staggered rock ledges and a bright molten orange-gold pixel lava river below; spanned by a wooden plank suspension bridge and a parallel minecart rail trestle bridge with timber supports, tipped ore carts, and warm honey-gold oil lanterns.
+- Right zone (Obsidian Sanctum Ledge): Dark basalt terrace with iron minecart switchyard, glowing ember ore piles, and a monumental stepped obsidian gate inlaid with glowing crimson angular runes and rising square spark particles. Tri-tone lighting: cool slate-indigo upper cavern, honey-gold bridge lanterns, fiery orange-crimson chasm uplight.
+```
+
+#### D. 後續擴充地牢模板：樹根秘法水晶窟（`crystal_grotto` 備用）
+```text
+Scene: "Overgrown Arcane Crystal Grotto" — subterranean flooded shrine swallowed by giant blocky tree roots. Blurred foreground vine curtains and cubic root arches; midground shallow clear pool with pixel caustics, stepped moss-draped stone dais, faceted cyan-and-violet arcane prism crystal clusters casting cool rim light contrasted against a warm explorer's campfire on dry flagstones; diagonal volumetric sunbeam from a collapsed ceiling skylight illuminating golden spores.
+```
+
+### 2.3 共用負面提示詞（Negative Prompt）
+
+```text
+photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, round barrels, soft painterly brushstrokes, blurry pixel textures, flat unlit shading, washed-out grey fog, empty barren floor, isometric grid lines, UI, HUD, text, letters, logos, characters, watermark
+```
+
+---
+
+## 3. 漸層概念參考圖對照（`docs/reference/adventure/`）
+
+| 檔案 | 對應場景 | 實作對齊重點 |
+| --- | --- | --- |
+| [ref1_frostwood_pass.jpg](../reference/adventure/ref1_frostwood_pass.jpg) | `frost_pass` | 前景焦外楓樹與斷柱框景、中央藤蔓石柱列＋營火水窪長反光、東側階梯式覆雪石台夾道升向雙火盆山隘門 |
+| [ref2_frostcliff_cavern.jpg](../reference/adventure/ref2_frostcliff_cavern.jpg) | `cavern_entry` | 降雪嚴格限制在西側露天雪谷（洞內不飄雪）、中央融雪浮冰池與石階、北壁紫晶裂隙、東側神殿磚柱門面＋火盆濕地反光＋前景垂鏈 |
+| [ref3_abyssal_lava_mine.jpg](../reference/adventure/ref3_abyssal_lava_mine.jpg) | `lava_mine` | 三色溫分明（西翼冷藍天光石板、中段木橋暖金油燈、谷底 `-5.5m` 亮橘金熔岩上打光）、東岸階梯黑曜紅符文大門＋前景木樑垂鏈框景 |
+
+---
+
+## 4. 全線七張場景擴大後規模與串聯表
+
+為確保探索縱深與戰鬥走位空間充裕，全線 7 張場景均已擴大（面積約為原版 `1.7×–2.6×`），並同步擴展 `GroundBuilder` 遮罩解析度／背景台地、`FoliageField` 植被分塊與 `AmbientLife` 粒子範圍：
+
+| 順序 | 場景 ID | 名稱 | 擴大後 `play_half`（可走尺寸） | `world_size` | 雙向過圖互動點 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `village` | 村莊 | `(38, 23)` → **`76m × 46m`** | `120.0` | 西口 `to_altar`（`waygate` 往 `forest`） |
+| 2 | `forest` | 森林河谷 | `(44, 26)` → **`88m × 52m`** | `128.0` | 祭壇 `to_village` ↔ 東北古道口 `go_frost_pass` |
+| 3 | `frost_pass` | 霜林古道遺蹟 | `(46, 24)` → **`92m × 48m`** | `136.0` | 西口木拱門 `go_forest` ↔ 東口覆雪山隘門 `go_snow` |
+| 4 | `snow` | 雪原吊橋 | `(45, 25)` → **`90m × 50m`** | `136.0` | 西口山隘石門 `go_frost_pass` ↔ 東岸崖壁石門 `go_cavern_entry` |
+| 5 | `cavern_entry` | 寒崖地底前庭 | `(44, 22)` → **`88m × 44m`** | `132.0` | 西口雪谷道 `go_snow` ↔ 東側神殿鐵柵門 `go_dungeon` |
+| 6 | `dungeon` | 地下城大廳 | `(31, 18)` → **`62m × 36m`** | `96.0` | 南口斷柱門廊 `go_cavern_entry` ↔ 北牆正中齒輪鐵門 `go_lava_mine` |
+| 7 | `lava_mine` | 深淵熔岩礦坑 | `(33, 19)` → **`66m × 38m`** | `96.0` | 西北地牢鐵門 `go_dungeon`（東岸黑曜紅符文門預留後續深層副本） |
+
+---
+
+## 5. 驗收標準
+
+1. `style_test.gd`、`adventure_route_test.gd`、`water_reflection_test.gd`、`season_weather_lighting_test.gd`、`hud_input_test.gd`、`mesh_batch_test.gd`、`run_tests.gd` 全數 `0 FAIL`。
+2. 開真實視窗拍攝擴大後場景的四時段與交界口畫面，親眼核對：
+   - 擴大後外圍區域草木、碎石、遺跡、燈火密度與中央一致，無空曠死地（S11）；
+   - `cavern_entry` 東側石窟內無飄雪；
+   - `lava_mine` 清楚呈現「西翼冷石板 × 中橋暖油燈 × 谷底亮橘紅熔岩 × 東岸黑曜符文門」三色溫層次，地板不再死黑偏紅。

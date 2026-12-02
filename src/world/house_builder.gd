@@ -28,6 +28,9 @@ static func build(cfg: Dictionary) -> Node3D:
 	var flower_spots: Array[Vector3] = []
 	var stone := Mats.tri("stone_wall", Color.WHITE, 0.95, 1.3)
 	var wall := Mats.tri("planks" if shed else "log_wall", Color.WHITE, 0.9, 1.2)
+	# 設定有 "plaster" 的房子是木骨架：上層改抹灰牆，木梁由 TownPieces 加上。
+	if cfg.has("plaster"):
+		wall = TownPieces.paint(cfg["plaster"])
 	var trim := Mats.tri("planks", TRIM)
 
 	Build.box(root, Vector3(w, base_h, d), Vector3(0, base_h * 0.5, 0), stone)
@@ -49,6 +52,8 @@ static func build(cfg: Dictionary) -> Node3D:
 		ridge_len = d + 0.2
 		span = w + 0.2
 	_roof(roof, ridge_len, span, roof_h, cfg["roof_tint"], wall, trim, snow)
+	if cfg.has("plaster"):
+		TownPieces.timber_frame(root, roof, cfg, ridge_len, span)
 
 	if shed:
 		Build.quad(root, Vector2(1.0, 1.5), Vector3(0, 0.8, d * 0.5 + 0.11), Mats.quad("door"))

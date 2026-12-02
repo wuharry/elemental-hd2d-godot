@@ -175,6 +175,9 @@ func interact() -> void:
 	if _nearest_interaction() != _nearby_action:
 		_update_interaction()
 		return
+	if _nearby_action.begins_with("go_"):
+		_travel_to_scene(_nearby_action.trim_prefix("go_"))
+		return
 	match _nearby_action:
 		"to_altar", "to_village":
 			_travel_through_gate(_nearby_action)
@@ -203,6 +206,19 @@ func _travel_through_gate(action: String) -> void:
 	_update_interaction()
 	get_tree().call_group("waygate_fx", "pulse")
 	_gate_charging = false
+
+
+## 邊界過圖：在 go_<場景> 的門口互動就換到那張圖，落在對面那扇 go_<來源> 門往場內退一段的位置，
+## 一抵達不會立刻又站在互動範圍裡。
+func _travel_to_scene(target: String) -> void:
+	if not Scenes.LIST.has(target):
+		return
+	var from: String = world.def.id
+	switch_scene(target)
+	var back := "go_" + from
+	if world.def.interactions.has(back):
+		_place_at_interaction(back, INTERACTION_RADIUS + 0.8)
+	_update_interaction()
 
 
 func _place_at_interaction(action: String, toward_spawn: float = 0.0) -> void:
