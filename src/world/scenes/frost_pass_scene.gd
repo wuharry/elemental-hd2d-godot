@@ -15,6 +15,23 @@ func _init() -> void:
 	play_half = Vector2(46.0, 24.0)
 	player_start = Vector3(-1.0, 0.0, 0.6)
 	interactions = {"go_forest": WEST, "go_snow": EAST}
+	env_props = [
+		{"kind": "puddle", "pos": Vector2(-2.2, 0.9), "radius": 1.45},
+		{"kind": "puddle", "pos": Vector2(1.4, -0.2), "radius": 1.35},
+		{"kind": "puddle", "pos": Vector2(-6.4, 0.6), "radius": 1.25},
+		{"kind": "puddle", "pos": Vector2(5.6, 0.5), "radius": 1.20},
+		{"kind": "puddle", "pos": Vector2(10.5, -0.4), "radius": 1.15},
+		{"kind": "puddle", "pos": Vector2(-12.5, 1.2), "radius": 1.20},
+		{"kind": "puddle", "pos": Vector2(-2.5, -7.8), "radius": 1.15},
+		{"kind": "crate", "pos": Vector2(-15.5, -5.8)},
+		{"kind": "frost_crystal", "pos": Vector2(16.8, -3.6)},
+	]
+	encounters = [
+		{"kind": "mire_slime", "pos": Vector2(-13.8, 1.0)},
+		{"kind": "mire_slime", "pos": Vector2(-11.8, 1.4)},
+		{"kind": "stone_golem", "pos": Vector2(11.2, -7.2)},
+		{"kind": "frost_sentinel", "pos": Vector2(24.5, -2.4)},
+	]
 	paths = [
 		{"pts": [Vector2(-58, 3.0), WEST, Vector2(-28, 1.8), Vector2(-14, 0.8), Vector2(-1, -0.4), Vector2(14, 0.2), Vector2(29, -1.2), EAST, Vector2(58, -1.6)], "width": 2.9},
 		{"pts": [Vector2(-18, 1.0), Vector2(-10, -8.5), Vector2(5, -9.0), Vector2(16, -0.2)], "width": 1.9},

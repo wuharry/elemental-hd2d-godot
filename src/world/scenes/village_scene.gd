@@ -57,6 +57,14 @@ func _init() -> void:
 	play_half = Vector2(38.0, 23.0)
 	player_start = Vector3(0.6, 0.0, -1.2)
 	interactions = {"to_altar": WEST_GATE}
+	# 開場 60 秒無字環境引導：沿西行石板路旁設熄滅引路火盆、積水窪與村口蔓延的魔晶霜蝕（完全避開道路中心與四季靜態碰撞）。
+	env_props = [
+		{"kind": "brazier", "pos": Vector2(2.4, 0.2), "lit": false},
+		{"kind": "puddle", "pos": Vector2(4.2, -1.2), "radius": 1.25, "spawn_mesh": true},
+		{"kind": "brazier", "pos": Vector2(-8.4, -0.4), "lit": false},
+		{"kind": "frost_crystal", "pos": Vector2(-28.8, 4.4)},
+		{"kind": "frost_crystal", "pos": Vector2(-33.4, 4.8)},
+	]
 	paths = [
 		{"pts": [Vector2(-52, 3.2), WEST_GATE, Vector2(-24, 1.6), Vector2(-13, -1.6), Vector2(-2, -3.0), Vector2(7, -2.5), Vector2(15, -3.0), Vector2(24, 0.0), Vector2(34, 0.8), Vector2(52, 2.0)], "width": 2.8},
 		{"pts": [Vector2(1.0, -2.8), Vector2(3.0, 2.0), Vector2(1.6, 8.0), Vector2(5.0, 14.0), Vector2(4.2, 21.0), Vector2(4.0, 32.0)], "width": 2.0},
@@ -421,8 +429,12 @@ func _outskirts_dressing(w: GameWorld) -> void:
 	_put(w, TownPieces.notice_board(), Vector2(1.8, 17.6), -6.0)
 	_put(w, PropBuilder.fence(7.0), Vector2(-11.0, 18.2), 6.0)
 	_put(w, PropBuilder.fence(7.0), Vector2(19.5, 17.8), -12.0)
-	# 西翼農舍庭院細節
+	# 西翼農舍庭院細節與引導玩家走向西村口傳送門的紫晶路標石堆（不新增碰撞，保持四季一致）
 	_put(w, PropBuilder.log_pile(), Vector2(-31.6, 7.6), 40.0)
 	_put(w, PropBuilder.barrel(), Vector2(-25.4, 9.6))
 	_put(w, PropBuilder.crate(0.65), Vector2(-24.6, 9.9), 22.0)
 	_put(w, PropBuilder.fence(6.0), Vector2(-28.5, 13.4), 10.0)
+	var waystones := [Vector2(-7.8, -3.9), Vector2(-18.4, 0.2), Vector2(-27.6, 0.2)]
+	for idx in waystones.size():
+		_put(w, SetPieces.cairn(80 + idx), waystones[idx])
+		_put(w, SetPieces.crystals(180 + idx, Color("#b884ff"), 0.45), waystones[idx] + Vector2(0.0, 0.22))

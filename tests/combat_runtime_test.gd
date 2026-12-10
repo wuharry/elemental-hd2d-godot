@@ -140,6 +140,21 @@ func _run() -> void:
 	cast_from(spell([Elements.Type.LIGHTNING]), origin, Vector3.RIGHT)
 	check(first.combat_state.health < 100 and second.combat_state.health < 100, "濕目標引導紫雷連鎖到後方濕目標")
 	check(runtime.targets[2].combat_state.health == 100, "連鎖有距離限制")
+	# 第三具目標也淋濕時，雙圈重疊不限次數一路連鎖到底
+	reset_targets()
+	first.combat_state.apply([Elements.Type.WATER], 0)
+	second.combat_state.apply([Elements.Type.WATER], 0)
+	runtime.targets[2].combat_state.apply([Elements.Type.WATER], 0)
+	cast_from(spell([Elements.Type.LIGHTNING]), origin, Vector3.RIGHT)
+	check(runtime.targets[2].combat_state.health < 100, "潮濕雙圈重疊支援多段無限次數連鎖")
+	# D03 靜電水球同幀三段高爆發且不連鎖
+	reset_targets()
+	second.combat_state.apply([Elements.Type.WATER], 0)
+	cast_from(spell([Elements.Type.WATER, Elements.Type.LIGHTNING]), origin, Vector3.RIGHT)
+	for i in 4:
+		runtime._physics_process(0.05)
+	check(first.combat_state.health < 72 and first.combat_state.has_status("wet") and second.combat_state.health == 100,
+		"靜電水球同幀吃滿潮濕增傷且單體不連鎖")
 
 	clear_effects()
 	reset_targets()
@@ -362,6 +377,66 @@ func _run() -> void:
 	for i in 40:
 		cast_from(spell([Elements.Type.FIRE]), Vector3(-3, 0.9, 3), Vector3.RIGHT)
 	check(runtime.projectiles.size() == SpellRuntime.MAX_PROJECTILES, "飛行物有固定容量上限")
+	clear_effects()
+
+	# D12 地雷共通上限 15 枚
+	for i in 4:
+		cast_from(spell([Elements.Type.EARTH, Elements.Type.LIGHTNING]), Vector3(-2, 0.9, 2), Vector3.RIGHT)
+	check(runtime.mines.size() == SpellRuntime.MAX_MINES, "場上地雷遵守 15 枚共通上限")
+	for m in runtime.mines:
+		(m["node"] as Node).free()
+	runtime.mines.clear()
+
+	# 場景水窪結冰／融化與覆甲岩衛（石甲遇水化泥→遇火石化→重土破殼）
+	def.env_props = [{"kind": "puddle", "pos": Vector2(-2.0, -3.0), "radius": 1.3, "spawn_mesh": true},
+		{"kind": "brazier", "pos": Vector2(-2.0, -5.5), "lit": false}]
+	runtime._setup_env_props()
+	await frames()
+	cast_from(spell([Elements.Type.ICE]), Vector3(-4.0, 0.9, -3.0), Vector3.RIGHT)
+	check(float(runtime.env_objects[0]["frozen_remaining"]) > 0.0, "冰法術使場景水窪結冰")
+	cast_from(spell([Elements.Type.FIRE]), Vector3(-4.0, 0.9, -3.0), Vector3.RIGHT)
+	runtime._physics_process(0.1)
+	check(is_zero_approx(float(runtime.env_objects[0]["frozen_remaining"])), "火法術融化結冰水窪")
+	cast_from(spell([Elements.Type.FIRE]), Vector3(-4.0, 0.9, -5.5), Vector3.RIGHT)
+	for i in 6:
+		runtime._physics_process(0.05)
+	check(bool(runtime.env_objects[1]["lit"]), "火法術點燃引路火盆")
+
+	var golem := ElementalEnemy.new()
+	golem.configure("stone_golem", Vector2(2.5, -3.5), def)
+	runtime.add_child(golem)
+	runtime.enemies.append(golem)
+	await frames()
+	check(golem.combat_state.shield_hp > 0.0, "覆甲岩衛開場具石甲護盾")
+	cast_from(spell([Elements.Type.WATER, Elements.Type.ARCANE]), Vector3(0.0, 0.9, -3.5), Vector3.RIGHT)
+	check(golem.combat_state.shield_element == -1 and golem.combat_state.has_status("mud"), "高壓水束沖融岩衛石甲並化為泥濘")
+	cast_from(spell([Elements.Type.FIRE]), Vector3(0.0, 0.9, -3.5), Vector3.RIGHT)
+	for i in 5:
+		runtime._physics_process(0.05)
+	check(golem.combat_state.has_status("petrified"), "火球將泥濘岩衛烤硬為石化")
+
+	# S2 單冰寒氣留地緩速與礦車磁力衝撞敵人
+	runtime._chill_patches.clear()
+	var sentinel := ElementalEnemy.new()
+	sentinel.configure("ember_sentinel", Vector2(-1.8, 5.2), def)
+	runtime.add_child(sentinel)
+	runtime.enemies.append(sentinel)
+	await frames()
+	cast_from(spell([Elements.Type.ICE]), Vector3(-4.0, 0.9, 5.2), Vector3.RIGHT)
+	runtime._physics_process(0.1)
+	check(not runtime._chill_patches.is_empty() and sentinel.combat_state.has_status("slow"), "單冰施放留下地面寒氣雲並緩速範圍內敵人")
+
+	def.env_props = [{"kind": "mine_cart", "pos": Vector2(-4.5, 5.2), "yaw": 0.0}]
+	runtime.env_objects.clear()
+	runtime._setup_env_props()
+	await frames()
+	var hp_before_ram := sentinel.combat_state.health
+	cast_from(spell([Elements.Type.MAGNETISM]), Vector3(-2.5, 0.9, 5.2), Vector3.RIGHT)
+	for i in 8:
+		runtime._physics_process(0.05)
+	check((runtime.env_objects[0]["pos"] as Vector3).x > -3.5 and sentinel.combat_state.health < hp_before_ram - 20.0,
+		"磁力拉動鐵礦車滑行並實際衝撞敵人造成重傷")
+
 	var runtime_ref: WeakRef = weakref(runtime)
 	world.free()
 	await frames()

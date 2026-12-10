@@ -12,6 +12,8 @@ var _body: Node3D
 var _body_meshes: Array[MeshInstance3D] = []
 var _dry_mat: Material
 var _wet_mat: Material
+var _mud_mat: Material
+var _petrified_mat: Material
 var _wet_root: Node3D
 var _wet_puddle: MeshInstance3D
 var _wet_drips: Array[MeshInstance3D] = []
@@ -53,6 +55,8 @@ func _ready() -> void:
 	# 濕透材質：大幅降粗糙度並加深冷藍水潤感（Magicka 濕身質感）
 	_wet_mat = Mats.tri("stone_wall", Color("#566c86"), 0.14, 0.9) if is_metal \
 		else Mats.tri("planks", Color("#5e4b45"), 0.14, 1.1)
+	_mud_mat = Mats.tri("dirt", Color("#5a412d"), 0.22, 1.0)
+	_petrified_mat = Mats.tri("stone_wall", Color("#9b8c7c"), 0.85, 1.0)
 
 	for spec: Array in [
 		[Vector3(0.18, 1.1, 0.18), Vector3(0, 0.55, 0)],
@@ -221,12 +225,18 @@ func reset_target() -> void:
 func _refresh() -> void:
 	for i in _bars.size():
 		_bars[i].visible = combat_state.health > i * combat_state.max_health / 10.0
-	var wet := combat_state.has_status("wet")
-	var body_mat := _wet_mat if wet else _dry_mat
+	var wet := combat_state.is_wet_conductive()
+	var body_mat := _dry_mat
+	if combat_state.has_status("petrified"):
+		body_mat = _petrified_mat
+	elif combat_state.has_status("mud"):
+		body_mat = _mud_mat
+	elif wet:
+		body_mat = _wet_mat
 	for mi in _body_meshes:
 		mi.material_override = body_mat
-	_wet_root.visible = wet
-	_burn_root.visible = combat_state.has_status("burning")
+	_wet_root.visible = wet and not combat_state.has_status("petrified")
+	_burn_root.visible = combat_state.has_status("burning") or combat_state.has_status("heavy_burning")
 	_freeze_root.visible = combat_state.has_status("frozen")
 	_poison_root.visible = combat_state.has_status("poisoned")
 	_root_vines.visible = combat_state.has_status("rooted")

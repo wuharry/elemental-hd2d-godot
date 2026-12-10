@@ -190,10 +190,13 @@ func _physics_process(delta: float) -> void:
 			input = kb.normalized()
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	var move_speed := SPEED
-	if combat_state.has_status("frozen") or combat_state.has_status("rooted"):
+	if combat_state.is_immobilized():
 		move_speed = 0.0
-	elif combat_state.has_status("slow"):
-		move_speed *= 0.5
+	else:
+		if combat_state.shield_element == Elements.Type.EARTH and combat_state.shield_remaining > 0.0 and combat_state.shield_hp > 0.0:
+			move_speed *= 0.5
+		if combat_state.has_status("slow") or combat_state.has_status("mud"):
+			move_speed *= 0.5
 	velocity.x = dir.x * move_speed
 	velocity.z = dir.z * move_speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
@@ -259,7 +262,7 @@ func _refresh_sprite() -> void:
 		var pulse := maxf(0.0, equipped_weapon.light_energy + sin(_t * 3.0) * equipped_weapon.light_pulse)
 		bounce_energy = clampf(pulse * 0.18, 0.0, 0.24)
 		bounce_col = equipped_weapon.light_color
-	var wet := 1.0 if combat_state.has_status("wet") else 0.0
+	var wet := 1.0 if combat_state.is_wet_conductive() else 0.0
 	for mat: ShaderMaterial in [_body_mat, _hand_mat]:
 		if mat != null:
 			mat.set_shader_parameter("flip_sign", flip_sign)
@@ -320,7 +323,7 @@ func cast_queue(direction: Vector3) -> void:
 
 func arm_shortcut(slot: int) -> bool:
 	if knowledge.shortcut_spell(slot).is_empty():
-		notice.emit("在魔術師工坊裝備已熟練的法術")
+		notice.emit("快捷槽尚未封印法術")
 		return false
 	armed_shortcut = -1 if armed_shortcut == slot else slot
 	casting_changed.emit()
@@ -340,6 +343,8 @@ func has_prepared_spell() -> bool:
 func begin_element_hold(source: String, slot: int) -> bool:
 	if combat_state.health <= 0.0 or slot < 0 or slot >= loadout.size() or _element_holds.has(source):
 		return false
+	if combat_state.has_status("petrified"):
+		combat_state.struggle_petrify()
 	for hold: Dictionary in _element_holds.values():
 		if hold["slot"] == slot:
 			return false
@@ -355,7 +360,7 @@ func finish_element_hold(source: String, cancelled: bool = false) -> void:
 	if cancelled or hold["triggered"] or loadout[hold["slot"]] != hold["element"]:
 		return
 	if not queue.add(hold["element"]):
-		notice.emit("佇列已滿（四格）")
+		notice.emit("佇列已滿")
 
 
 func cancel_element_holds() -> void:
@@ -375,7 +380,8 @@ func _tick_element_holds(delta: float) -> void:
 		if not hold["triggered"] and hold["elapsed"] >= shield_hold_seconds:
 			hold["triggered"] = true
 			if combat_state.activate_shield(hold["element"]):
-				notice.emit("%s盾 · 可以放開繼續組招" % Elements.display_name(hold["element"]))
+				var sname := "石甲護體" if hold["element"] == Elements.Type.EARTH else "%s之盾" % Elements.display_name(hold["element"])
+				notice.emit(sname)
 
 
 func _notification(what: int) -> void:

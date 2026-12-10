@@ -32,6 +32,16 @@ func _init() -> void:
 	}
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
+	env_props = [
+		{"kind": "puddle", "pos": Vector2(25.2, -2.6), "radius": 1.55, "spawn_mesh": true},
+		{"kind": "crate", "pos": Vector2(28.2, -5.4)},
+		{"kind": "frost_crystal", "pos": Vector2(34.2, -5.2)},
+	]
+	encounters = [
+		{"kind": "mire_slime", "pos": Vector2(24.6, -3.1)},
+		{"kind": "mire_slime", "pos": Vector2(26.2, -2.0)},
+		{"kind": "stone_golem", "pos": Vector2(30.2, -4.6)},
+	]
 	for i in ALTAR_ORDER.size():
 		element_altars[ALTAR_ORDER[i]] = ALTAR_ROW_START + Vector2(i * ALTAR_SPACING, 0) + ALTAR_STAND_OFFSET
 	var aisle_left: Vector2 = element_altars[ALTAR_ORDER.front()]

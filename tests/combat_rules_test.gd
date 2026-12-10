@@ -216,3 +216,38 @@ func _test_states() -> void:
 	state.is_concealed = true
 	state.reset()
 	_check(state.health == state.max_health and state.statuses.is_empty() and state.shield_element == -1 and not state.is_concealed, "訓練復原清空暫時狀態")
+
+	# 石甲雙條件與遇水弱點化泥、泥濘遇火石化、碎冰與分級燃燒
+	var armor := CombatState.new()
+	_check(armor.activate_shield(Elements.Type.EARTH) and is_equal_approx(armor.shield_hp, 48.0), "土盾啟動石甲血量")
+	var mitigated := armor.apply([Elements.Type.FIRE], 20.0)
+	_check(is_equal_approx(mitigated["damage"], 4.0) and armor.shield_hp < 48.0, "石甲減免八成傷害並扣護盾血量")
+	var before_armor_hp := armor.shield_hp
+	armor.apply([Elements.Type.LIFE], 30.0)
+	_check(is_equal_approx(armor.shield_hp, before_armor_hp), "石甲護盾血量不可治療回復")
+	armor.apply([Elements.Type.WATER, Elements.Type.WATER], 24.0)
+	_check(armor.shield_element == -1 and armor.has_status("mud") and armor.has_status("wet"), "石甲遇水快速消融並坍塌為泥濘")
+	armor.apply([Elements.Type.FIRE], 12.0)
+	_check(armor.has_status("petrified") and not armor.has_status("mud") and not armor.has_status("wet"), "泥濘遇火烤硬為石化")
+	armor.struggle_petrify(2.5)
+	_check(armor.statuses.get("petrified", 0.0) >= 3.55, "玩家掙扎最多縮短約 1.4 秒石化")
+	var shatter_hit := armor.apply([Elements.Type.EARTH], 12.0)
+	_check(not armor.has_status("petrified") and shatter_hit["damage"] > 30.0, "重土震碎石化陶殼造成高額破殼傷")
+
+	var cryo := CombatState.new()
+	cryo.apply([Elements.Type.WATER], 0.0)
+	cryo.apply([Elements.Type.ICE], 0.0)
+	_check(cryo.has_status("frozen"), "潮濕後受冰凍結")
+	cryo.tick(3.0)
+	_check(not cryo.has_status("frozen") and not cryo.has_status("wet"), "自然解凍一併清除潮濕防無限連凍")
+
+	var burn := CombatState.new()
+	burn.apply([Elements.Type.FIRE], 0.0)
+	_check(burn.upgrade_burn() and burn.has_status("heavy_burning") and not burn.has_status("burning"), "強燃燒覆蓋普通燃燒單槽")
+	burn.apply([Elements.Type.FIRE], 0.0)
+	_check(burn.has_status("heavy_burning") and not burn.has_status("burning"), "普通火命中不降級亦不雙槽疊加")
+
+	_check(SpellRules.resolve([Elements.Type.WATER, Elements.Type.EARTH])["combo_style"] == "mud_spray", "D02 泥漿噴射解析")
+	_check(SpellRules.resolve([Elements.Type.WATER, Elements.Type.LIGHTNING])["combo_style"] == "voltaic_orb", "D03 靜電水球解析")
+	_check(SpellRules.resolve([Elements.Type.EARTH, Elements.Type.ARCANE])["cast_type"] == "beam", "D14 土＋秘法採射線優先")
+	_check(SpellRules.resolve([Elements.Type.WATER, Elements.Type.ICE, Elements.Type.ARCANE])["cast_type"] == "beam", "三元含秘法採射線優先")

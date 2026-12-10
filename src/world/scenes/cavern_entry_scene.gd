@@ -17,6 +17,16 @@ func _init() -> void:
 	play_half = Vector2(44.0, 22.0)
 	player_start = Vector3(6.0, 0.0, -0.8)
 	interactions = {"go_snow": WEST, "go_dungeon": GATE}
+	env_props = [
+		{"kind": "frost_crystal", "pos": Vector2(-21.5, -4.2)},
+		{"kind": "puddle", "pos": Vector2(19.5, 5.5), "radius": 1.45, "spawn_mesh": true},
+		{"kind": "brazier", "pos": Vector2(16.5, 2.5), "lit": false},
+	]
+	encounters = [
+		{"kind": "frost_sentinel", "pos": Vector2(-19.5, -6.4)},
+		{"kind": "mire_slime", "pos": Vector2(19.0, 5.8)},
+		{"kind": "stone_golem", "pos": Vector2(23.5, 4.5)},
+	]
 	paths = [
 		{"pts": [Vector2(-56, 1.4), WEST, Vector2(-24, 0.6), Vector2(-6, -0.4), Vector2(8, -1.2), Vector2(22, -4.2), GATE, Vector2(33.5, -12.6)], "width": 2.8},
 		{"pts": [Vector2(8, -1.2), Vector2(14, 8.5), Vector2(28, 9.5), Vector2(36, 1.5), Vector2(28, -5.5)], "width": 1.9},

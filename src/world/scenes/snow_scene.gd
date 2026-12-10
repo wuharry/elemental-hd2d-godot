@@ -14,6 +14,16 @@ func _init() -> void:
 	play_half = Vector2(45.0, 25.0)
 	player_start = Vector3(-1.0, 0.0, 1.0)
 	interactions = {"go_frost_pass": WEST_PASS, "go_cavern_entry": CAVERN_DOOR}
+	env_props = [
+		{"kind": "frost_crystal", "pos": Vector2(-21.5, -3.2)},
+		{"kind": "brazier", "pos": Vector2(2.8, 2.4), "lit": false},
+		{"kind": "frost_crystal", "pos": Vector2(24.5, -4.2)},
+	]
+	encounters = [
+		{"kind": "frost_sentinel", "pos": Vector2(15.2, -0.4)},
+		{"kind": "stone_golem", "pos": Vector2(-23.5, 4.5)},
+		{"kind": "frost_sentinel", "pos": Vector2(14.8, -12.8)},
+	]
 	paths = [
 		{"pts": [Vector2(-56, 1.8), WEST_PASS, Vector2(-26, 0.8), Vector2(-8, 0), Vector2(4, 0)], "width": 2.5},
 		{"pts": [Vector2(14, 0), Vector2(27, -1.5), Vector2(36, -2.2), Vector2(56, -1.5)], "width": 2.5},

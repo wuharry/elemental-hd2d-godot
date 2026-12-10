@@ -185,9 +185,9 @@ func interact() -> void:
 			_open_workshop()
 		"rain_book":
 			if player.knowledge.unlock_named("rain"):
-				player.notice.emit("學會降雨 · [霧][水][水] · 工坊可切換普通施法")
+				player.notice.emit("習得秘術《降雨》")
 			else:
-				player.notice.emit("降雨已學會 · 水＋冰融合成霧，再加入水、水")
+				player.notice.emit("《降雨》已載入法典")
 			spell_runtime.refresh_book()
 		"training_turret":
 			spell_runtime.toggle_turret()
@@ -364,8 +364,8 @@ func _on_spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3) -> v
 
 
 func _setup_combat() -> void:
-	var training := not world.def.training_targets.is_empty()
-	# 原型只有訓練傷害；離開訓練場恢復，避免未定案死亡流程鎖住探索。
+	var training := not world.def.training_targets.is_empty() or not world.def.encounters.is_empty()
+	# 原型只有訓練與探索遭遇傷害；回到安全村莊時恢復，避免未定案死亡流程鎖住探索。
 	if player.training_mode and not training:
 		player.combat_state.reset()
 	player.training_mode = training

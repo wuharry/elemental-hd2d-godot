@@ -24,6 +24,18 @@ func _init() -> void:
 	player_start = Vector3(-1.2, 0.0, 1.0)
 	play_half = Vector2(33.0, 19.0)
 	interactions = {"go_dungeon": DOOR}
+	env_props = [
+		{"kind": "lava_vent", "pos": Vector2(2.4, 3.2), "radius": 1.25},
+		{"kind": "crate", "pos": Vector2(-14.5, 6.2)},
+		{"kind": "lava_vent", "pos": Vector2(14.2, 3.4), "radius": 1.30},
+		{"kind": "mine_cart", "pos": Vector2(16.8, 8.5), "yaw": 0.0},
+		{"kind": "mine_cart", "pos": Vector2(18.5, -2.0), "yaw": 90.0},
+	]
+	encounters = [
+		{"kind": "ember_sentinel", "pos": Vector2(13.6, -1.4)},
+		{"kind": "stone_golem", "pos": Vector2(20.5, -5.8)},
+		{"kind": "ember_sentinel", "pos": Vector2(14.0, 8.4)},
+	]
 	paths = [
 		{"pts": [DOOR, Vector2(-22, -10.5), Vector2(-12, -2.5), Vector2(2, -1.5), Vector2(14, -1.5), Vector2(RUNE_GATE_X, -4.5), Vector2(RUNE_GATE_X, -17.0)], "width": 2.6},
 		{"pts": [Vector2(-30, 8.5), Vector2(-8, 8.5), Vector2(16, 8.5), Vector2(29, 8.5)], "width": 2.2},

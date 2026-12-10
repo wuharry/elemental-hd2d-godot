@@ -336,5 +336,14 @@ func _run() -> void:
 	await _tap_key(KEY_4)
 	_check(player.queue.slots == [Elements.Type.EARTH, Elements.Type.ARCANE], "返回村莊後觸控第三格與鍵盤 4 都能加入換上的元素")
 
+	# 右上天象鈕預設收起 9 顆驗收鍵；點擊展開後再點擊可收合（GAME_QUALITY 克制原則）。
+	var first_time_btn := _widget(hud, "time", 0)
+	var env_toggle := _widget(hud, "env_toggle")
+	_check(not env_toggle.is_empty() and bool(first_time_btn.get("hidden", false)), "右上驗收環境鍵預設收合於天象鈕內")
+	await _tap(env_toggle["c"])
+	_check(not bool(_widget(hud, "time", 0).get("hidden", true)), "點天象鈕展開時段／季節／天氣抽屜")
+	await _tap(_widget(hud, "env_toggle")["c"])
+	_check(bool(_widget(hud, "time", 0).get("hidden", false)), "再點天象鈕收合環境抽屜")
+
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

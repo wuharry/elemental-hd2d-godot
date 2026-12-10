@@ -1,7 +1,7 @@
 extends CanvasLayer
-## 手機 HUD（HD-2D 古典奇幻立體徽章風格）：左搖桿移動、右搖桿瞄準施放、四顆元素鍵、融合鍵、三個快捷槽。
-## 全部用觸控事件（滑鼠會被模擬成觸控），所以可以多指同時按。
-## 這裡只把操作轉成對 Player／ElementQueue 的呼叫，不放任何玩法規則。
+## 手機 HUD（HD-2D 純像素鍛金圓章與九宮格牌匾風格）：
+## 所有底框、圓章、鎖鏈、掛鎖、傳送門、法典、齒輪與搖桿皆取自 tools/gen_ui_atlas.gd 產出的像素圖集，
+## 與 element_icons.png 保持一致的最近鄰像素密度與 #242336 墨色描邊（BLUEPRINT A2、A5；GAME_QUALITY 一致與克制）。
 
 signal interaction_requested
 signal element_replacement_requested(slot: int, element: int)
@@ -14,6 +14,34 @@ const AIM_INNER_RATIO := 0.55
 const TAP_SECONDS := 0.35
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
 const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
+const HUD_ATLAS: Texture2D = preload("res://assets/ui/hud_atlas.png")
+const GLYPH_TILE := 19
+
+enum Glyph {
+	FUSE_IDLE = 0,
+	FUSE_READY = 1,
+	LOCKED = 2,
+	PORTAL = 3,
+	BOOK = 4,
+	TURRET = 5,
+	SETTINGS = 6,
+	HP_GEM = 7,
+	STAR = 8,
+	SUNDIAL = 9,
+	SHIELD = 10,
+	ARROW_RIGHT = 11,
+}
+
+const REGION_PLAQUE_DARK := Rect2(0, 24, 24, 24)
+const REGION_PLAQUE_HI := Rect2(28, 24, 24, 24)
+const REGION_PLAQUE_PLAIN := Rect2(56, 24, 24, 24)
+const REGION_MEDALLION_GOLD := Rect2(84, 24, 32, 32)
+const REGION_MEDALLION_WELL := Rect2(120, 24, 32, 32)
+const REGION_MEDALLION_GLOW := Rect2(156, 24, 36, 36)
+const REGION_MEDALLION_NEUTRAL := Rect2(196, 24, 32, 32)
+const REGION_STICK_BASE := Rect2(0, 62, 64, 64)
+const REGION_STICK_KNOB := Rect2(68, 62, 24, 24)
+
 const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
@@ -24,13 +52,17 @@ const INTERACTION_LABELS := {
 	"go_dungeon": "前往地下城大廳",
 	"go_lava_mine": "前往熔岩礦坑",
 	"mage_workshop": "魔術師工坊",
-	"rain_book": "閱讀法術書",
-	"training_turret": "切換試煉",
+	"rain_book": "研讀秘術書",
+	"training_turret": "試煉魔像",
 }
 const STATUS_META := {
 	"wet": {"label": "潮濕", "color": Color("#55b8ff")},
 	"burning": {"label": "燃燒", "color": Color("#ff6f3c")},
+	"heavy_burning": {"label": "強燃", "color": Color("#ff3b1f")},
 	"frozen": {"label": "冰凍", "color": Color("#8ceeff")},
+	"paralyzed": {"label": "麻痺", "color": Color("#d48cff")},
+	"mud": {"label": "泥濘", "color": Color("#c2925e")},
+	"petrified": {"label": "石化", "color": Color("#d4cbb8")},
 	"slow": {"label": "減速", "color": Color("#94ccff")},
 	"poisoned": {"label": "中毒", "color": Color("#a8e050")},
 	"rooted": {"label": "纏繞", "color": Color("#6fd478")},
@@ -40,7 +72,6 @@ const COL_PLAQUE_HI := Color("#39284d")
 const COL_GOLD := Color("#dfb15b")
 const COL_GOLD_BRIGHT := Color("#fce49c")
 const COL_GOLD_DARK := Color("#7d5422")
-const COL_CRIMSON := Color("#8a233d")
 
 var _player: Player
 var _rig: CameraRig
@@ -60,6 +91,8 @@ var _supports_seasons := true
 var _season := "summer"
 var _outdoor := true
 var _anim_t := 0.0
+## 預設收起右上 9 顆驗收環境鍵，維持畫面克制；點右上天象鈕可展開調試。
+var _env_drawer_open := false
 
 const SEASON_COLORS := {
 	"spring": Color("#f2a6c4"),
@@ -111,15 +144,15 @@ func _layout() -> void:
 	for i in 3:
 		_widgets.append({"kind": "quick", "c": aim_c + Vector2((i - 1) * 118.0, -352.0 + absf(i - 1) * 22.0), "r": 40.0, "slot": i})
 	_widgets.append({"kind": "settings", "c": Vector2(58, 58), "r": 28.0})
-	# 驗收用：切換時段（正式版會拿掉）
+	_widgets.append({"kind": "env_toggle", "c": Vector2(size.x - 58.0, 58.0), "r": 28.0})
+	var hide_env := not _env_drawer_open
 	for i in TimeOfDay.ORDER.size():
-		_widgets.append({"kind": "time", "c": Vector2(size.x - 60.0 - (3 - i) * 74.0, 58.0), "r": 30.0, "time": TimeOfDay.ORDER[i]})
-	# 驗收用：季節與下雨切換（排在時段鍵下方，遠離快捷槽）
+		_widgets.append({"kind": "time", "c": Vector2(size.x - 130.0 - (3 - i) * 68.0, 58.0), "r": 28.0, "time": TimeOfDay.ORDER[i], "hidden": hide_env})
 	if _outdoor:
-		_widgets.append({"kind": "weather", "c": Vector2(size.x - 60.0, 126.0), "r": 25.0})
+		_widgets.append({"kind": "weather", "c": Vector2(size.x - 58.0, 122.0), "r": 25.0, "hidden": hide_env})
 	if _supports_seasons:
 		for i in SceneDef.SEASONS.size():
-			_widgets.append({"kind": "season", "c": Vector2(size.x - 124.0 - (3 - i) * 62.0, 126.0), "r": 25.0, "season": SceneDef.SEASONS[i]})
+			_widgets.append({"kind": "season", "c": Vector2(size.x - 122.0 - (3 - i) * 60.0, 122.0), "r": 25.0, "season": SceneDef.SEASONS[i], "hidden": hide_env})
 	# 搖桿的擴大命中區要排在實際按鍵之後，避免吃掉融合鍵靠內側的點按。
 	_widgets.append({"kind": "move", "c": move_c, "r": 135.0, "v": Vector2.ZERO})
 	_widgets.append({"kind": "aim", "c": aim_c, "r": 125.0, "v": Vector2.ZERO})
@@ -147,7 +180,6 @@ func set_interaction(action: String, altar_element: int) -> void:
 	if altar_element != _altar_element:
 		_altar_element = altar_element
 		_player.cancel_element_holds()
-		# 取消舊祭壇上的點按，保留正在推動的搖桿。
 		for i: int in _touches.keys():
 			if _touches[i]["kind"] == "element":
 				_touches.erase(i)
@@ -214,6 +246,8 @@ func _press(index: int, pos: Vector2) -> void:
 
 
 func _contains_point(w: Dictionary, pos: Vector2) -> bool:
+	if w.get("hidden", false):
+		return false
 	var center: Vector2 = w["c"]
 	if w.has("extent"):
 		var extent: Vector2 = w["extent"]
@@ -265,12 +299,10 @@ func _release(index: int, pos: Vector2) -> void:
 			w["v"] = Vector2.ZERO
 			_player.aim_input = Vector2.ZERO
 			if not w["moved"] and held < TAP_SECONDS:
-				_say("副手武器：規則待定，尚未實作")
+				# 副手規則尚屬待定草案，輕點搖桿中心不跳開發者字串干擾戰鬥畫面。
+				_player.cancel_cast_selection()
 			elif v.length() >= AIM_INNER_RATIO:
-				# 在外圈放開 = 施放；拉回內圈再放開 = 取消並保留佇列
-				if not _player.has_prepared_spell():
-					_say("佇列是空的")
-				else:
+				if _player.has_prepared_spell():
 					_player.cast_queue(_to_world(v))
 			else:
 				_player.cancel_cast_selection()
@@ -282,12 +314,14 @@ func _release(index: int, pos: Vector2) -> void:
 			else:
 				_player.finish_element_hold("touch_%d" % index)
 		"fuse":
-			if not _player.queue.fuse_last_two():
-				_say("最後兩格不能融合")
+			_player.queue.fuse_last_two()
 		"quick":
 			_player.arm_shortcut(w["slot"])
 		"settings":
 			settings_requested.emit()
+		"env_toggle":
+			_env_drawer_open = not _env_drawer_open
+			_layout()
 		"time":
 			_tod.set_time(w["time"])
 		"season":
@@ -304,20 +338,25 @@ func _to_world(v: Vector2) -> Vector3:
 
 
 func _say(text: String) -> void:
+	if text.is_empty():
+		return
 	_toast = text
-	_toast_time = 1.8
+	_toast_time = 1.65
 	set_process(true)
 	_canvas.queue_redraw()
 
 
-# ---------- HD-2D 奇幻遊戲 HUD 繪製 ----------
+# ---------- HD-2D 純像素圖集 HUD 繪製 ----------
 
 func _draw_hud() -> void:
+	_draw_aim_world_guide()
 	_draw_combat_status()
 	var equipped_slot := _player.loadout.find(_altar_element)
 	if _altar_element >= 0:
 		_draw_altar_hint(equipped_slot)
 	for w in _widgets:
+		if w.get("hidden", false):
+			continue
 		match w["kind"]:
 			"move":
 				_draw_stick(w, 0.0)
@@ -331,45 +370,110 @@ func _draw_hud() -> void:
 				_draw_quick_slot(w)
 			"settings":
 				_draw_settings_button(w)
+			"env_toggle":
+				_draw_env_toggle(w)
 			"time":
 				var on: bool = _tod.current == w["time"]
-				_draw_button(w, Color("#e8b95c") if on else Color("#4b4059"), TimeOfDay.LABELS[w["time"]], 22, on)
+				_draw_button(w, Color("#e8b95c") if on else Color("#4b4059"), TimeOfDay.LABELS[w["time"]], 20, on)
 			"season":
 				var s: String = w["season"]
 				var on: bool = _season == s
-				_draw_button(w, SEASON_COLORS[s] if on else Color("#453d54"), SceneDef.SEASON_LABELS[s], 20, on)
+				_draw_button(w, SEASON_COLORS[s] if on else Color("#453d54"), SceneDef.SEASON_LABELS[s], 19, on)
 			"weather":
 				var rain_on: bool = _tod.weather == "rain"
 				var weather_color := Color("#8fb6d6") if _tod.is_snowing() else Color("#5fb0f6")
-				_draw_button(w, weather_color if rain_on else Color("#453d54"), _tod.weather_label(), 20, rain_on)
+				_draw_button(w, weather_color if rain_on else Color("#453d54"), _tod.weather_label(), 19, rain_on)
 			"interact":
 				_draw_tablet(w, _interaction, INTERACTION_LABELS[_interaction])
 	if _toast_time > 0.0:
 		_draw_toast()
 
 
+## 右搖桿推入外圈瞄準時，在角色前方畫像素點線射程／落點預覽（rules.md 第 5 節射程回饋）。
+func _draw_aim_world_guide() -> void:
+	if _player.aim_input.length() < AIM_INNER_RATIO or not _player.has_prepared_spell():
+		return
+	var spell := _prepared_spell()
+	if spell.is_empty():
+		return
+	var dom: int = spell["dominant"]
+	var col := Elements.color(dom).lightened(0.32)
+	var cast_type := str(spell.get("cast_type", "projectile"))
+	var reach := float(spell.get("range", 8.0))
+	if cast_type in ["zone", "structure", "pulse", "mines"]:
+		reach = minf(reach, 3.2)
+	elif cast_type == "self_pulse":
+		reach = float(spell.get("radius", 1.35))
+	var start := _player.global_position + Vector3(0, 0.08, 0)
+	var dir := _player.aim_dir.normalized()
+	var steps := 7
+	for i in range(1, steps + 1):
+		var p3 := start + dir * (reach * float(i) / float(steps))
+		if _rig.camera.is_position_behind(p3):
+			continue
+		var p2 := _rig.camera.unproject_position(p3).round()
+		var dot_sz := 8.0 if i == steps else 4.0
+		_canvas.draw_rect(Rect2(p2 - Vector2.ONE * (dot_sz * 0.5 + 1.0), Vector2.ONE * (dot_sz + 2.0)), Color(0.08, 0.05, 0.12, 0.78))
+		_canvas.draw_rect(Rect2(p2 - Vector2.ONE * (dot_sz * 0.5), Vector2.ONE * dot_sz), Color(col.r, col.g, col.b, 0.92))
+
+
+static func _snap_rect(r: Rect2) -> Rect2:
+	return Rect2(r.position.round(), r.size.round())
+
+
 func _draw_toast() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var a := clampf(_toast_time / 0.35, 0.0, 1.0)
-	var tw := _font.get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
-	var rect := Rect2((size.x - tw - 54.0) * 0.5, size.y - 102.0, tw + 54.0, 44.0)
-	_draw_banner_plaque(rect, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.92 * a), Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, a), false)
-	_draw_label(rect.get_center(), _toast, 23, Color(1, 0.95, 0.84, a))
+	var tw := _font.get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+	var rect := _snap_rect(Rect2((size.x - tw - 48.0) * 0.5, size.y - 98.0, tw + 48.0, 42.0))
+	_draw_pixel_plaque(rect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.94 * a))
+	_draw_label(rect.get_center(), _toast, 21, Color(1, 0.95, 0.84, a))
 
 
-## 實體鍛金奇幻牌匾（外暗影＋深紫本體＋上亮斜邊＋雙金線＋四角黃銅鉚扣）
-func _draw_banner_plaque(rect: Rect2, fill: Color, rim: Color, ornate: bool = true) -> void:
-	_canvas.draw_rect(Rect2(rect.position + Vector2(3, 4), rect.size), Color(0.03, 0.015, 0.05, fill.a * 0.6))
-	_canvas.draw_rect(rect, fill)
-	_canvas.draw_rect(Rect2(rect.position + Vector2(2, 2), Vector2(rect.size.x - 4, 4)), Color(1, 0.94, 0.80, 0.12 * fill.a))
-	_canvas.draw_rect(Rect2(rect.position + Vector2(2, rect.size.y - 5), Vector2(rect.size.x - 4, 3)), Color(0.04, 0.02, 0.06, 0.45 * fill.a))
-	_canvas.draw_rect(rect, rim, false, 2.5)
-	if ornate:
-		_canvas.draw_rect(rect.grow(-5.0), Color(rim.r, rim.g, rim.b, 0.42), false, 1.0)
-		for corner: Vector2 in [rect.position + Vector2(5, 5), Vector2(rect.end.x - 5, rect.position.y + 5),
-				Vector2(rect.position.x + 5, rect.end.y - 5), rect.end - Vector2(5, 5)]:
-			var poly := PackedVector2Array([corner + Vector2(0, -4), corner + Vector2(4, 0), corner + Vector2(0, 4), corner + Vector2(-4, 0)])
-			_canvas.draw_colored_polygon(poly, COL_GOLD_BRIGHT)
+## 像素九宮格繪製（四角與邊緣固定整數像素倍率，絕不拉糊像素邊框）
+func _draw_pixel_plaque(rect: Rect2, src: Rect2, px_scale: float = 2.0, modulate: Color = Color.WHITE) -> void:
+	var r := _snap_rect(rect)
+	_canvas.draw_rect(Rect2(r.position + Vector2(3, 4), r.size - Vector2(2, 2)), Color(0.03, 0.015, 0.05, 0.48 * modulate.a))
+	var m := 8.0
+	var dm := roundf(m * px_scale)
+	dm = minf(dm, floorf(minf(r.size.x, r.size.y) * 0.45))
+	var sx := [src.position.x, src.position.x + m, src.end.x - m, src.end.x]
+	var sy := [src.position.y, src.position.y + m, src.end.y - m, src.end.y]
+	var dx := [r.position.x, r.position.x + dm, r.end.x - dm, r.end.x]
+	var dy := [r.position.y, r.position.y + dm, r.end.y - dm, r.end.y]
+	for iy in 3:
+		var dh: float = dy[iy + 1] - dy[iy]
+		var sh: float = sy[iy + 1] - sy[iy]
+		if dh <= 0.0 or sh <= 0.0:
+			continue
+		for ix in 3:
+			var dw: float = dx[ix + 1] - dx[ix]
+			var sw: float = sx[ix + 1] - sx[ix]
+			if dw <= 0.0 or sw <= 0.0:
+				continue
+			_canvas.draw_texture_rect_region(
+				HUD_ATLAS,
+				Rect2(dx[ix], dy[iy], dw, dh),
+				Rect2(sx[ix], sy[iy], sw, sh),
+				modulate
+			)
+
+
+func _draw_banner_plaque(rect: Rect2, fill: Color, _rim: Color, ornate: bool = true) -> void:
+	var region := REGION_PLAQUE_DARK if ornate else REGION_PLAQUE_PLAIN
+	if ornate and fill.v > 0.26:
+		region = REGION_PLAQUE_HI
+	_draw_pixel_plaque(rect, region, 2.0, Color(1.0, 1.0, 1.0, fill.a))
+
+
+func _draw_glyph(glyph: int, center: Vector2, magnification: float, modulate: Color = Color.WHITE, flip_x: bool = false) -> void:
+	var tile := Vector2.ONE * GLYPH_TILE
+	var sz := (tile * magnification).round()
+	var dst := Rect2((center - sz * 0.5).round(), Vector2(-sz.x if flip_x else sz.x, sz.y))
+	if flip_x:
+		dst.position.x += sz.x
+	var src := Rect2(Vector2(glyph * GLYPH_TILE, 0), tile)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, dst, src, modulate)
 
 
 func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
@@ -381,122 +485,85 @@ func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
 	if inner_ratio > 0.0 and _player.has_prepared_spell():
 		var spell := _prepared_spell()
 		if not spell.is_empty():
-			accent = Elements.color(spell["dominant"]).lightened(0.28)
-	# 奇幻星盤底盤與四方菱形羅盤刻度
-	_canvas.draw_circle(c, r, Color(0.08, 0.055, 0.13, 0.36))
-	_canvas.draw_arc(c, r - 2.0, 0, TAU, 56, accent if armed else Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.52), 4.0 if armed else 2.5, true)
-	for i in 4:
-		var a := i * PI * 0.5
-		var p := c + Vector2(cos(a), sin(a)) * (r - 2.0)
-		var d := PackedVector2Array([p + Vector2(0, -4), p + Vector2(4, 0), p + Vector2(0, 4), p + Vector2(-4, 0)])
-		_canvas.draw_colored_polygon(d, accent if armed else Color(COL_GOLD_BRIGHT.r, COL_GOLD_BRIGHT.g, COL_GOLD_BRIGHT.b, 0.65))
-	if inner_ratio > 0.0:
-		for seg in 16:
-			var a0 := seg * TAU / 16.0
-			var a1 := a0 + TAU / 28.0
-			_canvas.draw_arc(c, r * inner_ratio, a0, a1, 4, Color(1, 0.94, 0.84, 0.38), 2.0, true)
-		if armed:
-			var dir_a := v.angle()
-			_canvas.draw_arc(c, r + 5.0, dir_a - 0.45, dir_a + 0.45, 16, accent, 5.5, true)
-	# 雕琢晶球搖桿頭
-	var knob := c + v * r
-	var kr := r * 0.34
-	_canvas.draw_circle(knob + Vector2(0, 4), kr, Color(0.04, 0.02, 0.06, 0.5))
-	_canvas.draw_circle(knob, kr, COL_GOLD_DARK)
-	_canvas.draw_circle(knob, kr - 3.5, accent.lerp(Color("#f4ebd8"), 0.45 if armed else 0.88) * Color(1, 1, 1, 0.88))
-	_canvas.draw_arc(knob, kr - 6.0, -2.5, -0.7, 12, Color(1, 1, 1, 0.55), 3.0, true)
-	_canvas.draw_arc(knob, kr - 1.5, 0, TAU, 32, COL_GOLD_BRIGHT if armed else COL_GOLD, 2.5, true)
+			accent = Elements.color(spell["dominant"]).lightened(0.32)
+	var base_sz := Vector2.ONE * roundf(r * 2.0)
+	var base_rect := Rect2((c - base_sz * 0.5).round(), base_sz)
+	var base_mod := accent if armed else Color(1, 1, 1, 0.88)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, base_rect, REGION_STICK_BASE, base_mod)
+	if armed:
+		var glow_sz := base_sz + Vector2(16, 16)
+		_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2((c - glow_sz * 0.5).round(), glow_sz), REGION_MEDALLION_GLOW, Color(accent.r, accent.g, accent.b, 0.78))
+	var knob := (c + v * r).round()
+	var knob_sz := Vector2.ONE * (84.0 if r >= 130.0 else 76.0)
+	var shadow_rect := Rect2((knob + Vector2(0, 4) - knob_sz * 0.5).round(), knob_sz)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, shadow_rect, REGION_STICK_KNOB, Color(0.03, 0.015, 0.05, 0.52))
+	var knob_tint := accent.lerp(Color.WHITE, 0.35) if armed else Color("#f5ecd8")
+	_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2((knob - knob_sz * 0.5).round(), knob_sz), REGION_STICK_KNOB, knob_tint)
 
 
-## 遊戲風格立體鍛金寶石按鍵底盤（雙金屬圈＋凹槽寶石井＋頂部反光＋四方小鉚釘）
+## 純像素八角鍛金圓章按鍵（以像素圖集組裝切面寶石凹槽＋鍛金邊框＋像素光環）
 func _draw_medallion_face(w: Dictionary, col: Color, glowing: bool = false, brass_rim: bool = true) -> void:
 	var c: Vector2 = w["c"]
 	var r: float = w["r"]
 	var down := _touches.values().has(w)
 	var dy := 2.0 if down else 0.0
-	var center := c + Vector2(0, dy)
-	_canvas.draw_circle(c + Vector2(0, 4), r + 1.5, Color(0.02, 0.01, 0.04, 0.58))
-	_canvas.draw_circle(center, r, COL_GOLD_DARK if brass_rim else col.darkened(0.65))
-	_canvas.draw_circle(center, r - 3.5, Color(0.09, 0.065, 0.15, 0.94))
-	var well := col.darkened(0.18 if down else (0.28 if glowing else 0.46))
-	_canvas.draw_circle(center, r - 7.0, Color(well.r, well.g, well.b, 0.94))
-	# 上半立體寶石高光弧
-	_canvas.draw_arc(center, r - 10.5, -PI * 0.82, -PI * 0.18, 16, Color(1, 1, 1, 0.24 if not down else 0.10), 3.2, true)
-	var rim := COL_GOLD_BRIGHT if (glowing and brass_rim) else (COL_GOLD if brass_rim else col.lightened(0.28))
-	_canvas.draw_arc(center, r - 2.0, 0, TAU, 44, rim, 3.2 if glowing else 2.5, true)
-	# 大鍵四向鍛金小鉚扣
-	if r >= 40.0 and brass_rim:
-		for i in 4:
-			var a := i * PI * 0.5
-			var stud := center + Vector2(cos(a), sin(a)) * (r - 2.0)
-			_canvas.draw_circle(stud, 2.6, COL_GOLD_BRIGHT if glowing else COL_GOLD)
+	var center := (c + Vector2(0, dy)).round()
+	var sz := Vector2.ONE * roundf(r * 2.0)
+	var dst := Rect2((center - sz * 0.5).round(), sz)
+	var shadow_dst := Rect2(dst.position + Vector2(0, 4), sz)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, shadow_dst, REGION_MEDALLION_WELL, Color(0.02, 0.01, 0.04, 0.58))
+	var well_col := col.darkened(0.08 if down else (0.14 if glowing else 0.30))
+	_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_WELL, well_col)
+	if brass_rim:
+		var rim_tint := Color.WHITE if glowing else Color(0.92, 0.88, 0.82, 1.0)
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_GOLD, rim_tint)
+	else:
+		var elem_rim := col.lightened(0.32).lerp(COL_GOLD_BRIGHT, 0.38)
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_NEUTRAL, elem_rim)
+	if glowing:
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
+		var glow_sz := sz + Vector2.ONE * roundf(12.0 + pulse * 4.0)
+		var glow_col := COL_GOLD_BRIGHT if brass_rim else col.lightened(0.42)
+		_canvas.draw_texture_rect_region(
+			HUD_ATLAS,
+			Rect2((center - glow_sz * 0.5).round(), glow_sz),
+			REGION_MEDALLION_GLOW,
+			Color(glow_col.r, glow_col.g, glow_col.b, 0.62 + pulse * 0.28)
+		)
 
 
 func _draw_fusion(w: Dictionary) -> void:
 	var ready := _player.queue.can_fuse()
-	var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
-	var c: Vector2 = w["c"]
-	var r: float = w["r"]
-	if ready:
-		_canvas.draw_arc(c, r + 5.0 + pulse * 3.0, 0, TAU, 48, Color(0.95, 0.78, 1.0, 0.40 + pulse * 0.35), 4.5, true)
-	_draw_medallion_face(w, Color("#a962db") if ready else Color("#564869"), ready, true)
-	var ring := PackedVector2Array([
-		Vector2(-13, -11), Vector2(13, -11), Vector2(20, -8), Vector2(24, -3),
-		Vector2(24, 3), Vector2(20, 8), Vector2(13, 11), Vector2(-13, 11),
-		Vector2(-20, 8), Vector2(-24, 3), Vector2(-24, -3), Vector2(-20, -8), Vector2(-13, -11)
-	])
-	var ink := Color("#261933")
-	var front := Color("#fff2be") if ready else Color("#dfd4e8")
-	var back := Color("#e4abff") if ready else Color("#9e8fae")
-	var tilt := Transform2D(deg_to_rad(-38.0), c)
-	var lower := tilt.translated_local(Vector2(-13, 5)) * ring
-	var upper := tilt.translated_local(Vector2(13, -5)) * ring
-	_canvas.draw_polyline(lower, ink, 11.0, true)
-	_canvas.draw_polyline(lower, front, 6.0, true)
-	_canvas.draw_polyline(upper, ink, 11.0, true)
-	_canvas.draw_polyline(upper, back, 6.0, true)
-	# 在第二處交叉把下方鏈環的弧端畫回前面，使兩枚鏈環看得出穿扣關係。
-	var overpass := lower.slice(2, 6)
-	_canvas.draw_polyline(overpass, ink, 11.0, true)
-	_canvas.draw_polyline(overpass, front, 6.0, true)
+	var down := _touches.values().has(w)
+	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
+	_draw_medallion_face(w, Color("#9650cc") if ready else Color("#4e4260"), ready, true)
+	_draw_glyph(Glyph.FUSE_READY if ready else Glyph.FUSE_IDLE, center, 3.0)
 
 
 func _draw_quick_slot(w: Dictionary) -> void:
 	var slot: int = w["slot"]
 	var c: Vector2 = w["c"]
 	var r: float = w["r"]
+	var down := _touches.values().has(w)
+	var center := (c + Vector2(0, 2.0 if down else 0.0)).round()
 	var spell := _player.knowledge.shortcut_spell(slot)
 	var armed := _player.armed_shortcut == slot
 	var has_spell := not spell.is_empty()
-	var face_col := COL_GOLD if armed else (Elements.color(spell["dominant"]) if has_spell else Color("#524564"))
-	if armed:
-		_canvas.draw_arc(c, r + 5.5, 0, TAU, 40, COL_GOLD_BRIGHT, 3.8, true)
-	_draw_medallion_face(w, face_col, armed or has_spell, true)
+	var face_col := COL_GOLD if armed else (Elements.color(spell["dominant"]) if has_spell else Color("#4c405e"))
+	_draw_medallion_face(w, face_col, armed, true)
 	if not has_spell:
-		_draw_action_icon("locked", c, Color("#c5b49f"))
+		_draw_glyph(Glyph.LOCKED, center, 2.0, Color(1, 1, 1, 0.88))
 	else:
 		var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
-		_draw_element_icon(spell["dominant"], c, 2.5)
+		_draw_element_icon(spell["dominant"], center, 2.0)
 		if is_named:
-			_draw_star_badge(c + Vector2(r * 0.66, -r * 0.66), 8.0)
-		# 下方改以純元素圖示條表示配方（全部法術都用元素圖示呈現）
+			_draw_glyph(Glyph.STAR, center + Vector2(r * 0.62, -r * 0.62), 1.0)
 		var elements: Array = spell.get("elements", [])
 		var step := 22.0
-		var strip_w := maxf(36.0, elements.size() * step + 14.0)
-		var pill := Rect2(c.x - strip_w * 0.5, c.y + r + 5.0, strip_w, 26.0)
-		_draw_banner_plaque(pill, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.92), COL_GOLD_BRIGHT if armed else COL_GOLD, false)
+		var strip_w := maxf(38.0, elements.size() * step + 16.0)
+		var pill := _snap_rect(Rect2(c.x - strip_w * 0.5, c.y + r + 4.0, strip_w, 26.0))
+		_draw_pixel_plaque(pill, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.94))
 		_draw_formula_icons(elements, pill.get_center(), 1.0, step)
-
-
-func _draw_star_badge(c: Vector2, rad: float) -> void:
-	_canvas.draw_circle(c, rad + 2.0, COL_PLAQUE)
-	var pts := PackedVector2Array([
-		c + Vector2(0, -rad), c + Vector2(rad * 0.35, -rad * 0.35),
-		c + Vector2(rad, 0), c + Vector2(rad * 0.35, rad * 0.35),
-		c + Vector2(0, rad), c + Vector2(-rad * 0.35, rad * 0.35),
-		c + Vector2(-rad, 0), c + Vector2(-rad * 0.35, -rad * 0.35),
-	])
-	_canvas.draw_colored_polygon(pts, COL_GOLD_BRIGHT)
 
 
 func _draw_formula_icons(elements: Array, center: Vector2, mag: float, step: float) -> void:
@@ -508,111 +575,82 @@ func _draw_formula_icons(elements: Array, center: Vector2, mag: float, step: flo
 		_draw_element_icon(int(elements[i]), Vector2(start_x + float(i) * step, center.y), mag)
 
 
-func _draw_rain_glyph(c: Vector2) -> void:
-	var cloud := Color("#e4f6ff")
-	_canvas.draw_circle(c + Vector2(-8, -5), 8.5, cloud)
-	_canvas.draw_circle(c + Vector2(3, -8), 10.0, cloud)
-	_canvas.draw_circle(c + Vector2(11, -3), 7.0, cloud)
-	_canvas.draw_rect(Rect2(c + Vector2(-11, -5), Vector2(24, 9)), cloud)
-	for dx: float in [-8.0, 0.0, 8.0]:
-		_canvas.draw_line(c + Vector2(dx, 7), c + Vector2(dx - 3.5, 16), Color("#6fd4ff"), 3.0, true)
-
-
 func _draw_settings_button(w: Dictionary) -> void:
+	var down := _touches.values().has(w)
+	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
 	_draw_medallion_face(w, Color("#56416c"), false, true)
-	var c: Vector2 = w["c"]
-	var gear_col := COL_GOLD_BRIGHT
-	for i in 8:
-		var a := float(i) * TAU / 8.0
-		var p0 := c + Vector2(cos(a), sin(a)) * 8.0
-		var p1 := c + Vector2(cos(a), sin(a)) * 13.5
-		_canvas.draw_line(p0, p1, gear_col, 4.0, true)
-	_canvas.draw_circle(c, 9.2, gear_col)
-	_canvas.draw_circle(c, 4.5, COL_PLAQUE)
+	_draw_glyph(Glyph.SETTINGS, center, 2.0)
 
 
-func _draw_action_icon(kind: String, c: Vector2, tint: Color) -> void:
-	_canvas.draw_set_transform(c)
-	# 邊界過圖沿用傳送門的進門圖示。
+func _draw_env_toggle(w: Dictionary) -> void:
+	var down := _touches.values().has(w)
+	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
+	_draw_medallion_face(w, Color("#6e5388") if _env_drawer_open else Color("#473959"), _env_drawer_open, true)
+	_draw_glyph(Glyph.SUNDIAL, center, 2.0)
+
+
+func _draw_action_icon(kind: String, c: Vector2, tint: Color = Color.WHITE) -> void:
 	if kind.begins_with("go_"):
 		kind = "to_altar"
 	match kind:
-		"to_altar", "to_village":
-			var mirror := -1.0 if kind == "to_village" else 1.0
-			_canvas.draw_set_transform(c, 0.0, Vector2(mirror, 1))
-			_canvas.draw_polyline(PackedVector2Array([Vector2(-5, -9), Vector2(-5, -15), Vector2(1, -21),
-				Vector2(16, -21), Vector2(21, -16), Vector2(21, 20), Vector2(-5, 20), Vector2(-5, 10)]), tint, 4)
-			_canvas.draw_line(Vector2(-21, 0), Vector2(9, 0), tint, 5)
-			_canvas.draw_polyline(PackedVector2Array([Vector2(1, -8), Vector2(9, 0), Vector2(1, 8)]), tint, 5)
+		"to_altar":
+			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, false)
+		"to_village":
+			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, true)
 		"locked":
-			_canvas.draw_polyline(PackedVector2Array([Vector2(-8, 0), Vector2(-8, -9), Vector2(-4, -13),
-				Vector2(4, -13), Vector2(8, -9), Vector2(8, 0)]), tint, 3.5, true)
-			_canvas.draw_rect(Rect2(-12, -1, 24, 17), tint)
-			_canvas.draw_rect(Rect2(-2, 4, 4, 7), COL_PLAQUE)
+			_draw_glyph(Glyph.LOCKED, c, 2.0, tint)
 		"rain_book", "mage_workshop":
-			_canvas.draw_rect(Rect2(-20, -15, 40, 30), tint, false, 3.0)
-			_canvas.draw_line(Vector2(0, -15), Vector2(0, 15), tint, 2.5)
-			for y in [-8, 0, 8]:
-				_canvas.draw_line(Vector2(5, y), Vector2(14, y), tint, 2.0)
-				_canvas.draw_line(Vector2(-14, y), Vector2(-5, y), tint, 2.0)
+			_draw_glyph(Glyph.BOOK, c, 2.0, tint)
 		"spell", "training_turret":
-			_canvas.draw_polyline(PackedVector2Array([Vector2(0, -19), Vector2(14, 0), Vector2(0, 19), Vector2(-14, 0), Vector2(0, -19)]), tint, 3.5, true)
-			_canvas.draw_circle(Vector2.ZERO, 4.5, tint)
-	_canvas.draw_set_transform(Vector2.ZERO)
+			_draw_glyph(Glyph.TURRET, c, 2.0, tint)
 
 
 func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var center: Vector2 = w["c"]
 	var extent: Vector2 = w["extent"]
-	var rect := Rect2(center - extent, extent * 2.0)
+	var rect := _snap_rect(Rect2(center - extent, extent * 2.0))
 	var down := _touches.values().has(w)
-	_draw_banner_plaque(rect, COL_PLAQUE_HI if down else COL_PLAQUE, COL_GOLD_BRIGHT if down else COL_GOLD, true)
-	var text_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x
-	_draw_action_icon(icon, center + Vector2(-text_width * 0.5 - 12, 0), COL_GOLD_BRIGHT)
-	_draw_label(center + Vector2(22, 0), label, 25, COL_GOLD_BRIGHT)
+	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
+	var text_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
+	_draw_action_icon(icon, center + Vector2(-text_width * 0.5 - 12, 0))
+	_draw_label(center + Vector2(20, 0), label, 23, COL_GOLD_BRIGHT)
 
 
 func _draw_altar_hint(equipped_slot: int) -> void:
-	var center := get_viewport().get_visible_rect().size - Vector2(765, 143)
-	var rect := Rect2(center - Vector2(166, 48), Vector2(332, 96))
-	var rim := Elements.color(_altar_element).lightened(0.32)
-	_draw_banner_plaque(rect, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.94), COL_GOLD, true)
-	var icon_c := center + Vector2(-108, 0)
-	_canvas.draw_circle(icon_c, 32.0, COL_GOLD_DARK)
-	_canvas.draw_circle(icon_c, 29.0, Color("#150e20"))
-	_canvas.draw_arc(icon_c, 30.0, 0, TAU, 32, rim, 2.5, true)
-	_draw_element_icon(_altar_element, icon_c, 2.8)
-	_draw_label(center + Vector2(26, -15), "%s祭壇" % Elements.display_name(_altar_element), 25, COL_GOLD_BRIGHT)
-	var hint := "點亮起的格子替換" if equipped_slot < 0 else "已裝備於出戰格"
-	_draw_label(center + Vector2(26, 18), hint, 19, Color("#ece2d0"))
+	var center := (get_viewport().get_visible_rect().size - Vector2(765, 143)).round()
+	var rect := _snap_rect(Rect2(center - Vector2(166, 48), Vector2(332, 96)))
+	_draw_pixel_plaque(rect, REGION_PLAQUE_DARK, 2.0, Color(1, 1, 1, 0.96))
+	var icon_c := (center + Vector2(-108, 0)).round()
+	var badge_w := {"c": icon_c, "r": 32.0}
+	_draw_medallion_face(badge_w, Elements.color(_altar_element), true, false)
+	_draw_element_icon(_altar_element, icon_c, 2.0)
+	_draw_label(center + Vector2(26, -14), "%s祭壇" % Elements.display_name(_altar_element), 23, COL_GOLD_BRIGHT)
+	var hint := "點亮起的出戰格替換" if equipped_slot < 0 else "已裝備"
+	_draw_label(center + Vector2(26, 17), hint, 18, Color("#ece2d0"))
 
 
 func _draw_element_button(w: Dictionary, highlighted: bool) -> void:
 	var element: int = _player.loadout[w["slot"]]
-	var center: Vector2 = w["c"]
+	var down := _touches.values().has(w)
+	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
 	var r: float = w["r"]
 	_draw_medallion_face(w, Elements.color(element), highlighted, false)
-	# 外圍細古金飾圈，讓四顆元素寶石更有 RPG 裝備質感
-	_canvas.draw_arc(center, r - 0.5, 0, TAU, 48, Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.58), 1.8, true)
-	if highlighted:
-		var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
-		var rim := Elements.color(_altar_element).lightened(0.42)
-		_canvas.draw_arc(center, r + 5.0 + pulse * 2.0, 0, TAU, 48, rim, 4.0, true)
 	_draw_element_icon(element, center, 4.0)
 	var progress := _player.hold_progress(w["slot"])
 	if progress > 0.0:
-		var start_a := -PI * 0.5
-		var end_a := start_a + TAU * progress
-		var col := Elements.color(element).lightened(0.35)
-		_canvas.draw_arc(center, r + 7.5, 0, TAU, 48, Color(0.08, 0.06, 0.14, 0.72), 8.0, true)
-		_canvas.draw_arc(center, r + 7.5, start_a, end_a, 48, col, 6.0, true)
-		_canvas.draw_arc(center, r + 7.5, start_a, end_a, 48, Color("#fff3c4"), 2.4, true)
-		var tip := center + Vector2(cos(end_a), sin(end_a)) * (r + 7.5)
-		_canvas.draw_circle(tip, 5.0, Color("#fff7d6"))
+		# 像素格環形蓄盾刻度（24 顆像素晶粒依進度逐顆點亮，取代平滑圓弧）
+		var col := Elements.color(element).lightened(0.38)
+		var pips := 24
+		var lit := int(ceilf(progress * float(pips)))
+		for i in pips:
+			var a := -PI * 0.5 + TAU * float(i) / float(pips)
+			var p := (center + Vector2(cos(a), sin(a)) * (r + 7.0)).round()
+			_canvas.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color("#160e20"))
+			var pip_col := Color("#fff5cc") if i == lit - 1 else (col if i < lit else Color(0.24, 0.18, 0.34, 0.72))
+			_canvas.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pip_col)
 
 
 func _draw_element_icon(element: int, center: Vector2, magnification: float) -> void:
-	# 支援全部 19 種元素（7 基礎＋12 融合）的 19×19 像素圖集，貼齊畫布像素。
 	var base_idx := Elements.ICON_ORDER.find(element)
 	var atlas: Texture2D = ELEMENT_ICONS
 	var col := base_idx
@@ -622,7 +660,7 @@ func _draw_element_icon(element: int, center: Vector2, magnification: float) -> 
 	if col < 0:
 		return
 	var tile := Vector2.ONE * atlas.get_height()
-	var size := tile * magnification
+	var size := (tile * magnification).round()
 	var dst := Rect2((center - size * 0.5).round(), size)
 	var src := Rect2(Vector2(col * tile.x, 0), tile)
 	_canvas.draw_texture_rect_region(atlas, dst, src)
@@ -635,8 +673,9 @@ func _draw_button(w: Dictionary, col: Color, label: String, font_size: int, acti
 
 func _draw_label(c: Vector2, label: String, font_size: int, color: Color = Color.WHITE) -> void:
 	var ts := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	_canvas.draw_string_outline(_font, c + Vector2(-ts.x * 0.5, ts.y * 0.32), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.06, 0.04, 0.10, 0.92))
-	_canvas.draw_string(_font, c + Vector2(-ts.x * 0.5, ts.y * 0.32), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var pos := (c + Vector2(-ts.x * 0.5, ts.y * 0.32)).round()
+	_canvas.draw_string_outline(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.07, 0.04, 0.12, 0.94))
+	_canvas.draw_string(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func cancel_input() -> void:
@@ -654,72 +693,58 @@ func _draw_combat_status() -> void:
 	var state := _player.combat_state
 	var hp_ratio := clampf(state.health / maxf(state.max_health, 1.0), 0.0, 1.0)
 
-	# 左上角 RPG 紅寶石生命量表（鑲金框＋左側心鑽徽章＋立體血條）
-	var bar_rect := Rect2(114, 34, 242, 28)
-	_draw_banner_plaque(bar_rect, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.92), COL_GOLD, false)
-	var inner := bar_rect.grow(-5.0)
-	_canvas.draw_rect(inner, Color("#170f21"))
+	# 左上角像素九宮格鑲金生命量表＋像素紅寶石端扣
+	var bar_rect := _snap_rect(Rect2(114, 34, 242, 30))
+	_draw_pixel_plaque(bar_rect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.96))
+	var inner := _snap_rect(bar_rect.grow(-6.0))
+	_canvas.draw_rect(inner, Color("#150d20"))
 	if hp_ratio > 0.0:
-		var fill_w := inner.size.x * hp_ratio
+		var fill_w := roundf(inner.size.x * hp_ratio)
 		_canvas.draw_rect(Rect2(inner.position, Vector2(fill_w, inner.size.y)), Color("#c93c52"))
-		_canvas.draw_rect(Rect2(inner.position, Vector2(fill_w, 5.0)), Color("#f58d98"))
+		_canvas.draw_rect(Rect2(inner.position, Vector2(fill_w, 4.0)), Color("#ff98a4"))
 		_canvas.draw_rect(Rect2(inner.position + Vector2(0, inner.size.y - 4.0), Vector2(fill_w, 4.0)), Color("#781a2d"))
 	for tick: float in [0.25, 0.5, 0.75]:
-		var tx := inner.position.x + inner.size.x * tick
-		_canvas.draw_line(Vector2(tx, inner.position.y), Vector2(tx, inner.end.y), Color(0.08, 0.04, 0.10, 0.55), 1.5)
-	_draw_label(bar_rect.get_center() + Vector2(6, 0), "%d / %d" % [int(ceilf(state.health)), int(state.max_health)], 18, Color("#fff5e6"))
-	# 生命紅寶石端扣
-	var gem_c := Vector2(114, 48)
-	var gem_outer := PackedVector2Array([gem_c + Vector2(0, -16), gem_c + Vector2(14, 0), gem_c + Vector2(0, 16), gem_c + Vector2(-14, 0)])
-	var gem_inner := PackedVector2Array([gem_c + Vector2(0, -10), gem_c + Vector2(8, 0), gem_c + Vector2(0, 10), gem_c + Vector2(-8, 0)])
-	_canvas.draw_colored_polygon(gem_outer, COL_GOLD_DARK)
-	_canvas.draw_colored_polygon(gem_inner, Color("#e33b56"))
-	_canvas.draw_polyline(gem_outer + PackedVector2Array([gem_outer[0]]), COL_GOLD_BRIGHT, 2.0, true)
+		var tx := roundf(inner.position.x + inner.size.x * tick)
+		_canvas.draw_rect(Rect2(tx, inner.position.y, 2.0, inner.size.y), Color(0.08, 0.04, 0.12, 0.65))
+	_draw_label(bar_rect.get_center() + Vector2(6, 0), "%d / %d" % [int(ceilf(state.health)), int(state.max_health)], 17, Color("#fff5e6"))
+	_draw_glyph(Glyph.HP_GEM, Vector2(114, 49), 2.0)
 
 	var status_y := 70.0
 	if state.shield_remaining > 0.0:
 		var se := state.shield_element
 		var scol := Elements.color(se)
-		var sratio := clampf(state.shield_remaining / maxf(state.shield_duration, 0.01), 0.0, 1.0)
-		var srect := Rect2(106, status_y, 266, 28)
-		_draw_banner_plaque(srect, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.92), scol.lightened(0.32), false)
-		_draw_element_icon(se, Vector2(124, status_y + 14), 1.0)
-		var gauge := Rect2(140, status_y + 6, 118, 16)
+		var has_armor_hp := state.shield_max_hp > 0.0
+		var sratio := clampf(state.shield_hp / state.shield_max_hp, 0.0, 1.0) if has_armor_hp \
+			else clampf(state.shield_remaining / maxf(state.shield_duration, 0.01), 0.0, 1.0)
+		var srect := _snap_rect(Rect2(106, status_y, 274, 30))
+		_draw_pixel_plaque(srect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.95))
+		_draw_element_icon(se, Vector2(124, status_y + 15), 1.0)
+		var gauge := _snap_rect(Rect2(140, status_y + 7, 110, 16))
 		_canvas.draw_rect(gauge, Color("#150f22"))
-		_canvas.draw_rect(Rect2(gauge.position, Vector2(gauge.size.x * sratio, gauge.size.y)), scol)
-		_canvas.draw_rect(Rect2(gauge.position, Vector2(gauge.size.x * sratio, 4.0)), scol.lightened(0.45))
-		_draw_label(Vector2(314, status_y + 14), "%s盾 %.1fs" % [Elements.display_name(se), state.shield_remaining], 15, COL_GOLD_BRIGHT)
+		var gw := roundf(gauge.size.x * sratio)
+		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, gauge.size.y)), scol)
+		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, 4.0)), scol.lightened(0.45))
+		var shield_txt := "石甲 %d · %.1fs" % [int(ceilf(state.shield_hp)), state.shield_remaining] if has_armor_hp \
+			else "%s盾 %.1fs" % [Elements.display_name(se), state.shield_remaining]
+		_draw_label(Vector2(314, status_y + 15), shield_txt, 14, COL_GOLD_BRIGHT)
 		status_y += 34.0
 
-	# 狀態徽章
 	var chips := _status_chips(state)
 	var cx := 106.0
 	for chip: Dictionary in chips:
 		var lbl: String = chip["label"]
 		var col: Color = chip["color"]
-		var w := _font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28.0
-		var r := Rect2(cx, status_y, w, 25.0)
-		_draw_banner_plaque(r, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.90), col, false)
-		_canvas.draw_circle(Vector2(cx + 10.0, status_y + 12.5), 4.0, col)
-		_draw_label(Vector2(cx + w * 0.5 + 5.0, status_y + 12.5), lbl, 16, col.lightened(0.45))
-		cx += w + 8.0
+		var w := roundf(_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 26.0)
+		var r := _snap_rect(Rect2(cx, status_y, w, 26.0))
+		_draw_pixel_plaque(r, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.92))
+		_canvas.draw_rect(Rect2(cx + 8.0, status_y + 9.0, 8.0, 8.0), col)
+		_draw_label(Vector2(cx + w * 0.5 + 5.0, status_y + 13.0), lbl, 15, col.lightened(0.42))
+		cx += w + 6.0
 
-	# 訓練場木樁狀態銘牌
-	for target: Node3D in get_tree().get_nodes_in_group("training_targets"):
-		var at := target.global_position + Vector3.UP * 2.25
-		if _rig.camera.is_position_behind(at) or target.global_position.distance_to(_player.global_position) > 14:
-			continue
-		var point := _rig.camera.unproject_position(at)
-		if not get_viewport().get_visible_rect().grow(-30).has_point(point):
-			continue
-		var status := _status_label(target.combat_state)
-		if not status.is_empty():
-			var sw := _font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 22.0
-			var sr := Rect2(point.x - sw * 0.5, point.y - 14.0, sw, 27.0)
-			_draw_banner_plaque(sr, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.88), COL_GOLD, false)
-			_draw_label(sr.get_center(), status, 18, Color("#fff4dc"))
+	# 場上目標與野生怪物頭頂狀態／血條像素銘牌
+	_draw_overhead_plates()
 
-	# 右搖桿下方待發法術捲軸條（以純元素像素圖示呈現，具名秘術旁加星徽）
+	# 右搖桿下方待發法術像素牌匾（純元素像素圖示＋具名秘術星徽）
 	if _player.has_prepared_spell():
 		var spell := _prepared_spell()
 		if not spell.is_empty():
@@ -727,14 +752,129 @@ func _draw_combat_status() -> void:
 			var elements: Array = spell.get("elements", [])
 			var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
 			var step := 30.0
-			var extra_star := 22.0 if is_named else 0.0
-			var pw := maxf(76.0, elements.size() * step + 34.0 + extra_star)
-			var pr := Rect2(size.x - 320.0 - pw * 0.5, size.y - 114.0, pw, 38.0)
-			_draw_banner_plaque(pr, Color(COL_PLAQUE.r, COL_PLAQUE.g, COL_PLAQUE.b, 0.94), COL_GOLD_BRIGHT if is_named else COL_GOLD, false)
+			var extra_star := 24.0 if is_named else 0.0
+			var pw := roundf(maxf(78.0, elements.size() * step + 34.0 + extra_star))
+			var pr := _snap_rect(Rect2(size.x - 320.0 - pw * 0.5, size.y - 114.0, pw, 40.0))
+			_draw_pixel_plaque(pr, REGION_PLAQUE_HI if is_named else REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.96))
 			var icons_center := pr.get_center() + Vector2(extra_star * 0.45, 0)
 			if is_named:
-				_draw_star_badge(Vector2(pr.position.x + 19.0, pr.get_center().y), 7.5)
-			_draw_formula_icons(elements, icons_center, 1.35, step)
+				_draw_glyph(Glyph.STAR, Vector2(pr.position.x + 20.0, pr.get_center().y), 1.0)
+			_draw_formula_icons(elements, icons_center, 1.0, step)
+
+
+func _draw_overhead_plates() -> void:
+	var vis := get_viewport().get_visible_rect().grow(-30)
+	for target: Node3D in get_tree().get_nodes_in_group("training_targets"):
+		var at := target.global_position + Vector3.UP * 2.25
+		if _rig.camera.is_position_behind(at) or target.global_position.distance_to(_player.global_position) > 14.0:
+			continue
+		var point := _rig.camera.unproject_position(at).round()
+		if not vis.has_point(point):
+			continue
+		var status := _status_label(target.combat_state)
+		if not status.is_empty():
+			var sw := roundf(_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
+			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 14.0, sw, 26.0))
+			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
+			_draw_label(sr.get_center(), status, 16, Color("#fff4dc"))
+
+	for enemy: Node3D in get_tree().get_nodes_in_group("elemental_enemies"):
+		var cs: CombatState = enemy.get("combat_state")
+		if cs == null or cs.health <= 0.0:
+			continue
+		var at := enemy.global_position + Vector3.UP * 1.95
+		if _rig.camera.is_position_behind(at) or enemy.global_position.distance_to(_player.global_position) > 16.0:
+			continue
+		var point := _rig.camera.unproject_position(at).round()
+		if not vis.has_point(point):
+			continue
+		var status := _status_label(cs)
+		var damaged := cs.health < cs.max_health or cs.shield_remaining > 0.0
+		if not damaged and status.is_empty():
+			continue
+		var bw := 68.0
+		var br := _snap_rect(Rect2(point.x - bw * 0.5, point.y - 6.0, bw, 12.0))
+		_canvas.draw_rect(br.grow(2.0), Color("#160e20"))
+		_canvas.draw_rect(br, Color("#2a1c36"))
+		var ratio := clampf(cs.health / maxf(cs.max_health, 1.0), 0.0, 1.0)
+		_canvas.draw_rect(Rect2(br.position, Vector2(roundf(bw * ratio), br.size.y)), Color("#d94458"))
+		if cs.shield_max_hp > 0.0 and cs.shield_remaining > 0.0:
+			var ar := clampf(cs.shield_hp / cs.shield_max_hp, 0.0, 1.0)
+			_canvas.draw_rect(Rect2(br.position.x, br.position.y - 5.0, roundf(bw * ar), 4.0), Color("#dfb15b"))
+		if not status.is_empty():
+			var sw := roundf(_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 18.0)
+			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 34.0, sw, 22.0))
+			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
+			_draw_label(sr.get_center(), status, 14, Color("#fff4dc"))
+
+	_draw_diegetic_icon_hints(vis)
+
+
+## 無字像素圖示環境引導（ELEMENT_HUD.md + GAME_QUALITY 克制與引導）：
+## 靠近尚未觸發的引路火盆、水窪、霜晶、礦車或秘術講台時，浮現純 19×19 像素圖示提示，觸發一次即永久收起。
+func _draw_diegetic_icon_hints(vis: Rect2) -> void:
+	var rt: Node = get_tree().get_first_node_in_group("spell_runtime")
+	if rt == null:
+		return
+	var env_list: Variant = rt.get("env_objects")
+	if env_list is Array:
+		for obj: Dictionary in env_list:
+			var kind := str(obj.get("kind", ""))
+			var pos: Vector3 = obj.get("pos", Vector3.ZERO)
+			if pos.distance_to(_player.global_position) > 6.2:
+				continue
+			var tokens: Array = []
+			match kind:
+				"brazier":
+					if not bool(obj.get("lit", false)):
+						tokens = [Elements.Type.FIRE]
+				"puddle":
+					if not bool(obj.get("interacted", false)) and float(obj.get("frozen_remaining", 0.0)) <= 0.0:
+						tokens = [Elements.Type.ICE, Elements.Type.LIGHTNING]
+				"frost_crystal":
+					if bool(obj.get("active", false)):
+						tokens = [Elements.Type.FIRE, Elements.Type.EARTH]
+				"mine_cart":
+					if not bool(obj.get("interacted", false)):
+						tokens = [Elements.Type.MAGNETISM, Elements.Type.LIGHTNING]
+			if tokens.is_empty():
+				continue
+			var anchor := pos + Vector3(0, 1.48 if kind != "puddle" else 0.72, 0)
+			if _rig.camera.is_position_behind(anchor):
+				continue
+			var pt := _rig.camera.unproject_position(anchor).round()
+			if vis.has_point(pt):
+				_draw_icon_hint_bubble(pt, tokens)
+
+	# 森林降雨秘術書講台：解鎖後至熟練前，於講台上方以純像素圖示展示「水＋冰 ▸ 鎖鏈 ▸ 霧＋水＋水」組招流程
+	var def_obj: Variant = rt.get("_def")
+	if def_obj is SceneDef and (def_obj as SceneDef).interactions.has("rain_book"):
+		var bp: Vector2 = (def_obj as SceneDef).interactions["rain_book"]
+		var bpos := Vector3(bp.x, 1.65, bp.y - 0.65)
+		if bpos.distance_to(_player.global_position) <= 6.5 and not _rig.camera.is_position_behind(bpos):
+			var pt := _rig.camera.unproject_position(bpos).round()
+			if vis.has_point(pt) and _player.knowledge.is_unlocked("rain") and not _player.knowledge.is_mastered("rain"):
+				_draw_icon_hint_bubble(pt, [
+					Elements.Type.WATER, Elements.Type.ICE,
+					-100 - Glyph.ARROW_RIGHT, -100 - Glyph.FUSE_READY, -100 - Glyph.ARROW_RIGHT,
+					Elements.Type.MIST, Elements.Type.WATER, Elements.Type.WATER,
+				])
+
+
+func _draw_icon_hint_bubble(screen_pt: Vector2, tokens: Array) -> void:
+	var bob := roundf(sin(_anim_t * 3.2) * 2.0)
+	var step := 23.0
+	var bw := roundf(float(tokens.size()) * step + 14.0)
+	var rect := _snap_rect(Rect2(screen_pt.x - bw * 0.5, screen_pt.y - 16.0 + bob, bw, 30.0))
+	_draw_pixel_plaque(rect, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.92))
+	var start_x := rect.get_center().x - float(tokens.size() - 1) * step * 0.5
+	for i in tokens.size():
+		var t: int = int(tokens[i])
+		var c := Vector2(start_x + float(i) * step, rect.get_center().y)
+		if t <= -100:
+			_draw_glyph(-(t + 100), c, 1.0)
+		else:
+			_draw_element_icon(t, c, 1.0)
 
 
 func _status_chips(state: CombatState) -> Array[Dictionary]:
@@ -743,12 +883,14 @@ func _status_chips(state: CombatState) -> Array[Dictionary]:
 		if state.has_status(key):
 			result.append(STATUS_META[key])
 	if state.is_concealed:
-		result.append({"label": "霧中隱蔽", "color": Color("#b4d6f0")})
+		result.append({"label": "隱霧", "color": Color("#b4d6f0")})
 	return result
 
 
 func _status_label(state: CombatState) -> String:
 	var labels := PackedStringArray()
+	if state.shield_element == Elements.Type.EARTH and state.shield_remaining > 0.0 and state.shield_hp > 0.0:
+		labels.append("石甲")
 	for chip: Dictionary in _status_chips(state):
 		labels.append(chip["label"])
-	return " · ".join(labels)
+	return "·".join(labels)

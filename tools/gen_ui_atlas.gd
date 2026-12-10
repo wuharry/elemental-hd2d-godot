@@ -1,0 +1,597 @@
+extends SceneTree
+## godot --headless --path . --script res://tools/gen_ui_atlas.gd
+## 產生純像素風格的 HUD 圖集（res://assets/ui/hud_atlas.png，256×128，RGBA8），
+## 與 element_icons.png 共用 #242336 墨色描邊與鍛金／深紫紅魔導書色盤（BLUEPRINT A2、A5）。
+##
+## 區域配置：
+## - (x = i * 19, y = 0, 19×19) 像素圖示列：
+##   0 fuse_idle, 1 fuse_ready, 2 locked, 3 portal, 4 book,
+##   5 turret, 6 settings, 7 hp_gem, 8 star, 9 sundial
+## - (0, 24, 24×24)   九宮格鍛金鉚釘牌匾（暗紫底）
+## - (28, 24, 24×24)  九宮格鍛金鉚釘牌匾（高亮底）
+## - (56, 24, 24×24)  九宮格簡潔金框牌匾（狀態晶片／血條框／配方條）
+## - (84, 24, 32×32)  像素八角鍛金徽章外框（MEDALLION_RIM_GOLD）
+## - (120, 24, 32×32) 像素切面寶石凹槽灰階底（MEDALLION_WELL，繪製時乘上元素色）
+## - (156, 24, 36×36) 像素外圍發光選取環（MEDALLION_GLOW，繪製時乘上高亮色）
+## - (196, 24, 32×32) 像素銀灰徽章外框（MEDALLION_RIM_NEUTRAL，元素鍵可乘元素色或古金）
+## - (0, 62, 64×64)   像素星盤搖桿底座（STICK_BASE）
+## - (68, 62, 24×24)  像素切面晶球搖桿頭（STICK_KNOB）
+
+const OUT := "res://assets/ui/hud_atlas.png"
+const ATLAS_W := 256
+const ATLAS_H := 128
+const TILE := 19
+
+const INK := Color("#242336")
+const PLUM_DARK := Color("#160e20")
+const PLUM := Color("#231830")
+const PLUM_MID := Color("#312244")
+const PLUM_HI := Color("#45305e")
+const GOLD_DARK := Color("#7d5422")
+const GOLD := Color("#dfb15b")
+const GOLD_HI := Color("#fce49c")
+const GOLD_WHITE := Color("#fff7dc")
+const SILVER_DARK := Color("#5d526e")
+const SILVER := Color("#aea2c0")
+const SILVER_HI := Color("#e4dcf0")
+const RUBY_DARK := Color("#781a2d")
+const RUBY := Color("#d93854")
+const RUBY_HI := Color("#ff9aa6")
+const CYAN_DARK := Color("#29668c")
+const CYAN := Color("#63c5ff")
+const CYAN_HI := Color("#d4f5ff")
+const PARCH_DARK := Color("#b89c72")
+const PARCH := Color("#ead9b7")
+const PARCH_HI := Color("#fff6e3")
+
+const GLYPH_PALETTES := {
+	0: { # fuse_idle：兩節相扣中空鎖鏈（待機銀紫）
+		"s": SILVER_DARK, "b": SILVER, "h": SILVER_HI, "w": Color("#f6f2ff"),
+		"d": Color("#463c57"), "m": Color("#8b7ea0"),
+	},
+	1: { # fuse_ready：兩節相扣中空鎖鏈（可融合亮金紫晶）
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE,
+		"d": Color("#7c46a6"), "m": Color("#d492ff"),
+	},
+	2: { # locked：鍛金掛鎖
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "k": PLUM_DARK,
+	},
+	3: { # portal：石拱傳送門＋進門箭頭
+		"s": SILVER_DARK, "b": SILVER, "h": GOLD_HI, "c": CYAN, "w": CYAN_HI,
+	},
+	4: { # book：翻開的魔導書
+		"s": RUBY_DARK, "b": RUBY, "p": PARCH_DARK, "h": PARCH, "w": PARCH_HI, "g": GOLD_HI,
+	},
+	5: { # turret：試煉魔像菱晶符印
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "c": CYAN, "w": CYAN_HI,
+	},
+	6: { # settings：八齒鍛金齒輪
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "k": PLUM_DARK,
+	},
+	7: { # hp_gem：鑲金紅寶石端扣
+		"g": GOLD_DARK, "y": GOLD_HI, "s": RUBY_DARK, "b": RUBY, "h": RUBY_HI, "w": Color("#fff0f3"),
+	},
+	8: { # star：具名秘術四芒金星
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE,
+	},
+	9: { # sundial：天象日晷（收合環境鍵用）
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "c": CYAN,
+	},
+	10: { # shield_crest：鍛金藍晶紋章盾（工坊護盾設定徽章）
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "d": CYAN_DARK, "c": CYAN, "l": CYAN_HI,
+	},
+	11: { # arrow_right：像素配方箭頭
+		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE,
+	},
+}
+
+## 17×17 內框像素圖（自動向外補 1px #242336 墨色描邊至 19×19）
+const GLYPHS := {
+	0: [ # fuse_idle：右上環 (m/d) 與左下環 (h/b/s) 中空穿扣（留出清晰透明中空）
+		".......hhhhhh....",
+		"......hmmmmmmh...",
+		".....hmm....mmh..",
+		"....hmm......mmh.",
+		"....hmm......mmh.",
+		"..hhhhhh....hmmh.",
+		".hbbbbbbh...mmh..",
+		"hbb....bbh.mmd...",
+		"hbb.....bbmmd....",
+		"hbb...mmhhmd.....",
+		"hbb...mdddd......",
+		"hbb.....bbh......",
+		".hbb...bbh.......",
+		"..sbbbbbs........",
+		"...sssss.........",
+	],
+	1: [ # fuse_ready：同一相扣雙中空鎖鏈輪廓，亮金與紫晶交扣
+		".......wwwwww....",
+		"......wmmmmmmh...",
+		".....wmm....mmh..",
+		"....hmm......mmh.",
+		"....hmm......mmh.",
+		"..wwwwww....hmmh.",
+		".whhhhhhw...mmh..",
+		"whb....bhw.mmd...",
+		"hbb.....hbmmd....",
+		"hbb...mmwwmd.....",
+		"hbb...mdddd......",
+		"hbb.....bbh......",
+		".hbb...bbh.......",
+		"..sbbbbbs........",
+		"...sssss.........",
+	],
+	2: [ # locked：掛鎖
+		".....hhhhh.......",
+		"....hbbbbbh......",
+		"...hbb...bbh.....",
+		"...hb.....bh.....",
+		"...hb.....bh.....",
+		"..hhhhhhhhhhh....",
+		".hwwwwwwwwwwwh...",
+		".hbbbbbbbbbbbs...",
+		".hbbbbkkkbbbbs...",
+		".hbbbbkkkbbbbs...",
+		".hbbbbbkkbbbbs...",
+		".sbbbbbbbkbbs....",
+		".ssbbbbbbbbss....",
+		"..ssssssssss.....",
+	],
+	3: [ # portal：石門框＋發光箭頭穿入
+		".....hhhhhhh.....",
+		"....hbbbbbbbh....",
+		"...hbbcccccbbh...",
+		"...hbccwwwccbs...",
+		"...hbcwwcwwcbs...",
+		"hhhhbcwcccwcbs...",
+		"wwwwwwwwwwccbs...",
+		"bbbbbbwwwwccbs...",
+		"ssssbcwwcwwcbs...",
+		"...hbcwcccwcbs...",
+		"...hbccwwwccbs...",
+		"...hbbcccccbbh...",
+		"..hhbbbbbbbbbhh..",
+		"..sssssssssssss..",
+	],
+	4: [ # book：翻開的羊皮紙法典
+		"..hhhhh...hhhhh..",
+		".hwwwwwh.hwwwwwh.",
+		".hwhhhwhbhwhhhwh.",
+		".hwpppwgsgwpppwh.",
+		".hwhhhwhbhwhhhwh.",
+		".hwpppwgsgwpppwh.",
+		".hwhhhwhbhwhhhwh.",
+		".hwpppwgsgwpppwh.",
+		".hwhhhwhbhwhhhwh.",
+		".hpppppgsgppppph.",
+		".bbbbbbbgsbbbbbb.",
+		"..ssssssgssssss..",
+		"........g........",
+	],
+	5: [ # turret：菱晶魔像符印
+		".......www.......",
+		"......whhhw......",
+		".....whccchw.....",
+		"....whccwcchw....",
+		"...whccwwwcchw...",
+		"..whccwwwwwcchw..",
+		".whccwwwcwwwcchw.",
+		"..sbccwwwwwccbs..",
+		"...sbccwwwccbs...",
+		"....sbccwccbs....",
+		".....sbcccbs.....",
+		"......sbbbs......",
+		".......sss.......",
+	],
+	6: [ # settings：八齒鍛金齒輪
+		"......hhhh.......",
+		"..hh..hbbh..hh...",
+		".hbbhhhbbhhhbbh..",
+		".hbbbbbbbbbbbbh..",
+		"..hbbbkkkkbbbs...",
+		"hhhbbkkkkkkbbshhh",
+		"hbbbbkk..kkbbbbbs",
+		"hbbbbkk..kkbbbbbs",
+		"sssbbkkkkkkbbssss",
+		"..sbbbkkkkbbbs...",
+		".hbbbbbbbbbbbbs..",
+		".hbbsssbbsssbbh..",
+		"..ss..sbbh..ss...",
+		"......ssss.......",
+	],
+	7: [ # hp_gem：鑲金心鑽紅寶石
+		".......yyy.......",
+		"......ygggy......",
+		".....ygwhwgy.....",
+		"....ygwwhbhgy....",
+		"...ygwhhhbbhgy...",
+		"..ygwhhhbbbbhgy..",
+		".ygwhhhbbbbbbhgy.",
+		"..gshhbbbbbbbsg..",
+		"...gsbbbbbbbsg...",
+		"....gsbbbbbsg....",
+		".....gsssssg.....",
+		"......ggggg......",
+		".......ggg.......",
+	],
+	8: [ # star：四芒秘術星徽
+		".......w.........",
+		"......whw........",
+		"......whw........",
+		".....whbhw.......",
+		"...wwhhbhhww.....",
+		".wwhhhbwbbhhww...",
+		"whhhbbbwwbbbhhw..",
+		".ssbbbwbwbbbss...",
+		"...ssbbbbbss.....",
+		".....sbbbs.......",
+		"......sbs........",
+		"......sbs........",
+		".......s.........",
+	],
+	9: [ # sundial：日月星盤
+		"......hhhh.......",
+		"....hhwwwwhh.....",
+		"...hwwbbbbwwh....",
+		"..hwbccccccbwh...",
+		".hwbccwwwwccbwh..",
+		".hwbcwwcccbcbwh..",
+		".hwbcwwccccbbbs..",
+		".hwbcwwcccbcbbs..",
+		".hwbccwwwwccbbs..",
+		"..swbccccccbbs...",
+		"...swwbbbbwws....",
+		"....ssbbbbss.....",
+		"......ssss.......",
+	],
+	10: [ # shield_crest：鍛金藍晶盾徽
+		"...hhhhhhhhhhh...",
+		"..hwwwwwwwwwwwh..",
+		"..hbbcccccccbbh..",
+		"..hbcllcccddbbs..",
+		"..hbclllccddbbs..",
+		"..hbcclllcddbbs..",
+		"...hbccclcddbs...",
+		"...hbccclcddbs...",
+		"....hbccccdbs....",
+		".....hbccdbs.....",
+		"......hbbbs......",
+		".......hbs.......",
+		"........s........",
+	],
+	11: [ # arrow_right：像素鍛金短箭頭
+		"......hh.........",
+		"......hwh........",
+		"......hwwh.......",
+		".hhhhhhwwwh......",
+		".hwwwwwwwwwh.....",
+		".hbbbbbbbbwh.....",
+		".ssssssbbbbs.....",
+		"......sbbbs......",
+		"......sbbs.......",
+		"......sss........",
+	],
+}
+
+
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT.get_base_dir()))
+	var atlas := Image.create_empty(ATLAS_W, ATLAS_H, false, Image.FORMAT_RGBA8)
+	for col: int in GLYPHS.keys():
+		_blit_glyph(atlas, col * TILE, 0, GLYPHS[col], GLYPH_PALETTES[col])
+
+	_draw_plaque_9p(atlas, Vector2i(0, 24), PLUM, GOLD, GOLD_HI, GOLD_DARK, true)
+	_draw_plaque_9p(atlas, Vector2i(28, 24), PLUM_HI, GOLD_HI, GOLD_WHITE, GOLD, true)
+	_draw_plaque_9p(atlas, Vector2i(56, 24), PLUM, GOLD, GOLD_HI, GOLD_DARK, false)
+
+	_draw_medallion_rim(atlas, Vector2i(84, 24), GOLD_DARK, GOLD, GOLD_HI)
+	_draw_medallion_well(atlas, Vector2i(120, 24))
+	_draw_medallion_glow(atlas, Vector2i(156, 24))
+	_draw_medallion_rim(atlas, Vector2i(196, 24), Color("#7a7a88"), Color("#c8c8d6"), Color("#ffffff"))
+
+	_draw_stick_base(atlas, Vector2i(0, 62))
+	_draw_stick_knob(atlas, Vector2i(68, 62))
+
+	# 工坊法典專用像素九宮格與火漆／鑲座／菱框
+	_draw_parchment_9p(atlas, Vector2i(96, 62), Color("#e3d2af"), Color("#91786a"), Color("#f5ead2"), Color("#bfa57a"), false)
+	_draw_parchment_9p(atlas, Vector2i(124, 62), Color("#f8f0dc"), GOLD_DARK, GOLD_HI, Color("#cbb489"), true)
+	_draw_plaque_9p(atlas, Vector2i(152, 62), Color("#7d243b"), GOLD, GOLD_HI, Color("#4c1324"), true)
+	_draw_plaque_9p(atlas, Vector2i(180, 62), Color("#a8344f"), GOLD_HI, GOLD_WHITE, Color("#61192e"), true)
+	_draw_wax_seal(atlas, Vector2i(208, 62))
+	_draw_empty_socket(atlas, Vector2i(96, 92))
+	_draw_diamond_socket(atlas, Vector2i(132, 92))
+	_draw_slider_grabber(atlas, Vector2i(160, 92))
+
+	var err := atlas.save_png(OUT)
+	if err != OK:
+		printerr("無法寫入 HUD 像素圖集：", error_string(err))
+		quit(1)
+		return
+	quit(0)
+
+
+func _blit_glyph(atlas: Image, ox: int, oy: int, rows: Array, pal: Dictionary) -> void:
+	var tile := Image.create_empty(TILE, TILE, false, Image.FORMAT_RGBA8)
+	var y_off := maxi(1, (TILE - rows.size()) / 2)
+	var max_w := 0
+	for r: String in rows:
+		max_w = maxi(max_w, r.length())
+	var x_off := maxi(1, (TILE - max_w) / 2)
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if ch == ".":
+				continue
+			var p := Vector2i(x + x_off, y + y_off)
+			if p.x < 0 or p.x >= TILE or p.y < 0 or p.y >= TILE:
+				continue
+			for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var e := p + d
+				if e.x >= 0 and e.x < TILE and e.y >= 0 and e.y < TILE and tile.get_pixelv(e).a == 0.0:
+					tile.set_pixelv(e, INK)
+			tile.set_pixelv(p, pal.get(ch, GOLD))
+	atlas.blit_rect(tile, Rect2i(0, 0, TILE, TILE), Vector2i(ox, oy))
+
+
+## 24×24 像素九宮格牌匾（8px 角邊，切角鍛金雙框＋四角像素鉚釘）
+func _draw_plaque_9p(img: Image, origin: Vector2i, fill: Color, rim: Color, hi: Color, shade: Color, ornate: bool) -> void:
+	var s := 24
+	for y in s:
+		for x in s:
+			# 切掉四角各 1px 做出像素斜角牌匾
+			if (x == 0 or x == s - 1) and (y == 0 or y == s - 1):
+				continue
+			var c := fill
+			var edge_x := mini(x, s - 1 - x)
+			var edge_y := mini(y, s - 1 - y)
+			var edge := mini(edge_x, edge_y)
+			if edge == 0 or (edge_x == 1 and edge_y == 1):
+				c = INK
+			elif edge == 1:
+				c = hi if (y <= 2 or x <= 2) else shade
+			elif edge == 2:
+				c = rim if y < s - 3 else shade
+			elif y == 3:
+				c = fill.lightened(0.18)
+			elif y == s - 4:
+				c = PLUM_DARK
+			elif ornate and edge == 4 and (x >= 4 and x <= s - 5) and (y >= 4 and y <= s - 5):
+				if edge_x == 4 or edge_y == 4:
+					c = fill.lerp(rim, 0.36)
+			img.set_pixelv(origin + Vector2i(x, y), c)
+	if ornate:
+		for corner: Vector2i in [Vector2i(4, 4), Vector2i(s - 5, 4), Vector2i(4, s - 5), Vector2i(s - 5, s - 5)]:
+			img.set_pixelv(origin + corner, hi)
+			img.set_pixelv(origin + corner + Vector2i(1 if corner.x < 12 else -1, 0), rim)
+			img.set_pixelv(origin + corner + Vector2i(0, 1 if corner.y < 12 else -1), shade)
+
+
+## 32×32 像素八角切面鍛金圓章框（取代平滑向量 draw_circle）
+func _draw_medallion_rim(img: Image, origin: Vector2i, dark: Color, mid: Color, bright: Color) -> void:
+	var s := 32
+	var center := Vector2(15.5, 15.5)
+	for y in s:
+		for x in s:
+			var dx := absf(float(x) - center.x)
+			var dy := absf(float(y) - center.y)
+			# 八角像素距離場（結合歐氏與曼哈頓切角，消除平滑鋸齒感，呈現精緻像素圓章）
+			var oct := maxf(maxf(dx, dy), (dx + dy) * 0.7071)
+			if oct > 15.2:
+				continue
+			if oct >= 14.1:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif oct >= 12.6:
+				var top_left := (float(x) + float(y)) < 30.0
+				img.set_pixelv(origin + Vector2i(x, y), bright if top_left else dark)
+			elif oct >= 11.3:
+				img.set_pixelv(origin + Vector2i(x, y), mid)
+			elif oct >= 10.2:
+				img.set_pixelv(origin + Vector2i(x, y), PLUM_DARK)
+	# 四向鍛金鉚扣
+	for stud: Vector2i in [Vector2i(15, 2), Vector2i(16, 2), Vector2i(15, 29), Vector2i(16, 29),
+			Vector2i(2, 15), Vector2i(2, 16), Vector2i(29, 15), Vector2i(29, 16)]:
+		img.set_pixelv(origin + stud, bright)
+
+
+## 32×32 像素寶石凹槽內井（灰階白底，繪製時乘上元素色／面板色）
+func _draw_medallion_well(img: Image, origin: Vector2i) -> void:
+	var s := 32
+	var center := Vector2(15.5, 15.5)
+	for y in s:
+		for x in s:
+			var dx := absf(float(x) - center.x)
+			var dy := absf(float(y) - center.y)
+			var oct := maxf(maxf(dx, dy), (dx + dy) * 0.7071)
+			if oct > 11.6:
+				continue
+			# 上亮下暗的階梯像素寶石切面亮度（3 階硬邊色階，非平滑漸層）
+			var v := 0.78
+			if y <= 8 and oct >= 7.0 and x >= 8 and x <= 23:
+				v = 1.0
+			elif y <= 13:
+				v = 0.88
+			elif y >= 21:
+				v = 0.56
+			if oct >= 9.6:
+				v *= 0.72
+			img.set_pixelv(origin + Vector2i(x, y), Color(v, v, v, 0.98))
+
+
+## 36×36 像素選取／可融合外光環
+func _draw_medallion_glow(img: Image, origin: Vector2i) -> void:
+	var s := 36
+	var center := Vector2(17.5, 17.5)
+	for y in s:
+		for x in s:
+			var dx := absf(float(x) - center.x)
+			var dy := absf(float(y) - center.y)
+			var oct := maxf(maxf(dx, dy), (dx + dy) * 0.7071)
+			if oct >= 15.3 and oct <= 17.3:
+				var a := 0.92 if (oct >= 15.8 and oct <= 16.8) else 0.48
+				img.set_pixelv(origin + Vector2i(x, y), Color(1.0, 1.0, 1.0, a))
+
+
+## 64×64 像素星盤搖桿底盤
+func _draw_stick_base(img: Image, origin: Vector2i) -> void:
+	var s := 64
+	var center := Vector2(31.5, 31.5)
+	for y in s:
+		for x in s:
+			var dx := float(x) - center.x
+			var dy := float(y) - center.y
+			var adx := absf(dx)
+			var ady := absf(dy)
+			var oct := maxf(maxf(adx, ady), (adx + ady) * 0.7071)
+			if oct > 30.6:
+				continue
+			if oct >= 29.4:
+				img.set_pixelv(origin + Vector2i(x, y), Color(INK.r, INK.g, INK.b, 0.72))
+			elif oct >= 27.6:
+				var hi := (x + y) < 62
+				var col := GOLD_HI if hi else GOLD_DARK
+				img.set_pixelv(origin + Vector2i(x, y), Color(col.r, col.g, col.b, 0.82))
+			elif absf(oct - 16.2) < 0.75 and ((x / 3 + y / 3) % 2 == 0):
+				img.set_pixelv(origin + Vector2i(x, y), Color(GOLD_HI.r, GOLD_HI.g, GOLD_HI.b, 0.42))
+			else:
+				img.set_pixelv(origin + Vector2i(x, y), Color(PLUM_DARK.r, PLUM_DARK.g, PLUM_DARK.b, 0.36))
+	# 四向羅盤像素菱星
+	for p: Vector2i in [Vector2i(31, 2), Vector2i(32, 2), Vector2i(31, 61), Vector2i(32, 61),
+			Vector2i(2, 31), Vector2i(2, 32), Vector2i(61, 31), Vector2i(61, 32)]:
+		img.set_pixelv(origin + p, GOLD_HI)
+
+
+## 24×24 像素切面晶球搖桿頭（灰階白晶芯＋古金邊框，繪製時可染瞄準元素色）
+func _draw_stick_knob(img: Image, origin: Vector2i) -> void:
+	var s := 24
+	var center := Vector2(11.5, 11.5)
+	for y in s:
+		for x in s:
+			var adx := absf(float(x) - center.x)
+			var ady := absf(float(y) - center.y)
+			var oct := maxf(maxf(adx, ady), (adx + ady) * 0.7071)
+			if oct > 11.2:
+				continue
+			if oct >= 10.0:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif oct >= 8.5:
+				img.set_pixelv(origin + Vector2i(x, y), GOLD_HI if (x + y < 22) else GOLD_DARK)
+			else:
+				var v := 0.84
+				if x >= 7 and x <= 12 and y >= 5 and y <= 8:
+					v = 1.0
+				elif y >= 15:
+					v = 0.62
+				img.set_pixelv(origin + Vector2i(x, y), Color(v, v, v, 0.96))
+
+
+## 24×24 羊皮紙卡片像素九宮格
+func _draw_parchment_9p(img: Image, origin: Vector2i, fill: Color, border: Color, hi: Color, shade: Color, active: bool) -> void:
+	var s := 24
+	for y in s:
+		for x in s:
+			if (x == 0 or x == s - 1) and (y == 0 or y == s - 1):
+				continue
+			var edge_x := mini(x, s - 1 - x)
+			var edge_y := mini(y, s - 1 - y)
+			var edge := mini(edge_x, edge_y)
+			var c := fill
+			if edge == 0 or (edge_x == 1 and edge_y == 1):
+				c = Color("#46333f") if active else border.darkened(0.28)
+			elif edge == 1:
+				c = hi if (x <= 2 or y <= 2) else border
+			elif edge == 2 and active:
+				c = GOLD if y < s - 3 else GOLD_DARK
+			elif y >= s - 3:
+				c = shade
+			elif y == 2:
+				c = hi
+			img.set_pixelv(origin + Vector2i(x, y), c)
+	if active:
+		for corner: Vector2i in [Vector2i(3, 3), Vector2i(s - 4, 3), Vector2i(3, s - 4), Vector2i(s - 4, s - 4)]:
+			img.set_pixelv(origin + corner, GOLD_HI)
+
+
+## 28×28 像素火漆封印章（不規則封蠟邊＋內圈浮雕金環）
+func _draw_wax_seal(img: Image, origin: Vector2i) -> void:
+	var s := 28
+	var center := Vector2(13.5, 13.5)
+	var wax_dark := Color("#4c1324")
+	var wax_mid := Color("#7d243b")
+	var wax_hi := Color("#ad3854")
+	for y in s:
+		for x in s:
+			var dx := float(x) - center.x
+			var dy := float(y) - center.y
+			var ang := atan2(dy, dx)
+			var wobble := sin(ang * 5.0) * 0.55 + cos(ang * 3.0) * 0.35
+			var r := sqrt(dx * dx + dy * dy) - wobble
+			if r > 12.8:
+				continue
+			if r >= 11.6:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif r >= 9.8:
+				img.set_pixelv(origin + Vector2i(x, y), wax_hi if (dx + dy < -2.0) else wax_dark)
+			elif r >= 8.2 and r <= 9.2:
+				img.set_pixelv(origin + Vector2i(x, y), GOLD_HI if (dx + dy < 0.0) else GOLD)
+			else:
+				img.set_pixelv(origin + Vector2i(x, y), wax_mid if (dy > -3.0) else wax_hi)
+
+
+## 32×32 空星槽像素八角凹座
+func _draw_empty_socket(img: Image, origin: Vector2i) -> void:
+	var s := 32
+	var center := Vector2(15.5, 15.5)
+	for y in s:
+		for x in s:
+			var adx := absf(float(x) - center.x)
+			var ady := absf(float(y) - center.y)
+			var oct := maxf(maxf(adx, ady), (adx + ady) * 0.7071)
+			if oct > 14.8:
+				continue
+			if oct >= 13.6:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif oct >= 12.1:
+				img.set_pixelv(origin + Vector2i(x, y), GOLD_DARK if (x + y > 30) else GOLD)
+			else:
+				var manhattan := adx + ady
+				if absf(manhattan - 6.0) < 0.85:
+					img.set_pixelv(origin + Vector2i(x, y), Color("#6d5b84"))
+				else:
+					img.set_pixelv(origin + Vector2i(x, y), PLUM_DARK if y < 16 else PLUM)
+
+
+## 24×24 融合元素菱形鍛金底座
+func _draw_diamond_socket(img: Image, origin: Vector2i) -> void:
+	var s := 24
+	var half := 11.5
+	for y in s:
+		for x in s:
+			var d := absf(float(x) - half) + absf(float(y) - half)
+			if d > 11.2:
+				continue
+			if d >= 10.0:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif d >= 8.4:
+				img.set_pixelv(origin + Vector2i(x, y), GOLD_HI if (x + y < 22) else GOLD_DARK)
+			else:
+				img.set_pixelv(origin + Vector2i(x, y), PLUM_MID)
+
+
+## 20×20 像素護盾滑桿藍晶游標
+func _draw_slider_grabber(img: Image, origin: Vector2i) -> void:
+	var s := 20
+	var half := 9.5
+	for y in s:
+		for x in s:
+			var d := absf(float(x) - half) + absf(float(y) - half)
+			if d > 9.2:
+				continue
+			if d >= 8.0:
+				img.set_pixelv(origin + Vector2i(x, y), INK)
+			elif d >= 6.4:
+				img.set_pixelv(origin + Vector2i(x, y), GOLD_HI if (x + y < 18) else GOLD_DARK)
+			elif d >= 3.2:
+				img.set_pixelv(origin + Vector2i(x, y), CYAN if (y < 11) else CYAN_DARK)
+			else:
+				img.set_pixelv(origin + Vector2i(x, y), CYAN_HI)

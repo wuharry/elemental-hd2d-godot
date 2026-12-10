@@ -16,6 +16,16 @@ func _init() -> void:
 	title = "地下城大廳"
 	player_start = Vector3(0.0, 0.0, 1.2)
 	interactions = {"go_cavern_entry": Vector2(0.0, 16.0), "go_lava_mine": Vector2(0.0, -16.8)}
+	env_props = [
+		{"kind": "puddle", "pos": Vector2(-17.5, -5.5), "radius": 1.45, "spawn_mesh": true},
+		{"kind": "crate", "pos": Vector2(-21.0, -4.2)},
+		{"kind": "brazier", "pos": Vector2(19.5, -3.5), "lit": false},
+	]
+	encounters = [
+		{"kind": "mire_slime", "pos": Vector2(-17.2, -5.8)},
+		{"kind": "stone_golem", "pos": Vector2(-20.5, -7.5)},
+		{"kind": "ember_sentinel", "pos": Vector2(21.5, -7.2)},
+	]
 	play_half = Vector2(31.0, 18.0)
 	paths = [
 		{"pts": [Vector2(0, 19), Vector2(0, -15)], "width": 3.4},
