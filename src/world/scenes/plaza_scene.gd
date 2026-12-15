@@ -1,11 +1,13 @@
-extends SceneDef
+extends "res://src/world/seasonal_scene.gd"
 ## 北岸兩座橋在鐘樓下匯合。西邊沿河溯溪，東邊是露天茶座。
 
 func _init() -> void:
+	super()
 	id = "plaza"
 	title = "河岸鐘塔廣場"
 	play_half = Vector2(24, 18)
 	player_start = Vector3(3.0, 0, -0.4)
+	summer_greenery = Color("#cee59c")
 	river_side = -1
 	river_crossing("go_village", -10)
 	river_crossing("go_market", 12)
@@ -29,7 +31,7 @@ func can_grow(p: Vector2) -> bool:
 
 
 func populate(w: GameWorld) -> void:
-	TownPieces.set_greenery("leaves", Color("#cee59c"))
+	super.populate(w)
 	TownPieces.street_gate(w, "go_falls", 90, Color("#419b9b"))
 	w.place(TownPieces.paving(Vector2(12, 10), 42), Vector2.ZERO)
 	w.place(TownPieces.fountain(), Vector2.ZERO)
@@ -48,9 +50,9 @@ func populate(w: GameWorld) -> void:
 		w.place(TownPieces.bench(2), Vector2(side * 5.5, -1.7), -90 * side)
 		w.place(TownPieces.banner_post(Color("#408b97")), Vector2(side * 7, 3))
 		for x: float in [3, 9, 14]:
-			w.tree(Vector2(side * x, 14.5), 1.05, Color("#ffefcf"), 0, "leaves_blossom")
+			season_tree(w, Vector2(side * x, 14.5), 1.05, Color("#ddeca2"))
 	for x: float in [-20, -14, -5, 2, 7, 17, 21]:
-		w.tree(Vector2(x, -11.5), 0.95, Color("#fff0d8"), 0, "leaves_blossom")
+		season_tree(w, Vector2(x, -11.5), 0.95, Color("#d5edb4"))
 		w.place(TownPieces.bench(), Vector2(x, -10.6))
 	for i in 3:
 		var p := Vector2(15 + (i % 2) * 4, 4 + i * 2)
@@ -66,5 +68,5 @@ func populate(w: GameWorld) -> void:
 	w.place(TownPieces.lantern_post(), Vector2(17, 2))
 	w.place(TownPieces.mage_statue(), Vector2(3, 12))
 	for p in [Vector2(-19, 8), Vector2(-9, 8), Vector2(12.8, 6), Vector2(20, -1)]:
-		w.tree(p, 1.15, Color("#ceeca8"))
-		w.butterfly_homes.append(w.v3(p, 0.8))
+		season_tree(w, p, 1.15, Color("#ceeca8"), false)
+		butterfly_home(w, p, 0.8)

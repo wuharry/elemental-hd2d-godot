@@ -1,12 +1,14 @@
-extends SceneDef
+extends "res://src/world/seasonal_scene.gd"
 ## 市集沿東西舊驛道展開，南邊是卸貨碼頭與跨河橋。
 
 func _init() -> void:
+	super()
 	id = "market"
 	title = "彩棚市集"
 	play_half = Vector2(25, 18)
 	player_start = Vector3(1, 0, 1)
 	interactions = {"go_village": Vector2(-23.6, 0)}
+	summer_greenery = Color("#e2f6b0")
 	river_side = 1
 	river_crossing("go_plaza", 10.0)
 	paths = [
@@ -26,7 +28,7 @@ func _init() -> void:
 
 
 func populate(w: GameWorld) -> void:
-	TownPieces.set_greenery("leaves", Color("#e2f6b0"))
+	super.populate(w)
 	TownPieces.street_gate(w, "go_village", 90)
 	var signs := ["inn", "bakery", "potion", "item", "smith", "inn"]
 	for i in 6:
@@ -37,6 +39,9 @@ func populate(w: GameWorld) -> void:
 		w.place(TownPieces.planter(1.3, i), front + Vector2(1.4, 0.5))
 		if i in [1, 3, 5]:
 			w.place(TownPieces.ivy(0.68, 2.7, i), front + Vector2(2.05, 0.05))
+	# 連排店面間的小樹可從街道中央看清季節，留出主路和門口。
+	for x: float in [-4.5, 1.5, 7.5]:
+		season_tree(w, Vector2(x, -4.0), 0.62, Color("#daef9b"))
 	for i in 6:
 		var x: float = [-18, -9, -5, 4, 14, 19][i]
 		w.place(TownPieces.market_stall(TownPieces.FESTIVE[i], TownPieces.CREAM, i), Vector2(x, 3.8), 170 if i % 2 else 188)
@@ -48,7 +53,7 @@ func populate(w: GameWorld) -> void:
 			w.place(TownPieces.bunting(7.5, i), Vector2(x, -2.55), 0, 3.5)
 		w.place(PropBuilder.lamp_post(i == 2), Vector2(x, 2.35))
 	for x: float in [-21, -10, -2, 6, 15, 22]:
-		w.tree(Vector2(x, 11.6), 0.86, Color("#ffe4a5"))
+		season_tree(w, Vector2(x, 11.6), 0.86, Color("#ffe4a5"))
 		w.place(TownPieces.bench(), Vector2(x, 10.7), 180)
 	w.place(TownPieces.cart(22), Vector2(-1, 4.2), 105)
 	w.place(TownPieces.notice_board(), Vector2(12.8, 7), -30)
@@ -57,5 +62,5 @@ func populate(w: GameWorld) -> void:
 	w.place(TownPieces.lantern_post(), Vector2(-11, -9))
 	w.place(TownPieces.lantern_post(), Vector2(13, -9))
 	for p in [Vector2(-22, 6), Vector2(-16, -6), Vector2(22, -13), Vector2(-21, -12), Vector2(-13, 6)]:
-		w.tree(p, 1.15, Color("#e5efa6"))
-		w.butterfly_homes.append(w.v3(p, 0.7))
+		season_tree(w, p, 1.15, Color("#e5efa6"))
+		butterfly_home(w, p, 0.7)
