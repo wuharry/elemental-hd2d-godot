@@ -217,7 +217,12 @@ func _travel_to_scene(target: String) -> void:
 	switch_scene(target)
 	var back := "go_" + from
 	if world.def.interactions.has(back):
-		_place_at_interaction(back, INTERACTION_RADIUS + 0.8)
+		var gate: Vector2 = world.def.interactions[back]
+		if world.def.river_side != 0 and world.def.on_bridge(gate):
+			# 沿橋心走到岸上，斜向出生點會把玩家放進橋欄。
+			_place_player(Vector2(gate.x, world.def.river_center() - world.def.river_side * 5.2))
+		else:
+			_place_at_interaction(back, INTERACTION_RADIUS + 0.8)
 	_update_interaction()
 
 

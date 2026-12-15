@@ -26,6 +26,8 @@ func _ready() -> void:
 	for cfg in def.houses:
 		_house(cfg)
 	def.populate(self)
+	if def.river_side != 0:
+		TownPieces.riverside(self)
 	add_child(FoliageField.build(def, flower_spots))
 	_ambient()
 

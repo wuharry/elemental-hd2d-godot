@@ -748,3 +748,79 @@ static func castle_gate() -> Node3D:
 		root.add_child(flag)
 	Build.collider(root, Vector3(house_w, 6.0, depth), Vector3(0, 3.0, 0))
 	return root
+
+
+## 進出同一段路用相同木拱、燈籠和旗色。
+static func street_gate(w: GameWorld, action: String, yaw: float, color := Color("#d55738")) -> void:
+	var point: Vector2 = w.def.interactions[action]
+	w.place(SetPieces.timber_arch(3.8), point, yaw)
+	var axis := Vector2.RIGHT.rotated(-deg_to_rad(yaw))
+	var forward := Vector2.DOWN.rotated(-deg_to_rad(yaw))
+	var inward := -forward if point.dot(forward) > 0 else forward
+	for side: float in [-1, 1]:
+		var post := point + axis * side * 1.9
+		w.place(hanging_banner(color, 1.45, 0.48), post + forward * 0.16, yaw, 2.7)
+		# 兩端各露一小段對岸景物，低矮灌木讓開鏡頭。
+		for i in 3:
+			var verge := post - inward * (2.4 + i * 2.25) + axis * side * (0.55 + 0.6 * (i % 2))
+			w.place(TreeBuilder.bush(i + 81, 1.15, Color("#bedf91"), "leaves", w.def.season == "winter"), verge)
+			w.place(PropBuilder.rock(i + 37, 0.85), verge + inward * 0.75)
+		if action in ["go_plaza", "go_falls", "go_forest"]:
+			w.place(SetPieces.mushrooms(83, true), post + inward * 1.15 + axis * side * 0.35)
+
+
+static func riverside(w: GameWorld) -> void:
+	var z := w.def.river_center()
+	var sign_z := float(w.def.river_side)
+	var width := w.def.world_size
+	w.add_child(SetPieces.water_fill(Rect2(-width * 0.5, z - 4, width, 8), -0.32, Vector2(0.42, 0)))
+	for crossing: Rect2 in w.def.bridges:
+		var x := crossing.get_center().x
+		w.place(SetPieces.plank_bridge(8.6, 4.0), Vector2(x, z), 90.0)
+		for side: float in [-1, 1]:
+			w.place(lantern_post(), Vector2(x + side * 2.25, z - sign_z * 4.6))
+			w.place(banner_post(Color("#389a9b")), Vector2(x + side * 2.25, z + sign_z * 4.6))
+	# 對岸間歇露出屋頂與樹林，水邊碎石錯開直線。
+	var rng := _rng(112, 94)
+	for i in range(-int(w.def.play_half.x), int(w.def.play_half.x), 3):
+		var x := i + rng.randf_range(-0.6, 0.6)
+		var margin := 100.0
+		for bridge: Rect2 in w.def.bridges:
+			margin = minf(margin, absf(x - bridge.get_center().x))
+		if margin < 3.1:
+			continue
+		var p := Vector2(x, z + sign_z * rng.randf_range(5.8, 8.2))
+		if i % 2 == 0:
+			w.conifer(p, rng.randf_range(0.8, 1.25), Color("#a6c98e"), w.def.season == "winter")
+		else:
+			w.place(PropBuilder.rock(i + 90, 0.8), p)
+		w.place(PropBuilder.rock(i + 75, rng.randf_range(0.35, 0.9)), Vector2(x, z - sign_z * rng.randf_range(3.1, 3.8)), i * 13.0, -0.45)
+
+
+static func townhouse(pos: Vector2, seed_value: int, plaster: Color, roof: Color, floors := 1, yaw := 0.0) -> Dictionary:
+	return {"pos": pos, "rot": yaw, "w": 4.8, "d": 3.8, "base_h": 1.8, "wall_h": 1.6 * floors,
+		"roof_h": 2.15, "gable_front": seed_value % 3 != 0, "cols": 3, "floors": floors,
+		"roof_tint": roof, "plaster": plaster, "seed": seed_value}
+
+
+static func clock_tower() -> Node3D:
+	var root := castle_tower(3.0, 4.5)
+	var trim := Mats.tri("planks", TIMBER)
+	var slate := Mats.tri("roof", Color("#36757a"))
+	Build.box(root, Vector3(2.45, 2.3, 2.45), Vector3(0, 5.5, 0), paint(CREAM))
+	for k in 4:
+		var face := Node3D.new()
+		face.rotation.y = k * PI / 2.0
+		root.add_child(face)
+		Build.box(face, Vector3(1.68, 1.68, 0.15), Vector3(0, 5.75, 1.25), trim)
+		Build.box(face, Vector3(1.44, 1.44, 0.1), Vector3(0, 5.75, 1.34), paint(Color("#ffdda0")))
+		for tick in 12:
+			var a := tick * TAU / 12
+			Build.box(face, Vector3(0.06, 0.15, 0.04), Vector3(-sin(a) * 0.57, 5.75 + cos(a) * 0.57, 1.41), trim, Vector3(0, 0, tick * 30))
+		Build.box(face, Vector3(0.09, 0.55, 0.05), Vector3(0.18, 5.91, 1.42), trim, Vector3(0, 0, -48))
+		Build.box(face, Vector3(0.1, 0.44, 0.05), Vector3(-0.15, 5.84, 1.42), trim, Vector3(0, 0, 60))
+	for i in 7:
+		var size := 3.5 - i * 0.48
+		Build.box(root, Vector3(size, 0.32, size), Vector3(0, 6.8 + i * 0.32, 0), slate)
+	Build.box(root, Vector3(0.16, 0.95, 0.16), Vector3(0, 9.15, 0), Mats.metal(GOLD))
+	return root
