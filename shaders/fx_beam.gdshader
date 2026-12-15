@@ -24,10 +24,16 @@ void fragment() {
 	if (tint.a <= bayer(floor(FRAGCOORD.xy * 0.5)) * 0.999) {
 		discard;
 	}
+	// 在像素格上取樣兩股不同速度的亮帶，外緣逐段破碎，保留連續瞄準軸。
+	float along = floor((local_position.z + 0.5) * beam_length * 32.0) / 32.0;
+	float time = floor(TIME * 30.0) / 30.0;
+	float flux = sin(along * 7.3 - time * 27.0 + 0.74 * sin(along * 13.0 - time * 12.0));
+	float pulse = smoothstep(-0.35, 1.0, flux);
 	float edge = min(abs(local_position.x), abs(local_position.y));
-	float core = 1.0 - smoothstep(0.1, 0.4, edge);
-	// 能量沿光束流動：每 1/8 公尺一格的明暗帶，逐格前進。
-	float band = step(0.5, fract(floor(local_position.z * beam_length * 8.0) * 0.25 - floor(TIME * 16.0) * 0.25));
-	vec3 c = tint.rgb * mix(0.82, 1.0, band);
-	ALBEDO = mix(c, c * 2.0 + 0.3 * max(max(c.r, c.g), c.b), core);
+	float core = 1.0 - smoothstep(0.03, 0.21 + 0.15 * pulse, edge);
+	if (edge > 0.4 + 0.12 * flux) {
+		discard;
+	}
+	vec3 c = tint.rgb * (0.68 + 0.42 * pulse);
+	ALBEDO = c * (1.0 + 0.72 * core) + 0.25 * max(max(c.r, c.g), c.b) * core;
 }

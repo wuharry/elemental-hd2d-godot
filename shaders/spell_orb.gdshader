@@ -24,17 +24,16 @@ void fragment() {
 	float r = length(q);
 	float a = atan(q.y, q.x);
 	float frame = floor(effect_time * 14.0);
-	float rim = 0.72 + 0.13 * sin(a * 3.0 + frame * 1.9) + 0.08 * sin(a * 7.0 - frame * 2.7);
+	// 熾核偏心，兩條捲流向外裂解，避免整顆投射物像同心色塊。
+	float angle = a + r * 2.5 - frame * 0.36;
+	float flow = sin(angle * 3.0 + 0.55 * sin(a * 5.0 + frame * 0.4));
+	float rim = 0.70 + 0.16 * flow + 0.075 * sin(a * 7.0 - frame * 0.71);
 	if (r > rim) {
 		discard;
 	}
-	float k = r / rim;
-	vec3 col = primary_color.rgb * 1.5;
-	if (k < 0.74) {
-		col = mix(primary_color.rgb, accent_color.rgb, 0.55) * 2.3;
-	}
-	if (k < 0.44) {
-		col = accent_color.rgb * 3.4 + 0.3;
-	}
-	ALBEDO = col;
+	float k = length(q - vec2(-0.08, 0.07)) / rim;
+	float core = 1.0 - smoothstep(0.15, 0.64, k);
+	float filament = smoothstep(0.45, 0.96, flow) * smoothstep(0.22, 0.66, k);
+	vec3 body = mix(primary_color.rgb * 1.3, accent_color.rgb * 2.0, filament);
+	ALBEDO = mix(body, accent_color.rgb * 3.6 + vec3(0.36), core);
 }

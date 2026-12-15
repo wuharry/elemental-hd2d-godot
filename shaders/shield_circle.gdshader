@@ -23,25 +23,15 @@ void fragment() {
 	float a = atan(q.y, q.x);
 	float t = effect_time;
 
-	// Outer double rune circle + rotating 8-point arcane ticks.
-	float outer_ring = 1.0 - smoothstep(0.015, 0.065, abs(r - 0.88));
-	float inner_ring = 1.0 - smoothstep(0.012, 0.050, abs(r - 0.66));
-	float rune_ticks = step(0.55, sin(a * 8.0 + t * 1.6)) * (1.0 - smoothstep(0.02, 0.11, abs(r - 0.77)));
-
-	// Rotating geometric octagram star woven inside the circle.
-	float sa1 = mod(a + t * 0.55, 1.5707963) - 0.78539816;
-	float sa2 = mod(a - t * 0.42 + 0.78539816, 1.5707963) - 0.78539816;
-	float poly1 = abs(r * cos(sa1) - 0.56);
-	float poly2 = abs(r * cos(sa2) - 0.56);
-	float star = 1.0 - smoothstep(0.014, 0.048, min(poly1, poly2));
-	star *= step(r, 0.84);
-
-	float wash = (1.0 - smoothstep(0.18, 0.90, r)) * (0.20 + 0.08 * sin(r * 14.0 - t * 4.5));
-	float grad = clamp(0.5 + 0.5 * sin(a * 2.0 - t * 1.2), 0.0, 1.0);
-	vec3 col = mix(primary_color.rgb, accent_color.rgb, grad);
-
-	float lines = clamp(outer_ring * 1.0 + inner_ring * 0.75 + rune_ticks * 0.9 + star * 0.65, 0.0, 1.0);
+	// 細弧順著護盾流動，護盾將盡時提高脈動頻率。
+	float phase = a - t * 1.4;
+	float swell = sin(phase * 3.0 + sin(a * 2.0 + t)) + 0.45 * sin(a * 7.0 + t * 2.3);
+	float ridge = 0.8 + 0.044 * swell;
+	float crest = smoothstep(-0.8, 1.2, swell);
+	float wisp = 1.0 - smoothstep(0.0, 0.035 + 0.085 * crest, abs(r - ridge));
+	float curl = smoothstep(0.65, 1.0, sin(2.0 * phase - r * 10.0)) * smoothstep(0.4, 0.75, r);
+	float wash = smoothstep(0.2, 0.78, r) * (1.0 - smoothstep(0.8, 0.97, r));
 	float pulse = 0.82 + 0.18 * sin(t * pulse_speed);
-	ALBEDO = mix(col * 1.5, mix(col, vec3(1.0), 0.35) * 3.1, lines) * pulse;
-	ALPHA = clamp((wash + lines * 0.88) * fade_alpha, 0.0, 0.95);
+	ALBEDO = mix(primary_color.rgb * 1.35, accent_color.rgb * 2.8, crest * wisp) * pulse;
+	ALPHA = (0.18 * wash + 0.66 * wisp * crest + 0.36 * curl * wash) * fade_alpha;
 }

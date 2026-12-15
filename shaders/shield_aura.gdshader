@@ -36,7 +36,9 @@ void fragment() {
 
 	// Keep the center crystal clear (leaving mage completely readable), push glow to rim!
 	float fresnel = pow(1.0 - nz, 2.35);
-	float rim_band = 1.0 - smoothstep(0.02, 0.09, abs(r - 0.87));
+	float drift = sin(3.0 * a + t * 2.0 + 0.55 * sin(5.0 * a - t * 1.8));
+	float ridge = 0.85 + 0.025 * drift;
+	float rim_band = (1.0 - smoothstep(0.012, 0.07, abs(r - ridge))) * (0.54 + 0.44 * drift);
 
 	// Element-driven energy surface pattern (hex/wave/flame/arc shimmer along the barrier).
 	float pattern = 0.0;
@@ -71,7 +73,7 @@ void fragment() {
 	vec3 base_col = mix(primary_color.rgb, accent_color.rgb, grad);
 	vec3 hot_rim = mix(base_col, vec3(1.0, 0.96, 1.0), 0.18);
 
-	float shimmer = fresnel * (0.68 + 0.42 * pattern) + rim_band * 0.95 + cast_flash * 0.85;
+	float shimmer = fresnel * (0.32 + 0.85 * pattern) + rim_band * 1.1 + cast_flash * smoothstep(0.3, 0.8, rn);
 	float edge_fade = 1.0 - smoothstep(0.86, 0.94, r);
 	ALBEDO = mix(base_col * 1.65, hot_rim * 2.55, clamp(rim_band + cast_flash * 0.55, 0.0, 1.0));
 	float alpha = (0.045 + shimmer * 0.56) * edge_fade * fade_alpha;

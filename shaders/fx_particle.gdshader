@@ -102,10 +102,12 @@ void fragment() {
 		mask = d < rad ? mix(1.0, 0.5, smoothstep(0.35, 1.0, d / rad)) : 0.0;
 		shade = step(q.y, -0.15 - 0.2 * sin(q.x * 3.0 + seed * 9.0)) * 0.3;
 	} else if (shape == 5) {
-		// 擴散環：越晚越細
-		float thick = max(0.2 * (1.0 - life), px * 0.6);
-		mask = step(abs(d - (0.94 - thick)), thick);
-		core = 0.45;
+		// 水紋與氣流：波峰只在迎光側連成弧，尾端逐格解體。
+		float a = atan(r.y, r.x) + seed * 6.28;
+		float crest = sin(a * 2.0 + life * 4.0) + 0.44 * sin(a * 5.0 - life * 7.0);
+		float ridge = 0.75 + 0.06 * sin(a * 3.0 + life * 3.0);
+		mask = step(abs(d - ridge), max(px * 0.62, 0.11 * (1.0 - life))) * smoothstep(-0.7, 0.65, crest);
+		core = 0.75 * smoothstep(0.35, 1.2, crest);
 	} else if (shape == 6) {
 		// 葉片
 		mask = step(abs(r.y), 0.44 * (1.0 - r.x * r.x));
@@ -138,24 +140,26 @@ void fragment() {
 		mask = max(rim, glint);
 		core = glint;
 	} else if (shape == 11) {
-		// 地面法陣：雙環、刻度、內接方形
-		float a = atan(q.y, q.x) + ang;
-		float outer = step(abs(d - 0.92), px * 0.75);
-		float inner = step(abs(d - 0.66), px * 0.55);
-		float ticks = step(0.72, sin(a * 12.0)) * step(0.7, d) * step(d, 0.88);
-		float sq = step(abs(max(abs(r.x), abs(r.y)) - 0.44), px * 0.5);
-		mask = clamp(outer + inner + ticks + sq, 0.0, 1.0);
-		core = outer * 0.6;
-		mask *= mix(1.0, 0.0, smoothstep(0.55, 1.0, life));
+		// 出手時掃過腳邊的兩股風，細端比亮端先消散。
+		float a = atan(r.y, r.x) + seed * 6.28;
+		float flow = sin(a * 2.0 + d * 6.0 - life * 5.0 + 0.35 * sin(a * 3.0));
+		float falloff = smoothstep(0.26, 0.58, d) * (1.0 - smoothstep(0.68, 0.96, d));
+		mask = smoothstep(0.42 + 0.48 * life, 1.0, flow) * falloff;
+		core = step(0.94, flow) * falloff;
 	} else if (shape == 12) {
 		// 地面殘痕：焦痕、水漬、霜
 		float a = atan(q.y, q.x);
 		float rad = 0.78 + 0.14 * sin(a * 5.0 + seed * 30.0) + 0.07 * sin(a * 9.0 - seed * 11.0);
 		mask = d < rad ? mix(0.95, 0.3, smoothstep(0.4, 1.0, d / rad)) : 0.0;
 	} else if (shape == 13) {
-		// 地面衝擊波：外緣實、內側抖動變淡
-		mask = d < 0.95 ? smoothstep(0.3, 0.95, d) : 0.0;
-		core = step(0.95 - px * 1.5, d) * 0.7;
+		// 衝擊前緣散成長短不同的風切與飛沫，保留中央地表。
+		float a = atan(r.y, r.x) + seed * 6.28;
+		float crest = sin(5.0 * a + life * 2.1) + 0.42 * sin(11.0 * a - life * 3.7);
+		float wake = 0.82 + 0.075 * crest - d;
+		float tear = sin(a * 31.0 + sin(a * 8.0) * 3.0 + d * 5.0);
+		mask = step(-px, wake) * (1.0 - smoothstep(0.01, 0.16 + 0.1 * tear, wake));
+		mask *= smoothstep(-1.25, 0.15, crest + tear * 0.44 - life * 0.42);
+		core = step(abs(wake), px) * 0.75;
 	} else if (shape == 14) {
 		// 小電弧：沿 x 的折線
 		float tri = abs(fract(r.x * 1.15 + seed * 7.0) * 2.0 - 1.0) * 0.9 - 0.45;

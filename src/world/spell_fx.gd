@@ -689,13 +689,17 @@ func _fan(dir: Vector3, spread: float) -> Vector3:
 
 # ---------- 施法起手 ----------
 
-## 杖尖的爆閃：一小團白熱的爆心、擴散環、往前噴的火花，和一下很快熄掉的局部光。
+## 杖尖的爆閃：一小團白熱的爆心、往前噴的火花，和一下很快熄掉的局部光。
 func muzzle(e: int, at: Vector3, dir: Vector3) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.6)
 	var mid := hdr(pal[0], 1.5)
 	emit(_body(e), at + dir * 0.1, dir * 1.2, 0.2, 12, 24, hdr(pal[1], 1.7), mid)
-	emit(Shape.RING, at, dir * 0.6, 0.16, 4, 17, hot, mid)
+	# 亮芯先出，拉長的碎光沿施法方向射出，末端收尖。
+	for i in 5:
+		var ray := _fan(dir, _r(0.12, 0.6))
+		emit(Shape.STREAK, at + ray * 0.12, ray * _r(3.8, 8.8), _r(0.1, 0.21),
+			_r(9, 18), 2, hot, mid, 1.0, 3.0, true)
 	for i in 10:
 		emit(Shape.STAR if i % 3 == 0 else Shape.DOT, at, _fan(dir, 0.55) * _r(2.5, 6.5), _r(0.14, 0.3),
 			5 if i % 3 == 0 else 2, 1, hot, mid, 0.0, 4.5)
@@ -720,7 +724,7 @@ func _body(e: int) -> int:
 	return Shape.FB_SWIRL
 
 
-## 腳下一閃即逝的像素法陣，讓出手有預備動作；不留在地上。
+## 腳下的雙股氣流只在出手瞬間掠過。
 func cast_circle(e: int, feet: Vector3) -> void:
 	var pal := palette(e)
 	decal(Shape.RUNE, feet, 0.42, 30, 40, hdr(pal[1], 1.7), hdr(pal[0], 1.1), 2.4)
@@ -740,6 +744,9 @@ func trail(e: int, head: Vector3, dir: Vector3, delta: float, step := 0.0) -> vo
 	var ember := hdr(pal[0].darkened(0.35), 0.8)
 	match family(e):
 		Family.FIRE:
+			for i in _n(24.0 * delta):
+				var plume := -dir * _r(1.8, 4.3) + Vector3.UP * _r(0.3, 1.8) + _sphere() * 0.65
+				emit(Shape.STREAK, at - dir * 0.2, plume, _r(0.15, 0.32), _r(12, 23), 2, hot, ember, -1.8, 1.7, true)
 			for i in _n(64.0 * delta):
 				emit(Shape.FB_FIRE, at + _sphere() * 0.12, -dir * _r(0.4, 1.8) + Vector3.UP * _r(0.5, 1.3) + _sphere() * 0.3,
 					_r(0.32, 0.55), _r(13, 18), _r(22, 30), body, ember, 0.0, 1.0)
@@ -785,7 +792,10 @@ func impact(e: int, at: Vector3, power := 1.0) -> void:
 	var ember := hdr(pal[0].darkened(0.4), 0.8)
 	var near_ground := at.y < 1.6
 	var big := minf(46.0 * power, 48.0)
-	emit(Shape.RING, at, Vector3.ZERO, 0.22, 6, 32.0 * power, hot, mid)
+	for i in 8:
+		var ray := _dome()
+		emit(Shape.STREAK, at + ray * 0.13, ray * _r(3.2, 7.6) * power, _r(0.12, 0.32),
+			_r(9, 21) * power, 1, hot, mid, 6.0, 3.4, true)
 	emit(Shape.STAR, at, Vector3.ZERO, 0.12, 26.0 * power, 7, hdr(pal[1], 3.4), hot)
 	if near_ground:
 		decal(Shape.SHOCK, at, 0.32, 10, 64.0 * power, hot, mid)
@@ -991,7 +1001,10 @@ func _strike(e: int, start: Vector3, end: Vector3, index: int) -> void:
 	var weaken := 1.0 / (1.0 + index * 0.45)
 	match e:
 		Elements.Type.LIGHTNING, Elements.Type.SUPERCONDUCT, Elements.Type.MAGNETISM:
-			_bolt(start, end, side, lift, 0.26, 0.055 * weaken + 0.02, 0.15 * weaken, hot, mid, low, 0.12, true)
+			_bolt(start, end, side, lift, 0.36, 0.065 * weaken + 0.02, 0.16 * weaken, hot, mid, low, 0.12, true)
+			if index == 0:
+				# 第一擊的殘電短暫留在主電弧旁，接下來的細弧仍沿中央命中。
+				_bolt(start, end, side, lift, 0.58, 0.042, 0.0, mid, mid, low, 0.21, false)
 			for k in 6:
 				var p := start.lerp(end, _rng.randf()) + side * _r(-0.2, 0.2)
 				emit(Shape.DOT, p, _sphere() * _r(1.5, 4.0), _r(0.15, 0.32), 2, 1, hot, mid, 6.0)
@@ -999,21 +1012,32 @@ func _strike(e: int, start: Vector3, end: Vector3, index: int) -> void:
 			segment(start, end, 0.17, mid, low, 0.2)
 			segment(start, end, 0.085, hdr(pal[1], 3.6), hot, 0.22)
 			_bolt(start, end, side, lift, 0.16, 0.022, 0.0, hot, mid, low, 0.1, false)
-			var rings := clampi(int(total / 0.9), 1, 8)
-			for k in rings:
-				var p := start.lerp(end, (float(k) + _rng.randf()) / float(rings))
-				emit(Shape.RING, p, Vector3.ZERO, 0.26, 5, 17, hot, mid)
+			var motes := clampi(int(total / 0.55), 2, 14)
+			for k in motes:
+				var p := start.lerp(end, (k + _rng.randf()) / motes)
+				emit(Shape.STREAK, p + _sphere() * 0.15, dir * 4.0 + _sphere() * 1.4, 0.17, 14, 1, hot, mid, 0.0, 2.0, true)
 		Elements.Type.ARCANE, Elements.Type.MAGIC_CRYSTAL:
 			# 紫到紅沿光束漸層；雙螺旋光屑向外散開。
 			var ruby := hdr(pal[1], 2.6)
 			var violet := hdr(pal[0], 2.6)
-			var parts := clampi(int(total / 0.6), 2, 12)
+			var parts := clampi(int(total / 0.34), 3, 28)
+			var prev := start
+			var filament := start
 			for k in parts:
 				var t0 := float(k) / float(parts)
 				var t1 := float(k + 1) / float(parts)
 				var c := violet.lerp(ruby, (t0 + t1) * 0.5)
-				segment(start.lerp(end, t0), start.lerp(end, t1), 0.13, c * 0.55, c * 0.3, 0.34)
-				segment(start.lerp(end, t0), start.lerp(end, t1), 0.06, c * 1.35, c, 0.38)
+				# 偏移在起點與命中點歸零，保留直線瞄準的判讀。
+				var theta := t1 * total * 2.25 + 0.5 * sin(t1 * 7.0)
+				var curl := (side * cos(theta) + lift * sin(theta)) * sin(t1 * PI)
+				var tip := start.lerp(end, t1) + curl * 0.18
+				segment(prev, tip, 0.145, c * 0.92, c * 0.26, 0.30)
+				var next_filament := tip - curl * 0.42
+				segment(filament, next_filament, 0.052, c * 1.6, c, 0.26)
+				filament = next_filament
+				if k % 3 == 1:
+					emit(Shape.STREAK, tip, dir * _r(3.0, 5.0) + curl * 1.3, 0.21, 14, 2, c, low, 0.0, 2.0, true)
+				prev = tip
 			var steps := clampi(int(total / 0.14), 4, 70)
 			for k in steps:
 				var t := float(k) / float(steps)
@@ -1050,7 +1074,9 @@ func _bolt(start: Vector3, end: Vector3, side: Vector3, lift: Vector3, jitter: f
 		segment(previous, p, core_w, hot, mid, seconds)
 		if forks and k % 2 == 1 and k < count:
 			var tip := p + (side * _r(-1.0, 1.0) + lift * _r(-0.5, 0.8)).normalized() * _r(0.3, 0.75) + (end - start).normalized() * 0.25
-			segment(p, tip, core_w * 0.7, hot, mid, seconds * 0.8)
+			var elbow := p.lerp(tip, 0.54) + lift * _r(-0.14, 0.14) + side * _r(-0.18, 0.18)
+			segment(p, elbow, core_w * 0.8, hot, mid, seconds)
+			segment(elbow, tip, core_w * 0.48, hot, mid, seconds * 0.82)
 			emit(Shape.DOT, tip, _sphere() * 2.0, 0.2, 2, 1, hot, mid, 5.0)
 		previous = p
 

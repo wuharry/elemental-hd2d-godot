@@ -103,18 +103,19 @@ void fragment() {
 		}
 		alpha = 0.9;
 	} else {
-		float outer = step(abs(rn - 0.92), px * 1.6);
-		float mid = step(abs(rn - 0.6), px * 1.1);
-		float wave_r = fract(t * 0.95);
-		float pulse_wave = step(abs(rn - wave_r), px * 2.2) * (1.0 - wave_r);
-		float spokes = step(0.72, sin(a * 8.0 - t * 2.4)) * step(0.64, rn) * step(rn, 0.88);
-		float runes = step(0.8, sin(a * 24.0 + t * 1.2)) * step(abs(rn - 0.76), px * 2.4);
-		float detail = clamp(outer + mid * 0.8 + pulse_wave + spokes * 0.45 + runes, 0.0, 1.0);
-		if (detail < 0.2) {
-			discard;
-		}
-		col = mix(primary_color.rgb * 1.5, accent_color.rgb * 3.0, clamp(outer + pulse_wave, 0.0, 1.0));
-		alpha = detail;
+		// 靠邊緣的微光交代範圍，脈衝由數股不規則流線帶過。
+		float twist = a + rn * 1.7 - t * 1.35;
+		float strand = sin(3.0 * twist + 0.65 * sin(5.0 * a + t * 1.5));
+		float wake = sin(a * 8.0 - t * 3.0 + rn * 7.0);
+		float edge = smoothstep(0.72, 0.99, rn);
+		float crest = 0.92 + 0.026 * strand + 0.014 * wake;
+		float outer = 1.0 - smoothstep(px * 0.5, px * 2.6, abs(rn - crest));
+		float wave = fract(t * 0.95);
+		float ripple = 1.0 - smoothstep(0.0, px * 3.5, abs(rn - wave - 0.04 * strand));
+		float glint = smoothstep(-0.3, 1.05, strand + 0.36 * wake);
+		float detail = outer * (0.22 + 0.78 * glint) + ripple * glint * (1.0 - wave);
+		col = mix(primary_color.rgb * 1.3, accent_color.rgb * 2.65, min(detail, 1.0));
+		alpha = detail + edge * 0.19 + glint * smoothstep(0.15, 0.85, rn) * 0.15;
 	}
 
 	ALBEDO = col;
