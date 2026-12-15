@@ -96,8 +96,8 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 
 | 順序 | 場景 ID | 名稱 | 擴大後 `play_half`（可走尺寸） | `world_size` | 雙向過圖互動點 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `village` | 村莊 | `(38, 23)` → **`76m × 46m`** | `120.0` | 西口 `to_altar`（`waygate` 往 `forest`） |
-| 2 | `forest` | 森林河谷 | `(44, 26)` → **`88m × 52m`** | `128.0` | 祭壇 `to_village` ↔ 東北古道口 `go_frost_pass` |
+| 1 | `village` | 村莊 | `(38, 28)` → **`76m × 56m`** | `120.0` | 西口 `to_altar`（`waygate` 往 `forest`） |
+| 2 | `forest` | 森林河谷 | `(44, 25)` → **`88m × 50m`** | `128.0` | 祭壇 `to_village` ↔ 東北古道口 `go_frost_pass` |
 | 3 | `frost_pass` | 霜林古道遺蹟 | `(46, 24)` → **`92m × 48m`** | `136.0` | 西口木拱門 `go_forest` ↔ 東口覆雪山隘門 `go_snow` |
 | 4 | `snow` | 雪原吊橋 | `(45, 25)` → **`90m × 50m`** | `136.0` | 西口山隘石門 `go_frost_pass` ↔ 東岸崖壁石門 `go_cavern_entry` |
 | 5 | `cavern_entry` | 寒崖地底前庭 | `(44, 22)` → **`88m × 44m`** | `132.0` | 西口雪谷道 `go_snow` ↔ 東側神殿鐵柵門 `go_dungeon` |
@@ -105,6 +105,20 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 | 7 | `lava_mine` | 深淵熔岩礦坑 | `(33, 19)` → **`66m × 38m`** | `96.0` | 西北地牢鐵門 `go_dungeon`（東岸黑曜紅符文門預留後續深層副本） |
 
 ---
+
+## 河岸環線
+
+原七區主線保留。村莊東口到彩棚市集，兩區各有一座往南的橋，分別通到河岸鐘塔廣場西北和東北側。廣場西行可進螢光瀑谷，再往北進森林河谷，沿祭壇傳送門回村。所有連接皆可往返。
+
+| 區域 | 可走範圍外框 | 路標 |
+| --- | --- | --- |
+| 村莊 `village` | 76 × 56 m | 東口木拱、南橋 |
+| 彩棚市集 `market` | 50 × 36 m | 條紋棚、南橋 |
+| 河岸鐘塔廣場 `plaza` | 48 × 36 m | 北岸兩座橋、鐘樓、西口青旗 |
+| 螢光瀑谷 `falls` | 50 × 34 m | 東口鋪磚、木橋、吊橋、通往森林的北口 |
+| 森林河谷 `forest` | 88 × 50 m | 東岸南行至螢菇木拱 |
+
+橋上按互動鍵，抵達對岸後在橋中心線上往內退到離岸 1.2 m 的位置。一般木拱門沿用 2.65 m。
 
 ## 5. 驗收標準
 

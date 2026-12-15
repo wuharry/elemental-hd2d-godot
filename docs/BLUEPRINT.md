@@ -86,12 +86,14 @@ godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀
 godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池：固定容量、不新增節點、會自行消失
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
-godot --headless --path . --script res://tests/style_test.gd      # 四場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
+godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
+godot --headless --path . --script res://tests/river_route_test.gd # 五區可達性與地圖邊界
+godot --headless --path . --script res://tests/style_test.gd      # 場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
 godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後幾何與材質資料
 godot --headless --path . --script res://tests/adventure_route_test.gd # 村莊一路互動走到熔岩礦坑再折返
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd # 村莊四季、雨天濕地與角色 3D 光照
-zsh tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
+bash tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
 godot --path . --script res://tools/benchmark.gd                # 固定路線效能基準（視窗要在前景；BENCH_LABEL／BENCH_COMPARE／BENCH_OFF 見檔頭）
 tools/capture.sh                                                  # 開視窗拍四個時段到 test_output/（可加 --scene=、--season=、--weather=、--nohud、--pos=x,z、--shots=day,night、--tag=名稱）
 godot --headless --path . --script res://tools/contact_sheet.gd   # 場景 × 時段總表 test_output/contact_sheet.png（先用 --tag=<場景> 拍齊）
