@@ -76,8 +76,22 @@ func apply_season(season_name: String) -> void:
 
 
 ## 這個點是不是空洞（河、裂谷、水道、室外）。空洞不鋪地、不能走、不長草。
-func is_void(_p: Vector2) -> bool:
-	return false
+func is_void(p: Vector2) -> bool:
+	return river_side != 0 and absf(p.y - river_center()) < 4.0
+
+
+## 南北兩岸共用八公尺寬河道。場景分界在橋心，兩端各多留一公尺供互動。
+var river_side := 0
+
+
+func river_center() -> float:
+	return river_side * (play_half.y - 1.0)
+
+
+func river_crossing(action: String, x: float) -> void:
+	var center := Vector2(x, river_center())
+	bridges.append(Rect2(center - Vector2(2, 4), Vector2(4, 8)))
+	interactions[action] = center - Vector2(0, river_side * 0.6)
 
 
 ## 擺放這個場景特有的東西。用 world 提供的 place／tree／scatter 等方法。

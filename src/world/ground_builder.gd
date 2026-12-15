@@ -45,18 +45,13 @@ static func build(def: SceneDef) -> Node3D:
 		_box(root, Rect2(-far, -h, far - h, h * 2.0), mat)
 		_box(root, Rect2(h, -h, far - h, h * 2.0), mat)
 
-	# --- 可走的平面 + 活動範圍的隱形牆 + 空洞的隱形牆 ---
+	# --- 可走的平面 + 地形邊界 + 空洞的隱形牆 ---
 	var floor_body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	shape.shape = WorldBoundaryShape3D.new()
 	floor_body.add_child(shape)
 	root.add_child(floor_body)
-	var hx := def.play_half.x
-	var hz := def.play_half.y
-	Build.collider(root, Vector3(hx * 2.0 + 2.0, 6.0, 1.0), Vector3(0, 3.0, hz + 0.5))
-	Build.collider(root, Vector3(hx * 2.0 + 2.0, 6.0, 1.0), Vector3(0, 3.0, -hz - 0.5))
-	Build.collider(root, Vector3(1.0, 6.0, hz * 2.0 + 2.0), Vector3(hx + 0.5, 3.0, 0))
-	Build.collider(root, Vector3(1.0, 6.0, hz * 2.0 + 2.0), Vector3(-hx - 0.5, 3.0, 0))
+	_perimeter(root, def)
 	_void_colliders(root, def)
 
 	match def.backdrop.get("kind", "none"):
@@ -139,7 +134,7 @@ static func _terraces(root: Node3D, def: SceneDef) -> void:
 	var snow: bool = b.get("snow", false)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
-	var z_push := maxf(0.0, def.play_half.y - 19.0)
+	var z_push := maxf(0.0, def.play_half.y - 19.0) + (4.0 if def.river_side < 0 else 0.0)
 	var x_span := maxf(70.0, def.play_half.x + 42.0)
 	var steps := [
 		{"z": -27.0 - z_push, "h": 2.0, "depth": 10.0},
@@ -172,12 +167,15 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 	var b: Dictionary = def.backdrop
 	var wall := Mats.tri(b.get("wall", "brick"), b.get("wall_tint", Color.WHITE), 0.95, 1.4)
 	var trim := Mats.tri("stone_wall", b.get("trim_tint", Color("#8a8690")), 0.95, 1.4)
-	var hx: float = def.play_half.x + 1.0
-	var hz: float = def.play_half.y + 1.0
+	var hx: float = def.play_half.x
+	var hz: float = def.play_half.y
 	var h: float = b.get("height", 9.0)
 	Build.box(root, Vector3(hx * 2.0 + 4.0, h, 2.0), Vector3(0, h * 0.5, -hz - 1.0), wall)
 	Build.box(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(-hx - 1.0, h * 0.5, 0), wall)
 	Build.box(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(hx + 1.0, h * 0.5, 0), wall)
+	Build.collider(root, Vector3(hx * 2.0 + 4.0, h, 2.0), Vector3(0, h * 0.5, -hz - 1.0))
+	for side: float in [-1.0, 1.0]:
+		Build.collider(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(side * (hx + 1.0), h * 0.5, 0))
 	# 牆腳與壁柱
 	Build.box(root, Vector3(hx * 2.0, 0.6, 0.4), Vector3(0, 0.3, -hz + 0.2), trim)
 	var x := -hx + 3.0
@@ -202,3 +200,77 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 		var c := rect.get_center()
 		var mi := Build.box(root, Vector3(rect.size.x, 0.5, rect.size.y), Vector3(c.x, top_y, c.y), mat)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+
+
+## 同一個尺寸建立可見岩層和碰撞。河道與裂谷留給 _void_colliders，鏡頭側壓低。
+static func _perimeter(root: Node3D, def: SceneDef) -> void:
+	var room: bool = def.backdrop.get("kind") == "walls"
+	var stone := Mats.tri("stone_wall", def.backdrop.get("cliff_tint", Color("#93898a")))
+	var cap := Mats.tri("flagstone" if room else def.backdrop.get("top", "grass_ground"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(def.id + "_rim")
+	for normal: Vector2 in [Vector2.UP, Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
+		var tangent := Vector2(absf(normal.y), absf(normal.x))
+		var limit := int(tangent.dot(def.play_half))
+		var extent := def.play_half.dot(normal.abs())
+		var i := -limit
+		while i < limit:
+			var reach := rng.randi_range(3, 7)
+			# 門後的路仍可看見，路盡頭用橫木標明互動處。
+			var crossing := false
+			for action: String in def.interactions:
+				var gate: Vector2 = def.interactions[action]
+				if extent - normal.dot(gate) > 3.6:
+					continue
+				var start := roundi(tangent.dot(gate)) - 2
+				if i < start:
+					reach = mini(reach, start - i)
+				elif i < start + 4:
+					crossing = true
+					reach = start + 4 - i
+					break
+			var span := 0
+			var origin := normal * extent + tangent * i
+			while span < reach and i + span < limit:
+				var p := origin + tangent * (span + 0.5) + normal * 0.5
+				if def.is_void(p) and not def.on_bridge(p):
+					break
+				span += 1
+			if span == 0:
+				i += 1
+				continue
+			i += span
+			if crossing and not room:
+				var end := origin + tangent * (span * 0.5) + normal * 0.08
+				var rail := Vector3(end.x, 0.63, end.y)
+				var bar := Vector3(tangent.x * span + absf(normal.x) * 0.16, 0.18, tangent.y * span + absf(normal.y) * 0.16)
+				var wood := Mats.tri("planks", Color("#966540"))
+				Build.box(root, bar, rail, wood)
+				for side: float in [-1, 1]:
+					var foot := end + tangent * side * (span * 0.5 - 0.12)
+					Build.box(root, Vector3(0.22, 0.92, 0.22), Vector3(foot.x, 0.46, foot.y), wood)
+				Build.collider(root, bar, rail)
+				continue
+			var low := normal.y > 0
+			var height := rng.randf_range(0.55, 0.82) if low else rng.randf_range(1.15, 2.35)
+			var depth := rng.randf_range(1.5, 3.5)
+			var center := origin + tangent * (span * 0.5) + normal * (depth * 0.5)
+			var size := tangent * span + normal.abs() * depth
+			var pos := Vector3(center.x, height * 0.5, center.y)
+			var dims := Vector3(size.x, height, size.y)
+			if room and normal.y <= 0:
+				# 已有背牆與側牆。
+				continue
+			Build.box(root, dims, pos, stone)
+			Build.box(root, Vector3(size.x, 0.14, size.y), Vector3(center.x, height + 0.07, center.y), cap)
+			Build.collider(root, dims, pos)
+			# 拱門附近讓出斜俯視鏡頭到玩家之間的視線。
+			var near_gate := false
+			for gate: Vector2 in def.interactions.values():
+				if center.distance_squared_to(gate) < 81.0:
+					near_gate = true
+					break
+			if not room and not low and not near_gate and span >= 3:
+				var tree := TreeBuilder.conifer(rng.randi(), rng.randf_range(0.65, 1.2), def.backdrop["tree_tint_b"], def.backdrop.get("snow", false))
+				tree.position = Vector3(center.x, height + 0.14, center.y)
+				root.add_child(tree)
