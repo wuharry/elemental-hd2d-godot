@@ -7,7 +7,7 @@ extends Node3D
 ##   --pos=x,z   指定角色起點（檢查村莊其他角落用）
 ##   --shots=day,night  搭配 --capture，只拍指定時段；檔名加上 --tag=名稱 區分
 ##   --scene=forest  場景：village／forest／snow／dungeon；F5–F8 也能切換
-##   --season=autumn 村莊季節：spring／summer／autumn／winter；G 循環、F9–F12 直切
+##   --season=autumn 村莊與河岸環線季節：spring／summer／autumn／winter；G 循環、F9–F12 直切
 ##   --weather=rain  天氣：clear／rain；R 切換晴雨
 ##   --altar-preview  搭配 --capture，拍攝靠近土祭壇時的提示
 

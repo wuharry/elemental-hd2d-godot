@@ -126,7 +126,7 @@ const PRESETS := {
 			"night": {"sun_color": Color("#9ab8ff"), "sun_energy": 1.4},
 		},
 	},
-	# 季節光影覆寫（套用於支援四季的村莊；夏維持基準值）。
+	# 季節光影覆寫（村莊與河岸環線共用，夏季維持基準值）。
 	"season_overrides": {
 		"spring": {
 			"morning": {"sun_color": Color("#ffd6b6"), "fog_color": Color("#f5d9cc"), "sky_horizon": Color("#f8d6cc"), "saturation": 1.16},
