@@ -1,4 +1,4 @@
-extends SceneDef
+extends "res://src/world/seasonal_scene.gd"
 ## 村莊：石板路、木屋、花草地、池塘、井、營火。第一個做出來的場景，其他場景的風格以它為準。
 
 ## 西出口的路面節點、門柱與互動共用中心。西側碰撞邊界在 x = -38。
@@ -50,9 +50,9 @@ var trees := [
 
 
 func _init() -> void:
+	super()
 	id = "village"
 	title = "村莊"
-	supports_seasons = true
 	world_size = 120.0
 	play_half = Vector2(38.0, 28.0)
 	player_start = Vector3(0.6, 0.0, -1.2)
@@ -115,100 +115,13 @@ func _init() -> void:
 		houses[i]["roof_tint"] = TIMBER_HOUSES[i][1]
 
 
-func apply_season(season_name: String) -> void:
-	super.apply_season(season_name)
-	match season:
-		"spring":
-			ground = {
-				"base": "grass_ground_spring", "base_tint": Color("#e4f5c8"),
-				"dirt": "dirt", "dirt_tint": Color("#f4e8d8"),
-				"path": "cobble", "path_tint": Color("#f6f2eb"),
-				"side": "stone_wall", "side_tint": Color("#aca89a"),
-			}
-			grass_atlas = "grass_tuft"
-			grass_count = 72000
-			grass_tints = [Color("#8ed870"), Color("#caf29a"), Color("#f0f2a8")]
-			flower_atlas = "flowers_spring"
-			flower_count = 17500
-			backdrop = {
-				"kind": "terraces", "cliff_tint": Color("#aca89a"),
-				"top": "grass_ground_spring", "tree_tint_a": Color("#b2da96"),
-				"tree_tint_b": Color("#80b27c"), "snow": false,
-			}
-			ambient = {
-				"dust": true, "fireflies": true, "clouds": true, "birds": 6, "snow": false,
-				"petals": true,
-				"leaf_ramp": [Color("#ffd4e4"), Color("#fff0f6"), Color("#f29cb8")],
-				"leaf_amount": 20,
-			}
-		"autumn":
-			ground = {
-				"base": "grass_ground_autumn", "base_tint": Color("#f4e6c6"),
-				"dirt": "dirt", "dirt_tint": Color("#d8b694"),
-				"path": "cobble", "path_tint": Color("#eae0cc"),
-				"side": "stone_wall", "side_tint": Color("#9c8f7e"),
-			}
-			grass_atlas = "grass_tuft_autumn"
-			grass_count = 56000
-			grass_tints = [Color("#f0d8a0"), Color("#e8be76"), Color("#d69254")]
-			flower_atlas = "flowers_autumn"
-			flower_count = 3800
-			backdrop = {
-				"kind": "terraces", "cliff_tint": Color("#a09280"),
-				"top": "grass_ground_autumn", "tree_tint_a": Color("#b4a460"),
-				"tree_tint_b": Color("#807c4a"), "snow": false,
-			}
-			ambient = {
-				"dust": true, "fireflies": false, "clouds": true, "birds": 5, "snow": false,
-				"leaf_ramp": [Color("#d9442a"), Color("#f0882e"), Color("#f6c648")],
-				"leaf_amount": 22,
-			}
-		"winter":
-			ground = {
-				"base": "snow", "base_tint": Color.WHITE,
-				"dirt": "snow", "dirt_tint": Color("#c4d2e8"),
-				"path": "cobble", "path_tint": Color("#cad5e8"),
-				"side": "stone_wall", "side_tint": Color("#8e9ab4"),
-				"base_roughness": 0.8,
-			}
-			grass_atlas = "grass_tuft_frost"
-			grass_count = 16000
-			grass_tints = [Color("#f2efe6"), Color("#ffffff"), Color("#f6eed8")]
-			flower_count = 0
-			var snowy_houses: Array = []
-			for h: Dictionary in houses:
-				var copy := h.duplicate()
-				copy["roof_tint"] = ROOF_SNOW
-				copy["snow"] = true
-				snowy_houses.append(copy)
-			houses = snowy_houses
-			backdrop = {
-				"kind": "terraces", "cliff_tint": Color("#aeb8cc"),
-				"top": "snow", "tree_tint_a": Color("#8fb09a"),
-				"tree_tint_b": Color("#6a8f86"), "snow": true,
-			}
-			ambient = {"dust": false, "fireflies": false, "clouds": true, "birds": 3, "snow": true}
-
-
 func populate(w: GameWorld) -> void:
+	super.populate(w)
 	TownPieces.street_gate(w, "go_market", 90.0)
 	w.place(SetPieces.waygate(), interactions["to_altar"], 62.0)
-	var autumn_tints := [Color("#ffdad0"), Color("#ffe8c0"), Color("#fff0b0"), Color("#f0c098")]
-	var spring_blossom_tints := [Color("#ffffff"), Color("#ffeef4"), Color("#ffdce8")]
 	for i in trees.size():
 		var t: Dictionary = trees[i]
-		match season:
-			"spring":
-				if i % 2 == 0 or i == 5 or i == 12:
-					w.tree(t["p"], t["s"], spring_blossom_tints[i % spring_blossom_tints.size()], 0.0, "leaves_blossom")
-				else:
-					w.tree(t["p"], t["s"], Color("#dcf4a8").lerp(Color.WHITE, 0.35), 0.0, "leaves")
-			"autumn":
-				w.tree(t["p"], t["s"], autumn_tints[i % autumn_tints.size()], 0.0, "leaves_autumn")
-			"winter":
-				w.tree(t["p"], t["s"], Color("#dce8f2"), 0.0, "leaves_winter", true)
-			_:
-				w.tree(t["p"], t["s"], t["tint"])
+		season_tree(w, t["p"], t["s"], t["tint"], i % 2 == 0 or i == 5 or i == 12, i)
 	# 季節只換既有樹木外觀，不能在玩家站位突然新增樹幹碰撞。
 	w.scatter(46, Rect2(-34, -21, 68, 43), _small_thing)
 	if season == "winter":
@@ -309,15 +222,6 @@ func _span(w: GameWorld, a: Vector2, b: Vector2, y: float, seed_value: int) -> v
 
 ## 城鎮裝飾：噴泉廣場、街道、露天酒館、市集與西北角的城門。全部放在既有擺設之後。
 func _town_dressing(w: GameWorld) -> void:
-	match season:
-		"spring":
-			TownPieces.set_greenery("leaves", Color("#d2f0a4"))
-		"autumn":
-			TownPieces.set_greenery("leaves_autumn", Color("#ffe0b8"))
-		"winter":
-			TownPieces.set_greenery("leaves_winter", Color("#d0e0ec"), true)
-		_:
-			TownPieces.set_greenery("leaves", Color("#e6f0c0"))
 	_fountain_plaza(w)
 	_street(w)
 	_tavern_yard(w)
