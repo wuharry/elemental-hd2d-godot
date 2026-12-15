@@ -327,7 +327,10 @@ func _run() -> void:
 	_test_union()
 	_test_mirror_math()
 	var expected := {
-		"village": {"count": 1, "level": 0.08},
+		"village": {"count": 1, "level": -0.32},
+		"market": {"count": 1, "level": -0.32},
+		"plaza": {"count": 1, "level": -0.32},
+		"falls": {"count": 1, "level": -0.4},
 		"forest": {"count": 1, "level": -0.4},
 		"frost_pass": {"count": 1, "level": 0.022},
 		"snow": {"count": 0, "level": 0.0},

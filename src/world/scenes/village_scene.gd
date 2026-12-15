@@ -54,9 +54,11 @@ func _init() -> void:
 	title = "村莊"
 	supports_seasons = true
 	world_size = 120.0
-	play_half = Vector2(38.0, 23.0)
+	play_half = Vector2(38.0, 28.0)
 	player_start = Vector3(0.6, 0.0, -1.2)
-	interactions = {"to_altar": WEST_GATE}
+	interactions = {"to_altar": WEST_GATE, "go_market": Vector2(36.6, 1)}
+	river_side = 1
+	river_crossing("go_plaza", 4.0)
 	# 開場 60 秒無字環境引導：沿西行石板路旁設熄滅引路火盆、積水窪與村口蔓延的魔晶霜蝕（完全避開道路中心與四季靜態碰撞）。
 	env_props = [
 		{"kind": "brazier", "pos": Vector2(2.4, 0.2), "lit": false},
@@ -189,6 +191,7 @@ func apply_season(season_name: String) -> void:
 
 
 func populate(w: GameWorld) -> void:
+	TownPieces.street_gate(w, "go_market", 90.0)
 	w.place(SetPieces.waygate(), interactions["to_altar"], 62.0)
 	var autumn_tints := [Color("#ffdad0"), Color("#ffe8c0"), Color("#fff0b0"), Color("#f0c098")]
 	var spring_blossom_tints := [Color("#ffffff"), Color("#ffeef4"), Color("#ffdce8")]

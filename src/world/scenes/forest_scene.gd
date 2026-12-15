@@ -29,6 +29,7 @@ func _init() -> void:
 		"rain_book": Vector2(13, -3),
 		"training_turret": Vector2(18, 0),
 		"go_frost_pass": FROST_EXIT,
+		"go_falls": Vector2(14, 23.6),
 	}
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
@@ -47,6 +48,7 @@ func _init() -> void:
 	var aisle_left: Vector2 = element_altars[ALTAR_ORDER.front()]
 	var aisle_right: Vector2 = element_altars[ALTAR_ORDER.back()]
 	paths = [
+		{"pts": [Vector2(13, 12), Vector2(14, 17), interactions["go_falls"]], "width": 2.5},
 		{"pts": [Vector2(-54, 2.5), Vector2(-34, 1.6), Vector2(-16, 1), Vector2(-5, 0), Vector2(1, 0), Vector2(10, -1.5), Vector2(24, -2.8), FROST_EXIT, Vector2(56, -2.5)], "width": 2.4},
 		{"pts": [Vector2(10, -1.5), Vector2(11, -6), SHRINE + ALTAR_STAND_OFFSET], "width": 1.6},
 		{"pts": [interactions["to_village"], aisle_left, aisle_right], "width": 2.2},
@@ -95,6 +97,10 @@ func can_grow(p: Vector2) -> bool:
 
 
 func populate(w: GameWorld) -> void:
+	TownPieces.street_gate(w, "go_falls", 0.0, Color("#419b9b"))
+	w.place(SetPieces.mushrooms(34, true), Vector2(12, 20))
+	w.place(SetPieces.broken_pillar(21), Vector2(16.8, 20))
+	w.place(PropBuilder.lamp_post(false), Vector2(12, 17))
 	# --- 東口漸層預告（Biome Graduation）：秋色闊葉樹、覆苔雙石柱、木拱掛燈、疊石與初雪堆 ---
 	w.place(SetPieces.timber_arch(3.6), FROST_EXIT, 90.0)
 	w.place(SetPieces.vine_colonnade(101, 4.4, 4.0), Vector2(33.5, -7.2), -10.0)

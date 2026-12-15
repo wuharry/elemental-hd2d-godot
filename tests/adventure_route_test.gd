@@ -97,5 +97,15 @@ func _run() -> void:
 			break
 		await _use(main, action)
 		await _arrival_checks(main, ROUTE[i], "" if i == 0 or i == ROUTE.size() - 2 else "go_" + ROUTE[i + 1])
+	# 兩座橋與林地捷徑都要能雙向往返。
+	var loop := ["village", "market", "plaza", "village", "plaza", "falls", "forest", "falls", "plaza", "market", "village"]
+	for i in range(1, loop.size()):
+		var action: String = "go_" + loop[i]
+		if not main.world.def.interactions.has(action):
+			_check(false, "%s 缺少 %s" % [main.world.def.id, action])
+			break
+		await _use(main, action)
+		_check(main._nearest_interaction() == "", "抵達 %s 已離開互動範圍" % loop[i])
+		await _arrival_checks(main, loop[i], "go_" + loop[i - 1])
 	print("adventure route: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

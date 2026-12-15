@@ -276,7 +276,7 @@ func _check_runtime_weather_season_and_character_shader() -> void:
 		"切至雨天立即啟用濕地反光與雨勢全域參數")
 	_check(rain_emitting and dry_hidden and day_rain_lamps,
 		"雨天開啟雨絲水花、暫停蝴蝶塵埃，且白天下雨也會亮起路燈與暖光")
-	_check(is_instance_valid(village_refl) and is_equal_approx(village_refl.surface_level, 0.08)
+	_check(is_instance_valid(village_refl) and is_equal_approx(village_refl.surface_level, -0.32)
 		and (village_refl.camera.cull_mask & 2) != 0,
 		"切至雨天維持村莊平面鏡像水反與主角倒影層")
 

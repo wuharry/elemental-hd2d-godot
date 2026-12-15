@@ -45,6 +45,10 @@ const REGION_STICK_KNOB := Rect2(68, 62, 24, 24)
 const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
+	"go_village": "返回村莊",
+	"go_market": "彩棚市集",
+	"go_plaza": "鐘塔廣場",
+	"go_falls": "螢光瀑谷",
 	"go_forest": "前往森林河谷",
 	"go_frost_pass": "前往霜林古道",
 	"go_snow": "前往雪原吊橋",
