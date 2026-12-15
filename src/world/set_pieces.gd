@@ -26,7 +26,7 @@ static func water_fill(rect: Rect2, level: float, flow: Vector2, deep: Color = C
 
 
 ## 瀑布：原點在底部中央，面朝 +Z。meta "splash" 是水花位置（local）。
-static func waterfall(width: float, height: float) -> Node3D:
+static func waterfall(width: float, height: float, top_tex: String = "grass_ground") -> Node3D:
 	var root := Node3D.new()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/waterfall.gdshader")
@@ -35,7 +35,7 @@ static func waterfall(width: float, height: float) -> Node3D:
 	# 瀑布頂與兩側的岩石，後面墊一整塊崖壁
 	var rock := Mats.tri("stone_wall", Color("#9a968c"), 0.95, 1.5)
 	Build.box(root, Vector3(width + 4.0, height, 3.0), Vector3(0, height * 0.5, -1.7), rock)
-	Build.box(root, Vector3(width + 4.2, 0.3, 3.2), Vector3(0, height + 0.1, -1.7), Mats.tri("grass_ground"))
+	Build.box(root, Vector3(width + 4.2, 0.3, 3.2), Vector3(0, height + 0.1, -1.7), Mats.tri(top_tex))
 	Build.box(root, Vector3(1.2, height + 0.6, 1.4), Vector3(-width * 0.5 - 0.5, (height + 0.6) * 0.5, -0.4), rock)
 	Build.box(root, Vector3(1.4, height + 0.2, 1.4), Vector3(width * 0.5 + 0.6, (height + 0.2) * 0.5, -0.4), rock)
 	Build.box(root, Vector3(0.8, 0.5, 0.8), Vector3(-width * 0.2, height + 0.1, -0.3), rock)
@@ -44,7 +44,7 @@ static func waterfall(width: float, height: float) -> Node3D:
 
 
 ## 木板橋：沿 local X 方向。橋面略高於地面，兩側有欄杆。
-static func plank_bridge(length: float, width: float) -> Node3D:
+static func plank_bridge(length: float, width: float, snow: bool = false) -> Node3D:
 	var root := Node3D.new()
 	var wood := Mats.tri("planks", Color("#9a7650"))
 	var dark := Mats.tri("planks", Color("#6b4a2e"))
@@ -55,6 +55,13 @@ static func plank_bridge(length: float, width: float) -> Node3D:
 	for side in [-1.0, 1.0]:
 		Build.box(root, Vector3(length, 0.2, 0.2), Vector3(0, -0.12, side * (width * 0.5 - 0.1)), dark)
 		Build.box(root, Vector3(length, 0.1, 0.08), Vector3(0, 0.85, side * (width * 0.5 - 0.05)), dark)
+		if snow:
+			var frost := Mats.tri("snow")
+			Build.box(root, Vector3(length, 0.05, 0.12), Vector3(0, 0.925, side * (width * 0.5 - 0.05)), frost)
+			for i in n:
+				var lip := 0.08 + 0.04 * ((i * 7 + 1) % 5)
+				var x := -length * 0.5 + (i + 0.5) * (length / n)
+				Build.box(root, Vector3(length / n - 0.02, 0.05, lip), Vector3(x, 0.115, side * (width - lip) * 0.5), frost)
 		var posts := int(length / 1.6) + 1
 		for i in posts:
 			var x := -length * 0.5 + i * (length / maxf(posts - 1, 1))
@@ -64,15 +71,20 @@ static func plank_bridge(length: float, width: float) -> Node3D:
 
 
 ## 吊橋：木板之間有縫，兩側是下垂的繩子，兩端各有一對掛燈的柱子。沿 local X 方向。
-static func rope_bridge(length: float, width: float) -> Node3D:
+static func rope_bridge(length: float, width: float, snow: bool = false) -> Node3D:
 	var root := Node3D.new()
 	var wood := Mats.tri("planks", Color("#8f6c48"))
 	var dark := Mats.tri("planks", Color("#5e4129"))
 	var rope := Mats.flat(Color("#b89a6a"))
+	var frost := Mats.tri("snow") if snow else null
 	var n := int(length / 0.5)
 	for i in n:
 		var x := -length * 0.5 + (i + 0.5) * (length / n)
 		Build.box(root, Vector3(length / n - 0.1, 0.1, width - 0.2), Vector3(x, 0.02, 0), wood if i % 4 != 1 else dark)
+		if snow:
+			for side: float in [-1.0, 1.0]:
+				var lip := 0.08 + 0.04 * ((i * 7 + int(side) + 1) % 4)
+				Build.box(root, Vector3(length / n - 0.1, 0.05, lip), Vector3(x, 0.095, side * (width - 0.2 - lip) * 0.5), frost)
 	for side in [-1.0, 1.0]:
 		var z: float = side * (width * 0.5 - 0.05)
 		Build.box(root, Vector3(length, 0.08, 0.08), Vector3(0, -0.06, side * (width * 0.5 - 0.2)), rope)
@@ -268,18 +280,18 @@ static func tent(tint: Color) -> Node3D:
 
 
 ## 殘破的石拱門 + 一盞小神龕燈。
-static func ruin_arch() -> Node3D:
+static func ruin_arch(snow: bool = false) -> Node3D:
 	var root := Node3D.new()
 	var stone := Mats.tri("stone_wall", Color("#b0ab9c"), 0.95, 1.5)
-	var moss := Mats.foliage(Color("#d8e8b0"), 0.0)
+	var cover: Material = Mats.tri("snow") if snow else Mats.foliage(Color("#d8e8b0"), 0.0)
 	Build.box(root, Vector3(0.9, 3.0, 0.9), Vector3(-1.6, 1.5, 0), stone)
 	Build.box(root, Vector3(0.9, 2.2, 0.9), Vector3(1.6, 1.1, 0), stone)
 	Build.box(root, Vector3(2.8, 0.7, 0.9), Vector3(-0.7, 3.3, 0), stone)
 	Build.box(root, Vector3(1.0, 0.6, 0.8), Vector3(2.3, 0.3, 0.9), stone, Vector3(0, 24, 12))
 	Build.box(root, Vector3(0.6, 0.4, 0.6), Vector3(1.2, 0.2, 1.3), stone, Vector3(0, 50, 0))
-	Build.box(root, Vector3(1.0, 0.16, 1.0), Vector3(-1.6, 3.04, 0), moss)
-	Build.box(root, Vector3(1.4, 0.14, 1.0), Vector3(-0.2, 3.7, 0), moss)
-	Build.box(root, Vector3(1.0, 0.14, 1.0), Vector3(1.6, 2.24, 0), moss)
+	Build.box(root, Vector3(1.0, 0.16, 1.0), Vector3(-1.6, 3.04, 0), cover)
+	Build.box(root, Vector3(1.4, 0.14, 1.0), Vector3(-0.2, 3.7, 0), cover)
+	Build.box(root, Vector3(1.0, 0.14, 1.0), Vector3(1.6, 2.24, 0), cover)
 	# 神龕
 	Build.box(root, Vector3(0.7, 0.8, 0.6), Vector3(0, 0.4, -0.2), stone)
 	Build.box(root, Vector3(0.9, 0.12, 0.8), Vector3(0, 0.86, -0.2), stone)

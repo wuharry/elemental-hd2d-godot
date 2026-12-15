@@ -212,6 +212,13 @@ static func awning(width: float, color_a: Color, color_b: Color, depth: float = 
 		Build.box(root, Vector3(sw, 0.14, 0.03), Vector3(x, -sin(tilt) * depth - 0.07, cos(tilt) * depth), mat)
 	for side: float in [-1.0, 1.0]:
 		Build.box(slope, Vector3(0.04, 0.04, depth), Vector3(side * (width * 0.5 - 0.02), -0.04, depth * 0.5), iron)
+	if leaf_snow:
+		# 屋簷下積雪較厚，前緣仍看得到店家的條紋。
+		var snow := Mats.tri("snow")
+		Build.box(slope, Vector3(width, 0.07, depth * 0.54), Vector3(0, 0.055, depth * 0.27), snow)
+		for i in range(0, stripes, 3):
+			var x := -width * 0.5 + (i + 0.5) * sw
+			Build.box(slope, Vector3(sw, 0.06, depth * 0.23), Vector3(x, 0.05, depth * 0.65), snow)
 	return root
 
 
@@ -330,6 +337,8 @@ static func bench(length: float = 1.4) -> Node3D:
 	var root := Node3D.new()
 	var wood := _wood(Color("#a8825a"))
 	var dark := _wood(WOOD_DARK)
+	if leaf_snow:
+		Build.box(root, Vector3(length, 0.065, 0.38), Vector3(0, 0.49, 0.025), Mats.tri("snow"))
 	Build.box(root, Vector3(length, 0.07, 0.42), Vector3(0, 0.42, 0), wood)
 	Build.box(root, Vector3(length, 0.3, 0.06), Vector3(0, 0.72, -0.2), wood)
 	for side: float in [-1.0, 1.0]:
@@ -757,13 +766,15 @@ static func street_gate(w: GameWorld, action: String, yaw: float, color := Color
 	var axis := Vector2.RIGHT.rotated(-deg_to_rad(yaw))
 	var forward := Vector2.DOWN.rotated(-deg_to_rad(yaw))
 	var inward := -forward if point.dot(forward) > 0 else forward
+	var bush_tex := leaf_tex if w.def.supports_seasons else "leaves"
+	var bush_tint := leaf_tint if w.def.supports_seasons else Color("#bedf91")
 	for side: float in [-1, 1]:
 		var post := point + axis * side * 1.9
 		w.place(hanging_banner(color, 1.45, 0.48), post + forward * 0.16, yaw, 2.7)
 		# 兩端各露一小段對岸景物，低矮灌木讓開鏡頭。
 		for i in 3:
 			var verge := post - inward * (2.4 + i * 2.25) + axis * side * (0.55 + 0.6 * (i % 2))
-			w.place(TreeBuilder.bush(i + 81, 1.15, Color("#bedf91"), "leaves", w.def.season == "winter"), verge)
+			w.place(TreeBuilder.bush(i + 81, 1.15, bush_tint, bush_tex, w.def.season == "winter"), verge)
 			w.place(PropBuilder.rock(i + 37, 0.85), verge + inward * 0.75)
 		if action in ["go_plaza", "go_falls", "go_forest"]:
 			w.place(SetPieces.mushrooms(83, true), post + inward * 1.15 + axis * side * 0.35)
@@ -776,7 +787,7 @@ static func riverside(w: GameWorld) -> void:
 	w.add_child(SetPieces.water_fill(Rect2(-width * 0.5, z - 4, width, 8), -0.32, Vector2(0.42, 0)))
 	for crossing: Rect2 in w.def.bridges:
 		var x := crossing.get_center().x
-		w.place(SetPieces.plank_bridge(8.6, 4.0), Vector2(x, z), 90.0)
+		w.place(SetPieces.plank_bridge(8.6, 4.0, w.def.season == "winter"), Vector2(x, z), 90.0)
 		for side: float in [-1, 1]:
 			w.place(lantern_post(), Vector2(x + side * 2.25, z - sign_z * 4.6))
 			w.place(banner_post(Color("#389a9b")), Vector2(x + side * 2.25, z + sign_z * 4.6))
@@ -791,7 +802,7 @@ static func riverside(w: GameWorld) -> void:
 			continue
 		var p := Vector2(x, z + sign_z * rng.randf_range(5.8, 8.2))
 		if i % 2 == 0:
-			w.conifer(p, rng.randf_range(0.8, 1.25), Color("#a6c98e"), w.def.season == "winter")
+			w.conifer(p, rng.randf_range(0.8, 1.25), w.def.backdrop["tree_tint_a"], w.def.season == "winter")
 		else:
 			w.place(PropBuilder.rock(i + 90, 0.8), p)
 		w.place(PropBuilder.rock(i + 75, rng.randf_range(0.35, 0.9)), Vector2(x, z - sign_z * rng.randf_range(3.1, 3.8)), i * 13.0, -0.45)
@@ -807,6 +818,7 @@ static func clock_tower() -> Node3D:
 	var root := castle_tower(3.0, 4.5)
 	var trim := Mats.tri("planks", TIMBER)
 	var slate := Mats.tri("roof", Color("#36757a"))
+	var snow := Mats.tri("snow") if leaf_snow else null
 	Build.box(root, Vector3(2.45, 2.3, 2.45), Vector3(0, 5.5, 0), paint(CREAM))
 	for k in 4:
 		var face := Node3D.new()
@@ -822,5 +834,7 @@ static func clock_tower() -> Node3D:
 	for i in 7:
 		var size := 3.5 - i * 0.48
 		Build.box(root, Vector3(size, 0.32, size), Vector3(0, 6.8 + i * 0.32, 0), slate)
+		if leaf_snow:
+			Build.box(root, Vector3(size + 0.03, 0.1, size + 0.03), Vector3(0, 7.01 + i * 0.32, 0), snow)
 	Build.box(root, Vector3(0.16, 0.95, 0.16), Vector3(0, 9.15, 0), Mats.metal(GOLD))
 	return root
