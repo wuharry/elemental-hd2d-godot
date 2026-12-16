@@ -137,6 +137,26 @@ const PRESETS := {
 			"dusk": {"sun_color": Color("#ffac83"), "sun_energy": 2.1},
 			"night": {"sun_color": Color("#8a9fec"), "sun_energy": 1.4, "ambient_energy": 0.84},
 		},
+		"wind_gorge": {
+			"*": {"fog_color": Color("#92a6d8"), "fog_density": 0.006},
+			"day": {"ambient_color": Color("#a0bae6"), "sun_color": Color("#ffdfa9")},
+			"dusk": {"fog_color": Color("#ce829b")},
+			"night": {"fog_color": Color("#283862")},
+		},
+		"root_hollow": {
+			"*": {
+				"sun_yaw": 180.0, "sun_pitch": -71.0,
+				"sky_top": Color("#080c21"), "sky_horizon": Color("#0e2237"),
+				"ambient_color": Color("#6278a8"), "ambient_energy": 1.28,
+				"fog_color": Color("#164055"), "fog_density": 0.006,
+				"vol_density": 0.011, "vol_albedo": Color("#85cdda"),
+				"lamps": 1.09, "glow": 0.78, "saturation": 1.1, "night": 0.55,
+			},
+			"morning": {"sun_color": Color("#a1e9db"), "sun_energy": 2.15},
+			"day": {"sun_color": Color("#84deff"), "sun_energy": 3.4},
+			"dusk": {"sun_color": Color("#ec968b"), "sun_energy": 2.3},
+			"night": {"sun_color": Color("#8a96f9"), "sun_energy": 1.5, "ambient_energy": 1.05},
+		},
 		"sewer": {
 			"*": {
 				"sun_yaw": 180.0, "sun_pitch": -70.0,

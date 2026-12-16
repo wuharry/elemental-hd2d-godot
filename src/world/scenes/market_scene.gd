@@ -7,12 +7,13 @@ func _init() -> void:
 	title = "彩棚市集"
 	play_half = Vector2(25, 18)
 	player_start = Vector3(1, 0, 1)
-	interactions = {"go_village": Vector2(-23.6, 0)}
+	interactions = {"go_village": Vector2(-23.6, 0), "go_dye_quay": Vector2(23.6, -1)}
+	entry_directions["go_dye_quay"] = Vector2.LEFT
 	summer_greenery = Color("#e2f6b0")
 	river_side = 1
 	river_crossing("go_plaza", 10.0)
 	paths = [
-		{"pts": [Vector2(-36, 0), Vector2(-7, 0), Vector2(9, 0), Vector2(19, -1)], "width": 5.8},
+		{"pts": [Vector2(-36, 0), Vector2(-7, 0), Vector2(9, 0), Vector2(19, -1), Vector2(34, -1)], "width": 5.8},
 		{"pts": [Vector2(9, 0), Vector2(10, 6), Vector2(10, 22)], "width": 3.4},
 		{"pts": [Vector2(-14, 0), Vector2(-14, 9), Vector2(17, 9), Vector2(19, -1)], "width": 2.0},
 		{"pts": [Vector2(-12, 0), Vector2(-12, -11), Vector2(15, -11), Vector2(15, 0)], "width": 2.0},
@@ -30,6 +31,11 @@ func _init() -> void:
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	TownPieces.street_gate(w, "go_village", 90)
+	TownPieces.street_gate(w, "go_dye_quay", -90, Color("#ba4d49"), true)
+	w.place(TownPieces.dye_rack(3, season == "winter"), Vector2(28.7, -5.6), -14)
+	w.place(TownPieces.barrel_stack(), Vector2(26.6, -4.7))
+	season_tree(w, Vector2(31.7, -7.4), 1.24, Color("#e6efa8"))
+	w.place(TownPieces.seed_post(), Vector2(20.5, 1.35))
 	var signs := ["inn", "bakery", "potion", "item", "smith", "inn"]
 	for i in 6:
 		var front: Vector2 = houses[i]["pos"] + Vector2(0, 2.0)
@@ -58,7 +64,7 @@ func populate(w: GameWorld) -> void:
 	w.place(TownPieces.cart(22), Vector2(-1, 4.2), 105)
 	w.place(TownPieces.notice_board(), Vector2(12.8, 7), -30)
 	w.place(TownPieces.long_table(4, 8), Vector2(-4, 7))
-	w.place(TownPieces.bar_counter(), Vector2(21, -1), -90)
+	w.place(TownPieces.bar_counter(), Vector2(17, 6.6), -90)
 	w.place(TownPieces.lantern_post(), Vector2(-11, -9))
 	w.place(TownPieces.lantern_post(), Vector2(13, -9))
 	for p in [Vector2(-22, 6), Vector2(-16, -6), Vector2(22, -13), Vector2(-21, -12), Vector2(-13, 6)]:

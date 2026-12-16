@@ -172,7 +172,12 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 	var h: float = b.get("height", 9.0)
 	Build.box(root, Vector3(hx * 2.0 + 4.0, h, 2.0), Vector3(0, h * 0.5, -hz - 1.0), wall)
 	Build.box(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(-hx - 1.0, h * 0.5, 0), wall)
-	Build.box(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(hx + 1.0, h * 0.5, 0), wall)
+	# 斜俯視時東牆在鏡頭前。通路貼著東岸的房間可把牆切低，仍由上半截投下陰影。
+	var east_h: float = b.get("east_height", h)
+	Build.box(root, Vector3(2.0, east_h, hz * 2.0 + 2.0), Vector3(hx + 1.0, east_h * 0.5, 0), wall)
+	if east_h < h:
+		var upper := Build.box(root, Vector3(2.0, h - east_h, hz * 2.0 + 2.0), Vector3(hx + 1.0, (east_h + h) * 0.5, 0), wall)
+		upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	Build.collider(root, Vector3(hx * 2.0 + 4.0, h, 2.0), Vector3(0, h * 0.5, -hz - 1.0))
 	for side: float in [-1.0, 1.0]:
 		Build.collider(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(side * (hx + 1.0), h * 0.5, 0))

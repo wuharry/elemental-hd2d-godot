@@ -13,10 +13,12 @@ func _init() -> void:
 	world_size = 48.0
 	outer_ground = false
 	player_start = Vector3(LADDER.x, 0, -2.9)
-	interactions = {"go_village": LADDER, "go_shadow_court": SLUICE}
+	interactions = {"go_village": LADDER, "go_shadow_court": SLUICE, "go_root_hollow": Vector2(-10.65, 3.2)}
+	entry_directions["go_root_hollow"] = Vector2.RIGHT
 	entry_directions["go_shadow_court"] = Vector2.DOWN
 	bridges = [Rect2(-2.4, -1, 4.8, 3), Rect2(-2.4, 4, 4.8, 2)]
 	paths = [
+		{"pts": [Vector2(-12, 3.2), Vector2(-6, 3.2)], "width": 1.9},
 		{"pts": [LADDER, Vector2(-6, 0.5), Vector2(6, 0.5), SLUICE], "width": 2.0},
 		{"pts": [Vector2(-6, 0.5), Vector2(-6, 5), Vector2(6, 5), Vector2(6, 0.5)], "width": 1.35},
 	]
@@ -55,6 +57,9 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.stone_bridge(4.6, 3), bridges[0].get_center())
 	w.place(SetPieces.plank_bridge(4.6, 2), bridges[1].get_center())
 	w.place(SetPieces.culvert(), Vector2(0, -7.3))
+	w.place(SetPieces.root_door(), Vector2(-11.65, 3.2), 90)
+	w.place(SetPieces.mushrooms(3, true), Vector2(-10.7, 5.05))
+	w.place(SetPieces.mushrooms(5, true), Vector2(-8.3, 4.58))
 	w.place(SetPieces.well_ladder(), Vector2(LADDER.x, -7.15))
 	for side: int in [-1, 1]:
 		w.add_child(AmbientLife.splash(Vector3(side * 1.15, LEVEL + 0.04, -6.14), 0.5))
@@ -62,7 +67,7 @@ func populate(w: GameWorld) -> void:
 		w.place(SetPieces.wall_moss(6 + side, 3.6), Vector2(side * 2.45, -7.15), 0, 3.75)
 		w.place(SetPieces.drain_pipes(8.8), Vector2(side * 11.54, -1.2), 90, 2.25)
 		w.place(SetPieces.pillar(6.5), Vector2(side * 9, -5.15))
-		w.place(SetPieces.broken_pillar(7 + side), Vector2(side * 9.55, 4.65))
+		w.place(SetPieces.broken_pillar(7 + side), Vector2(side * 9.55, 6.1 if side < 0 else 4.65))
 		w.place(SetPieces.puddle(Vector2(2.65, 0.98)), Vector2(side * 5.65, -1.1))
 		w.place(TownPieces.barrel_stack(), Vector2(side * 10.1, 1.5), 45 * side)
 		w.place(PropBuilder.crate(), Vector2(side * 9, 1), 12 * side)

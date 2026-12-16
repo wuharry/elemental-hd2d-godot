@@ -41,7 +41,7 @@ func _graph(mask: int) -> void:
 				links.append("forest" if action == "to_altar" else "village")
 		graph[id] = links
 		edges += links.size()
-	_check(edges == [28, 30, 30, 32][mask], "路網 %d 連接數" % mask)
+	_check(edges == [36, 38, 38, 40][mask], "路網 %d 連接數" % mask)
 	var queue := ["plaza"]
 	var distance := {"plaza": 0}
 	while not queue.is_empty():
