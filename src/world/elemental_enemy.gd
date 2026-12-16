@@ -17,7 +17,7 @@ var display_title := "潮汐軟泥"
 var combat_state := CombatState.new()
 var is_metal := false
 var home := Vector3.ZERO
-var _def: SceneDef
+var terrain: SceneDef
 var _body: Node3D
 var _meshes: Array[MeshInstance3D] = []
 var _armor_plates: Array[MeshInstance3D] = []
@@ -45,7 +45,7 @@ var _ranged := false
 
 func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef) -> void:
 	kind = enemy_kind
-	_def = scene_def
+	terrain = scene_def
 	home = Vector3(spawn_xz.x, 0.0, spawn_xz.y)
 	position = home
 	match kind:
@@ -286,7 +286,7 @@ func _step_move(dir: Vector3, spd: float, delta: float) -> void:
 	var step := dir * spd * delta
 	var next_xz := Vector2(global_position.x + step.x, global_position.z + step.z)
 	# 怪物自己走路不會主動跳崖；只有被玩家法術擊退／冰滑才會掉進裂谷！
-	if _def != null and ((_def.is_void(next_xz) and not _def.on_bridge(next_xz)) or absf(next_xz.x) > _def.play_half.x - 0.8 or absf(next_xz.y) > _def.play_half.y - 0.8):
+	if terrain != null and ((terrain.is_void(next_xz) and not terrain.on_bridge(next_xz)) or absf(next_xz.x) > terrain.play_half.x - 0.8 or absf(next_xz.y) > terrain.play_half.y - 0.8):
 		_animate_idle()
 		return
 	velocity = Vector3(dir.x * spd, 0.0, dir.z * spd)
@@ -344,7 +344,7 @@ func apply_push(offset: Vector3, allow_void_fall: bool = true) -> bool:
 	if push.length_squared() < 0.0004:
 		return false
 	var dest := global_position + push
-	if _def != null and _def.is_void(Vector2(dest.x, dest.z)) and not _def.on_bridge(Vector2(dest.x, dest.z)):
+	if terrain != null and terrain.is_void(Vector2(dest.x, dest.z)) and not terrain.on_bridge(Vector2(dest.x, dest.z)):
 		if allow_void_fall:
 			global_position = dest
 			_falling = true

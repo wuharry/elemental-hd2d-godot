@@ -267,17 +267,20 @@ func set_season(season_name: String) -> void:
 		var scene_id := world.def.id
 		var saved_pos := player.position
 		var saved_aim := player.aim_dir
+		# 同區換季只重建佈景。保留敵人、訓練狀態與法術，並避開靜態網格合批。
+		world.remove_child(spell_runtime)
 		world.free()
 		var def := Scenes.make(scene_id, current_season)
 		world = GameWorld.new(def)
 		add_child(world)
 		_batch_world()
+		world.add_child(spell_runtime)
+		spell_runtime.bind_terrain(world)
 		player.position = saved_pos
 		player.aim_dir = saved_aim
 		player.velocity = Vector3.ZERO
 		rig.global_position = player.position + rig.look_offset
 		time_of_day.apply_scene(def)
-		_setup_combat()
 		_update_interaction()
 	_sync_hud_environment()
 	_update_window_title()

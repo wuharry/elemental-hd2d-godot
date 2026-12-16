@@ -74,10 +74,9 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	player = owner_player
 	time_of_day = lighting
 	knowledge = spells
-	_def = (get_parent() as GameWorld).def
 	name = "SpellRuntime"
 	add_to_group("spell_runtime")
-	_collect_passthrough(get_parent())
+	bind_terrain(get_parent() as GameWorld)
 	fx = SpellFx.new()
 	add_child(fx)
 	for i in _def.training_targets.size():
@@ -108,7 +107,18 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	_build_player_wet_fx()
 
 
+## 換季後靜態碰撞體的 RID 已更新，角色和場上物件沿用原本的狀態。
+func bind_terrain(world: GameWorld) -> void:
+	_def = world.def
+	for enemy in enemies:
+		enemy.terrain = _def
+	_passthrough.clear()
+	_collect_passthrough(world)
+
+
 func _collect_passthrough(node: Node) -> void:
+	if node == self:
+		return
 	if node is CollisionObject3D and node.get_meta("spell_passthrough", false):
 		_passthrough.append((node as CollisionObject3D).get_rid())
 	for child in node.get_children():
