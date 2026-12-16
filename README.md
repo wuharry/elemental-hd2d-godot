@@ -10,6 +10,8 @@ godot --path . -- --dev --scene=forest --season=autumn --weather=rain
 
 平常從村莊開始，走到出口點互動鍵或按 E 換區。光影、雨雪和《降雨》照常生效。自然日夜、隨機天氣和自動換季仍在規劃中。
 
+從出生點往左上走，噴泉北側有間掛金色短袍招牌的「月梭服飾店」。門前按 E 或點「服飾店」，即可換髮型、頭飾和衣物。左右轉身、試走看背影，按「套用」保存，按「取消」或 Esc 保留原造型。
+
 DEV 可用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
 
 首次下載後先用 Godot 4.7.2 開啟 `project.godot`，或執行 `godot --headless --path . --editor --import --quit` 匯入素材。角色與世界貼圖由 `tools/gen_character.gd`、`tools/gen_textures.gd` 產生，修改造型時重跑產生器。

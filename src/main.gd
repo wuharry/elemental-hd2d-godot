@@ -32,6 +32,7 @@ var _gate_charging := false
 var current_season := "summer"
 var spell_runtime: Node3D
 var workshop: CanvasLayer
+var wardrobe: CanvasLayer
 var _keyboard_holds: Dictionary = {}
 var _input_altar := -1
 var _save_timer: Timer
@@ -100,6 +101,9 @@ func _ready() -> void:
 	add_child(workshop)
 	workshop.settings_changed.connect(_schedule_save)
 	workshop.closed.connect(_close_workshop)
+	wardrobe = preload("res://src/ui/wardrobe.gd").new()
+	add_child(wardrobe)
+	wardrobe.closed.connect(_close_wardrobe)
 
 	if preview_altar:
 		_place_player(def.element_altars[Elements.Type.EARTH])
@@ -176,7 +180,7 @@ func _replace_at_altar(slot: int, element: int) -> void:
 
 
 func interact() -> void:
-	if _gate_charging:
+	if _gate_charging or wardrobe.is_open() or workshop.is_open():
 		return
 	# 另一根手指可能仍在推搖桿；放開互動鍵時再核對位置。
 	if _nearest_interaction() != _nearby_action:
@@ -190,6 +194,12 @@ func interact() -> void:
 			_travel_through_gate(_nearby_action)
 		"mage_workshop":
 			_open_workshop()
+		"wardrobe":
+			_cancel_input()
+			if hud != null:
+				hud.set_process_input(false)
+				hud.hide()
+			wardrobe.open(player)
 		"rain_book":
 			if player.knowledge.unlock_named("rain"):
 				player.notice.emit("習得秘術《降雨》")
@@ -248,6 +258,8 @@ func _place_player(point: Vector2) -> void:
 func switch_scene(id: String) -> void:
 	if not Scenes.LIST.has(id) or world.def.id == id:
 		return
+	if wardrobe.is_open():
+		wardrobe.close()
 	_cancel_input()
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
@@ -412,6 +424,14 @@ func _close_workshop() -> void:
 	if hud != null:
 		hud.set_process_input(true)
 	_save_profile()
+
+
+func _close_wardrobe(applied: bool) -> void:
+	if hud != null:
+		hud.show()
+		hud.set_process_input(true)
+	if applied:
+		_save_profile()
 
 
 func _cancel_input() -> void:

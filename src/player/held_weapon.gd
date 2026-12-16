@@ -1,6 +1,7 @@
 extends Node3D
 ## 武器獨立於角色圖集，位置由掌心決定。手掌圖層永遠蓋在武器前方。
 
+const Rig := preload("res://src/player/character_animation.gd")
 const Visual := preload("res://src/player/weapon_visual.gd")
 const CHAR_SHADER := preload("res://shaders/pixel_character.gdshader")
 
@@ -69,13 +70,14 @@ func equip(value: Visual) -> void:
 		_shader_mat.set_shader_parameter("albedo_tex", null)
 
 
-## grip 是腳底原點上的像素座標，x 向右、y 向上；尚未套鏡像與俯角。
-func pose(grip: Vector2, mirrored: bool, pixel_size: float, stretch: float,
+## 將骨架圖格轉為以腳底為原點、y 向上的像素座標。
+func pose(frame: Rig.Pose, mirrored: bool, pixel_size: float, stretch: float,
 		yaw: float, camera_depth: Vector3, time: float) -> void:
 	position = camera_depth
 	if visual == null or sprite.texture == null:
 		return
 	var sign_x := -1.0 if mirrored else 1.0
+	var grip := (frame.main_hand - Rig.FEET) * Vector2(1, -1)
 	var half_size := sprite.texture.get_size() * 0.5
 	sprite.flip_h = mirrored
 	_shader_mat.set_shader_parameter("flip_sign", sign_x)
@@ -84,8 +86,7 @@ func pose(grip: Vector2, mirrored: bool, pixel_size: float, stretch: float,
 	sprite.offset = Vector2(
 		(grip.x + half_size.x - visual.grip_pixel.x) * sign_x,
 		grip.y + visual.grip_pixel.y - half_size.y)
-	var tip_px := grip + Vector2(visual.light_pixel.x - visual.grip_pixel.x,
-		visual.grip_pixel.y - visual.light_pixel.y)
+	var tip_px := (frame.tip(visual.grip_pixel, visual.light_pixel) - Rig.FEET) * Vector2(1, -1)
 	# 光屬於武器，但不帶為了圖層排序加入的微小深度偏移。
 	emitter.position = Vector3(tip_px.x * sign_x, tip_px.y * stretch, 0.0).rotated(
 		Vector3.UP, yaw) * pixel_size - position

@@ -46,6 +46,7 @@ godot --headless --path . --script res://tools/gen_character.gd
 godot --headless --path . --import
 godot --headless --path . --script res://tests/player_animation_test.gd
 godot --headless --path . --script res://tests/character_layers_test.gd
+godot --headless --path . --script res://tests/wardrobe_test.gd
 godot --headless --path . --script res://tests/element_orbit_test.gd
 tools/capture.sh
 ```

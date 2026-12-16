@@ -83,6 +83,7 @@ const GLYPH_PALETTES := {
 	11: { # arrow_right：像素配方箭頭
 		"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE,
 	},
+	12: {"s": GOLD_DARK, "b": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "r": RUBY},
 }
 
 ## 17×17 內框像素圖（自動向外補 1px #242336 墨色描邊至 19×19）
@@ -271,6 +272,22 @@ const GLYPHS := {
 		"......sbbs.......",
 		"......sss........",
 	],
+	12: [ # 服飾店金色短袍
+		"....hhh...hhh....",
+		"...hwwhwwwhwwh...",
+		"..hwhbhhhhbbbhh..",
+		".hwhhbbbbbbbbbbs.",
+		"hwhhhbbbbbbbhbbbs",
+		".hhs.hbbbbbs.bbs.",
+		"..s..hbbwbbs..s..",
+		".....rrrwhrr.....",
+		"....hhbbbbbbh....",
+		"....hhbbbbbbbs...",
+		"...hhbbbbbbbbs...",
+		"...hbbbbbbbbbs...",
+		"..hwwhhhhhhhwhs..",
+		"..sssssssssssss..",
+	],
 }
 
 
@@ -302,7 +319,9 @@ func _init() -> void:
 	_draw_diamond_socket(atlas, Vector2i(132, 92))
 	_draw_slider_grabber(atlas, Vector2i(160, 92))
 
-	var err := atlas.save_png(OUT)
+	var err := _fitting_room().save_png("res://assets/ui/fitting_room.png")
+	if err == OK:
+		err = atlas.save_png(OUT)
 	if err != OK:
 		printerr("無法寫入 HUD 像素圖集：", error_string(err))
 		quit(1)
@@ -595,3 +614,50 @@ func _draw_slider_grabber(img: Image, origin: Vector2i) -> void:
 				img.set_pixelv(origin + Vector2i(x, y), CYAN if (y < 11) else CYAN_DARK)
 			else:
 				img.set_pixelv(origin + Vector2i(x, y), CYAN_HI)
+
+# 衣鏡的夜空、帷幕和木座。以四倍 nearest 顯示，中央留給角色與持物。
+func _fitting_room() -> Image:
+	var image := Image.create_empty(136, 136, false, Image.FORMAT_RGBA8)
+	var sky := [Color("#241e44"), Color("#302653"), Color("#3c3268"), Color("#504176"), Color("#62497b")]
+	var cloth := [Color("#38162f"), Color("#531833"), Color("#7d233e"), Color("#a83950"), Color("#ca5559")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 774
+	for y in 136:
+		for x in 136:
+			var u := mini(x, 135 - x)
+			var distance := Vector2(x - 67.5, (y - 92) * 0.73).length()
+			var tone := clampi(int((81.0 - distance + rng.randf_range(-2.6, 2.6)) / 17.0), 0, 4)
+			var color: Color = sky[tone]
+			var arch := Vector2(x - 67.5, minf(0, y - 53)).length()
+			if arch > 50:
+				color = Color("#372240")
+			elif arch > 48 or (arch > 45 and arch < 46):
+				color = GOLD.lerp(PLUM_MID, 0.45)
+			elif y < 102 and rng.randf() < 0.009:
+				color = Color("#be94ae")
+			image.set_pixel(x, y, color)
+	for star: Vector2i in [Vector2i(36, 32), Vector2i(94, 19), Vector2i(109, 71), Vector2i(21, 85)]:
+		image.fill_rect(Rect2i(star.x - 2, star.y, 5, 1), GOLD)
+		image.fill_rect(Rect2i(star.x, star.y - 3, 1, 7), GOLD)
+		image.set_pixelv(star, GOLD_WHITE)
+	for y in range(109, 136):
+		image.fill_rect(Rect2i(0, y, 136, 1), Color("#24162f") if y % 7 == 0 else Color("#44283b"))
+	for y in 136:
+		var width := 12 + roundi(34.0 * pow((y - 84.0) / 84.0, 2))
+		for x in width:
+			var fold := sin(float(x) * 22.0 / width + 0.3)
+			var color: Color = cloth[roundi(1.6 + 1.55 * fold + x * 0.6 / width)]
+			if x == width - 1:
+				color = GOLD_DARK
+			if x == width - 2 or absf(y - 84 - x * 0.25) < 1.6:
+				color = GOLD_HI if fold > 0.5 else GOLD
+			image.set_pixel(x, y, color)
+			image.set_pixel(135 - x, y, color)
+	for y in range(108, 135):
+		var inset := maxi(0, absi(y - 119) - 4)
+		var brass := y in [108, 109, 127, 128, 132]
+		var color := GOLD if brass else (Color("#844356") if y < 127 else PLUM_DARK)
+		image.fill_rect(Rect2i(17 + inset * 2, y, 102 - inset * 4, 1), color)
+	image.fill_rect(Rect2i(43, 116, 50, 3), Color("#49273d"))
+	image.fill_rect(Rect2i(49, 115, 38, 5), Color("#49273d"))
+	return image

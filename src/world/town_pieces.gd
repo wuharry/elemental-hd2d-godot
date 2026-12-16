@@ -158,6 +158,39 @@ static func festival_pole(height: float, seed_value: int) -> Node3D:
 	return root
 
 
+## 服飾店門楣的鍍金短袍，與衣櫃互動圖示共用剪影。
+static func tailor_sign() -> Node3D:
+	var root := Node3D.new()
+	var brass := paint(GOLD)
+	Build.box(root, Vector3(1.36, 0.93, 0.12), Vector3.ZERO, _wood(TIMBER))
+	Build.box(root, Vector3(1.29, 0.86, 0.05), Vector3(0, 0, 0.07), brass)
+	Build.box(root, Vector3(1.21, 0.79, 0.05), Vector3(0, 0, 0.10), paint(Color("#462450")))
+	Build.box(root, Vector3(0.36, 0.49, 0.05), Vector3(0, 0.04, 0.15), brass)
+	Build.box(root, Vector3(0.54, 0.14, 0.05), Vector3(0, -0.22, 0.15), brass)
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(0.19, 0.31, 0.05), Vector3(side * 0.27, 0.12, 0.15), brass, Vector3(0, 0, side * 34))
+		Build.box(root, Vector3(0.08, 0.08, 0.05), Vector3(side * 0.49, 0, 0.15), brass, Vector3(0, 0, 45))
+	Build.box(root, Vector3(0.16, 0.12, 0.04), Vector3(0, 0.26, 0.19), paint(CREAM))
+	Build.box(root, Vector3(0.4, 0.07, 0.04), Vector3(0, -0.06, 0.19), paint(Color("#ab354e")))
+	return root
+
+
+static func dress_form() -> Node3D:
+	var root := Node3D.new()
+	var red := cloth(Color("#b53058"), 0.012)
+	Build.box(root, Vector3(0.56, 0.1, 0.45), Vector3(0, 0.05, 0), _wood(TIMBER))
+	Build.box(root, Vector3(0.11, 1.44, 0.11), Vector3(0, 0.78, 0), _wood(WOOD))
+	Build.box(root, Vector3(0.21, 0.14, 0.21), Vector3(0, 1.45, 0), paint(GOLD))
+	Build.box(root, Vector3(0.5, 0.78, 0.39), Vector3(0, 0.95, 0), red)
+	Build.box(root, Vector3(0.68, 0.3, 0.44), Vector3(0, 0.59, 0), red)
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(0.26, 0.46, 0.32), Vector3(side * 0.34, 1.1, 0), red, Vector3(0, 0, side * 26))
+	Build.box(root, Vector3(0.54, 0.09, 0.42), Vector3(0, 0.86, 0), paint(GOLD))
+	Build.box(root, Vector3(0.28, 0.18, 0.42), Vector3(0, 1.28, 0), paint(CREAM))
+	Build.collider(root, Vector3(0.52, 1.24, 0.4), Vector3(0, 0.62, 0))
+	return root
+
+
 ## 掛在門楣上方的店招：原點貼牆，面朝 +Z。kind：tavern／potion／smith／bakery／inn／item。
 static func shop_sign(kind: String) -> Node3D:
 	var root := Node3D.new()

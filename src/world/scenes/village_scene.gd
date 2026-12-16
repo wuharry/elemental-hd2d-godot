@@ -3,6 +3,7 @@ extends "res://src/world/seasonal_scene.gd"
 
 ## 西出口的路面節點、門柱與互動共用中心。西側碰撞邊界在 x = -38。
 const WEST_GATE := Vector2(-36.0, 2.2)
+const TAILOR_HOUSE := 1
 
 var lamps := [
 	Vector2(-6.5, -0.4), Vector2(4.3, -0.6), Vector2(11.6, -0.8),
@@ -113,6 +114,7 @@ func _init() -> void:
 	for i: int in TIMBER_HOUSES:
 		houses[i]["plaster"] = TIMBER_HOUSES[i][0]
 		houses[i]["roof_tint"] = TIMBER_HOUSES[i][1]
+	interactions["wardrobe"] = _front(houses[TAILOR_HOUSE], 0.0, 0.65)
 
 
 func populate(w: GameWorld) -> void:
@@ -250,9 +252,10 @@ func _street(w: GameWorld) -> void:
 	var poles := [Vector2(-6.6, -4.6), Vector2(0.9, -4.9), Vector2(8.2, -4.8), Vector2(-6.1, -1.0), Vector2(-0.9, -0.6)]
 	for i in poles.size():
 		_put(w, TownPieces.festival_pole(3.3, i), poles[i])
-	var lines := [[0, 1], [1, 2], [3, 4], [3, 0], [4, 1]]
+	# 服飾店門楣留空，避免斜俯視時三角旗遮住短袍招牌。
+	var lines := [[1, 2], [3, 4], [3, 0], [4, 1]]
 	for i in lines.size():
-		_span(w, poles[lines[i][0]], poles[lines[i][1]], 3.2, i * 3)
+		_span(w, poles[lines[i][0]], poles[lines[i][1]], 3.2, (i + 1) * 3)
 	# 前排房屋：店招、遮陽棚、盆栽、花槽、樹籬
 	var signs := {0: "bakery", 2: "potion", 3: "smith", 4: "inn", 5: "item"}
 	for i in 6:
@@ -262,10 +265,13 @@ func _street(w: GameWorld) -> void:
 		var hw: float = h["w"]
 		if signs.has(i):
 			_put(w, TownPieces.shop_sign(signs[i]), _front(h, 0.0, 0.1), rot, base_h + 0.78)
-		else:
-			_put(w, TownPieces.awning(1.7, Color("#c8473a"), TownPieces.CREAM), _front(h, 0.0, 0.24), rot, 1.92)
+		elif i == TAILOR_HOUSE:
+			_put(w, TownPieces.awning(2.0, Color("#864576"), TownPieces.CREAM), _front(h, 0.0, 0.24), rot, 2.05)
+			_put(w, TownPieces.tailor_sign(), _front(h, 0.0, 0.29), rot, 2.67)
 		_put(w, TownPieces.planter(0.9, 10 + i), _front(h, hw * 0.3, 0.32), rot)
-		if i % 3 == 0 or i == 5:
+		if i == TAILOR_HOUSE:
+			_put(w, TownPieces.dress_form(), _front(h, -1.37, 0.57), rot + 15.0)
+		elif i % 3 == 0 or i == 5:
 			_put(w, TownPieces.hedge(1.4, 20 + i), _front(h, -(hw * 0.5 - 0.9), 0.5), rot)
 		else:
 			_put(w, TownPieces.pot(30 + i), _front(h, -1.0, 0.4), rot)

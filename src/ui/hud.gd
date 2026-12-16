@@ -30,6 +30,7 @@ enum Glyph {
 	SUNDIAL = 9,
 	SHIELD = 10,
 	ARROW_RIGHT = 11,
+	WARDROBE = 12,
 }
 
 const REGION_PLAQUE_DARK := Rect2(0, 24, 24, 24)
@@ -56,6 +57,7 @@ const INTERACTION_LABELS := {
 	"go_dungeon": "前往地下城大廳",
 	"go_lava_mine": "前往熔岩礦坑",
 	"mage_workshop": "魔術師工坊",
+	"wardrobe": "服飾店",
 	"rain_book": "研讀秘術書",
 	"training_turret": "試煉魔像",
 }
@@ -611,6 +613,8 @@ func _draw_action_icon(kind: String, c: Vector2, tint: Color = Color.WHITE) -> v
 			_draw_glyph(Glyph.LOCKED, c, 2.0, tint)
 		"rain_book", "mage_workshop":
 			_draw_glyph(Glyph.BOOK, c, 2.0, tint)
+		"wardrobe":
+			_draw_glyph(Glyph.WARDROBE, c, 2.0, tint)
 		"spell", "training_turret":
 			_draw_glyph(Glyph.TURRET, c, 2.0, tint)
 
@@ -621,6 +625,11 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var rect := _snap_rect(Rect2(center - extent, extent * 2.0))
 	var down := _touches.values().has(w)
 	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
+	if icon == "wardrobe" and OS.has_feature("pc"):
+		var key := center + Vector2(72, 0)
+		_draw_pixel_plaque(Rect2(key - Vector2(22, 22), Vector2(44, 44)), REGION_PLAQUE_HI, 1.0)
+		_draw_label(key, "E", 23, COL_GOLD_BRIGHT)
+		center.x -= 27
 	var text_width := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
 	_draw_action_icon(icon, center + Vector2(-text_width * 0.5 - 12, 0))
 	_draw_label(center + Vector2(20, 0), label, 23, COL_GOLD_BRIGHT)

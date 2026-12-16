@@ -48,6 +48,7 @@ func _init() -> void:
 			_check(_component_count(frame) == 1, label + " 身體、帽子與雙靴沒有分離")
 			frame.blend_rect(hand, Rect2i(Vector2i.ZERO, SIZE), Vector2i.ZERO)
 			_check(_component_count(frame) == 1, label + " 延遲握手仍接在袖口")
+	_check_wardrobe(body)
 	print("Character layers: %d PASS, %d FAIL" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -122,3 +123,55 @@ func _component_count(img: Image) -> int:
 						remaining.erase(next)
 						pending.append(next)
 	return count
+
+# 逐部件合成所有搭配，直接檢查遊戲讀取的圖層。相同的透明輪廓只做一次洪水填色。
+func _check_wardrobe(original: Image) -> void:
+	var doll := Player.WARDROBE
+	var parts := Player.PaperDoll.body_layers(Player.PaperDoll.DEFAULT)
+	var rebuilt := doll._compose(parts)
+	_check(not rebuilt.is_empty() and rebuilt[0].get_image().get_data() == original.get_data(),
+		"拆件重新組出原版 30 格，每個像素不變")
+	var library := Player.PaperDoll.new()
+	_check(library.textures(Player.PaperDoll.normalize({"hair":"pony"})).is_empty(),
+		"缺少圖層時拒絕整套預覽，不回傳半身")
+	var outfits: Array[Dictionary] = [{}]
+	for slot in Player.PaperDoll.SLOTS:
+		var combinations: Array[Dictionary] = []
+		for current in outfits:
+			for id in Player.PaperDoll.SLOTS[slot]:
+				var look := current.duplicate()
+				look[slot] = id
+				combinations.append(look)
+		outfits = combinations
+	var seen := {}
+	for look in outfits:
+		var maps := doll.textures(look)
+		_check(not maps.is_empty(), "可合成 " + str(look))
+		if maps.is_empty():
+			continue
+		for key in ["body", "hand"]:
+			for texture: Texture2D in maps[key]:
+				_check(texture.get_size() == Vector2(Player.PaperDoll.SIZE), key + " 三張貼圖與骨架格數一致")
+		var body: Image = maps.body[0].get_image()
+		var hands: Image = maps.hand[0].get_image()
+		var ok := true
+		for row in 3:
+			for column in 10:
+				var region := Rect2i(Vector2i(column * 56, row * 48), SIZE)
+				var frame := body.get_region(region)
+				var mask: Image = frame.duplicate()
+				mask.convert(Image.FORMAT_LA8)
+				var bytes := mask.get_data()
+				for i in range(0, bytes.size(), 2):
+					bytes[i] = 0
+				if not seen.has(bytes):
+					seen[bytes] = _enclosed_holes(frame) == 0 and _component_count(frame) == 1 \
+						and frame.get_used_rect().end.y == 47
+				ok = ok and seen[bytes]
+				var grip := Player.CharacterAnimation.pose(row, column).main_hand
+				if row == Player.Facing.BACK:
+					grip.x = SIZE.x - grip.x
+				ok = ok and hands.get_pixelv(Vector2i(grip) + region.position).a > 0.0
+		_check(ok, "衣物無破洞、雙腳接地、握點有手掌 " + str(look))
+	_check(doll._cache.size() <= Player.PaperDoll.MAX_CACHED, "合成快取有上限")
+	print("Validated %d outfits x 30 frames" % outfits.size())

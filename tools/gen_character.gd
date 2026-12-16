@@ -3,9 +3,10 @@ extends SceneTree
 ## godot --headless --path . --script res://tools/gen_character.gd
 
 const OUT := "res://assets/characters/"
-const W := 56
-const H := 48
 const CharacterAnimation := preload("res://src/player/character_animation.gd")
+const PaperDoll := preload("res://src/player/paper_doll.gd")
+const W := CharacterAnimation.FRAME_SIZE.x
+const H := CharacterAnimation.FRAME_SIZE.y
 const COLUMNS := CharacterAnimation.COLUMNS
 const ROWS := CharacterAnimation.ROWS
 
@@ -304,6 +305,11 @@ func _init() -> void:
 			printerr("Cannot save ", path, ": ", error_string(result))
 			quit(1)
 			return
+	var err := _generate_wardrobe()
+	if err != OK:
+		printerr("Wardrobe: ", error_string(err))
+		quit(1)
+		return
 	print("Character atlas: ", atlas.get_size(), " (", COLUMNS * ROWS, " frames + normal/material maps)")
 	quit()
 
@@ -412,13 +418,21 @@ static func _part_normal(kind: String, symbol: String, x: int, y: int, rows: Arr
 
 static func _stamp_maps(albedo: Image, normal: Image, material: Image, rows: Array, origin: Vector2i,
 		mirrored: bool, kind: String, facing: int, face_mask: Dictionary,
-		tail_row := -1, tail_shift := Vector2i.ZERO) -> void:
+		tail_row := -1, tail_shift := Vector2i.ZERO, head_part := "") -> void:
 	for y in rows.size():
 		var row: String = rows[y]
 		for x in row.length():
 			var symbol := row.substr(x, 1)
 			if symbol == ".":
 				continue
+			if not head_part.is_empty():
+				var skin := facing != 1 and symbol in ["n", "f", "x", "e", "r", "s"]
+				if skin != (head_part == "face"):
+					continue
+				if head_part == "braids":
+					symbol = {"h": "d", "j": "b", "u": "g"}.get(symbol, symbol)
+				elif head_part == "pony":
+					symbol = {"h": "g", "j": "y", "u": "m"}.get(symbol, symbol)
 			var shift := tail_shift if tail_row >= 0 and y >= tail_row else Vector2i.ZERO
 			var px := origin.x + x + shift.x
 			var py := origin.y + y + shift.y
@@ -483,96 +497,191 @@ static func _stamp(img: Image, rows: Array, origin: Vector2i, mirrored: bool,
 			img.set_pixel(px, origin.y + y + shift.y, PALETTE[symbol])
 
 
-static func draw_body_maps(facing: int, pose: int, wearing_hat := true) -> Dictionary:
+# 上衣與雙靴可單獨替換。衣襬跟著骨架擺動，靴底高度沿用原版。
+const JACKET := [
+	[".....dyyygd", "...ddbbmybbgd", "..gygddbddgygd", "..bygbbydbbybd", "..bygdbydbbybd",
+	 "..ddddgygddddd", "..syysdddsyyss", "dgttsdgggdssgd", ".ddd..ddd..dd"],
+	[".....dyyygd", "...dggbbbggd", "..dyygggggyygd", "..bggbbybbbgbd", "..dbbbygybbbdd",
+	 "..ddddgygddddd", "..ssggdddggssd", ".dsstgggggtsssd", "..ddgyyyyygddd"],
+	["......dyygd", "....dgggbbyyd", "...dggbbbgdss", "...dbbggbbgys", "...dbbdbbbbgyd",
+	 "...dbbdddddggd", "..dbggbbddssyd", "..dyybggsssgyd", "...ddggyyyydd"],
+]
+const MANTLE := [
+	[".....irrrrgggrrrri", "...irrstttymytsrssri", "..irstttssgygssssrrri", ".isttssrrrrrrssssssri",
+	 ".irsrrggg....rggggrsi", "irsggyy.......ryyggsi", "igyyrr.........rrsygi", "irrrr............rrgi", ".ir...............ri"],
+	["....irrrssssssrrri", "...irrsttttttttssrri", "..istttssssssssssstri", ".isssssrrrgryrrrssssi",
+	 ".issssrrrgyyygrrssssi", ".isrsrrrrrgygrrrrsrsi", "irssrrrrrrrgrrrrrrssri", "irsssrrrrrrrrrrrrssssi",
+	 ".iygggggssssssgggggyi", "..irrrrgyyyyyygrrrri"],
+	["....irrrssssssrrri", "...irrssttttttttsyi", "..irsttttsssssssgmy", ".istttsssssssggyyri",
+	 ".issssrrrsggyyri", ".issrrrsgyyri", "irrrssgyri", "irssgyri", "irgyri", ".irrrr"],
+]
+const HOOD := [
+	".............iiiiiii",
+	"..........iiissstttsi",
+	"........iirrrsstttttsi",
+	"......iirrrssstttttttsi",
+	".....irrrssssttttsssttsii",
+	"....irrrrssstttsssssrrstsi",
+	"...irrrrsstttssssrrrryysssi",
+	"..irrrrssttsssrrrrggymygssi",
+	"..irrrsstsssrrrgggyygggyysi",
+	".irrrsstssrrgggyyrrriiiiigygi",
+	".irrrssssrggyyriii.......irgi",
+	"irrrssssggyrii............iri",
+	"irrrsssgyri...............rri",
+	"irrrssgyri.................ri",
+	"irrrssgri..................ri",
+	"irrrsgry...................ri",
+	"irrrsgri..................rri",
+	"irrrsgri..................rri",
+	"irrrrsri..................rri",
+	".irrrsgi..................ri",
+	".irrrrgy..................ri",
+	"..irrrrgi................ri",
+	"...irrrrggi.............ri",
+	"....irrrrsgi...........ri",
+	"......irrrssi.........ri",
+	"........irrrri",
+]
+const HOOD_BACK := [
+	"irrrsssttttttttttttttsssssri",
+	"irrssssttttsssssssssssssssri",
+	"irrssssssssssssssssssssrrrri",
+	"irrrssssssssssssssssssrrrrri",
+	"irrrrssssssrrrrssssssrrrrrri",
+	"irrrrrsssrrrrrrrrsssrrrrrrri",
+	".irrrrrrrrrgyygrrrrrrrrrrri",
+	".irrrrrrrrgyggyggrrrrrrrrri",
+	"..irrrrrrgygrrrgygrrrrrrri",
+	"..irrrrrrrgyrrrygrrrrrrri",
+	"...irrrrrrrgyyygrrrrrrri",
+	"....irrrrrrrrgrrrrrrrri",
+	"......iirrrrrrrrrrrii",
+	"........iirrrrrrrii",
+	"..........iirrrri",
+	"............iri",
+]
+
+
+static func _blank() -> Dictionary:
 	var img := Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
 	var nrm := Image.create_empty(W, H, false, Image.FORMAT_RGB8)
 	var mat := Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
 	nrm.fill(Color(0.5, 0.5, 1.0))
 	mat.fill(Color(0.86, 0.0, 0.0, 0.0))
-	var face_mask := {}
-	var back := facing == 1
-	var side := facing == 2
-	var walking := pose >= CharacterAnimation.WALK_START
-	var step := pose - CharacterAnimation.WALK_START
-	var body := Vector2i.ZERO
-	var hat := Vector2i.ZERO
-	var hem_sway := 0
-	var hand_swing := 0
-	var far_foot := Vector2i(27, 43)
-	var near_foot := Vector2i(32, 43)
-	if walking:
-		# 參考 Crusaders Quest 的跑步：每一格都有一隻腳踩在地上，左右腳輪流抬起；
-		# 身體只上下起伏（跨步中段最高），側面固定前傾一格，帽子慢一格跟上。
-		# 0–2 格遠側腳著地、近側腳抬起往前；3–5 格換腳。
-		body = Vector2i(1 if side else 0, [0, -1, 0, 0, -1, 0][step])
-		hat = Vector2i(body.x, [0, 0, -1, 0, 0, -1][step])
-		hem_sway = [1, 1, 0, 0, -1, -1][step]
-		hand_swing = [1, 2, 1, -1, -2, -1][step]
-		far_foot.y += [0, 0, 0, -2, -3, -1][step]
-		near_foot.y += [-2, -3, -1, 0, 0, 0][step]
-		if side:
-			# 側面看得到步幅：著地腳往後滑，抬起的腳往前擺。雙靴之間仍留一格空隙。
-			far_foot.x += [0, -1, -2, -2, -1, 0][step]
-			near_foot.x += [0, 2, 3, 3, 2, 0][step]
-		else:
-			# 正背面衣襬往遠側擺時，近側腳跟著外移一格，袍內才不會露出封閉的空洞。
-			near_foot.x += [0, 0, 0, 0, 1, 1][step]
-	else:
-		body.y = [0, -1, 0, 0][pose]
-		hat.y = [0, 0, -1, 0][pose]
-	# 腿從袍內伸到靴口，不能只留下獨立浮動的鞋子。
-	for foot: Vector2i in [far_foot, near_foot]:
-		for y in range(40 + body.y, foot.y + 1):
-			_stamp_maps(img, nrm, mat, ["ddd"], Vector2i(foot.x + 1, y), back, "boot", facing, face_mask)
-	var boot: Array = BACK_BOOT if back else BOOT
-	_stamp_maps(img, nrm, mat, boot, far_foot, back, "boot", facing, face_mask)
-	_stamp_maps(img, nrm, mat, boot, near_foot, back, "boot", facing, face_mask)
-	_stamp_maps(img, nrm, mat, FAR_SLEEVE, Vector2i(35 + hand_swing - int(side), 39) + body, back, "sleeve", facing, face_mask)
-	# 近袖從肩到握手有實際布料重疊；手與武器的延遲不能把袖口拉斷。
-	var grip_shift := CharacterAnimation.staff_offset(pose)
-	var sleeve_origin := Vector2i(23, 36) + grip_shift
-	_stamp_maps(img, nrm, mat, ["aavva", "avvva", "avvva", ".avva"], sleeve_origin, back, "sleeve", facing, face_mask)
-	_stamp_maps(img, nrm, mat, ["avvva", "avvva", ".vvva"], Vector2i(25, 35) + body, back, "sleeve", facing, face_mask)
-	# 髮尾移動時仍遮在肩部布料前，不讓髮束間隙穿過領口。
-	_stamp_maps(img, nrm, mat, ["aaaa", "avva", "avva"], Vector2i(34, 34) + body, back, "robe", facing, face_mask)
-	var robe: Array = [FRONT_ROBE, BACK_ROBE, SIDE_ROBE][facing]
-	_stamp_maps(img, nrm, mat, robe, Vector2i(24, 35) + body, back, "robe", facing, face_mask, 6, Vector2i(hem_sway, 0))
-	var head: Array = [FRONT_HEAD, BACK_HEAD, SIDE_HEAD][facing]
-	var head_origin := Vector2i(20, 19) + body
-	if back and pose == CharacterAnimation.BLINK_FRAME:
-		head_origin.y += 1
-	if wearing_hat:
-		_stamp_maps(img, nrm, mat, HAT_LINING, Vector2i(14, 19) + hat, back, "hat_lining", facing, face_mask)
-	_stamp_maps(img, nrm, mat, head, head_origin, back, "head", facing, face_mask, 15, Vector2i(-hem_sway, 0))
-	if pose == CharacterAnimation.BLINK_FRAME and not back:
-		# 眨眼只覆寫臉部顏色，保留底下平滑的頭部法線，避免眼皮處出現法線噪點。
-		if side:
-			_stamp(img, ["nnn", "err", "nnn"], Vector2i(39, 29) + body, back)
-		else:
-			_stamp(img, ["nn", "er", "nn"], Vector2i(32, 29) + body, back)
-			_stamp(img, ["n", "r", "n"], Vector2i(38, 29) + body, back)
-	if wearing_hat:
-		_stamp_maps(img, nrm, mat, HAT, Vector2i(14, 3) + hat, back, "hat", facing, face_mask)
-		if back:
-			# 背面帽帶繞過帽冠，金扣只在正側面出現。
-			_stamp_maps(img, nrm, mat, ["...v", "..vvs", ".svvss", "ssssss", "ssssss", ".rrr"],
-				Vector2i(27, 13) + hat, true, "hat", facing, face_mask)
-	return {"albedo": img, "normal": nrm, "material": mat, "face_mask": face_mask}
+	return {"albedo": img, "normal": nrm, "material": mat, "face_mask": {}}
 
 
-# 眼睫位在輪廓內，閉眼不改臉頰邊界。接地格的靴底仍在 y46。
+static func _paint_part(maps: Dictionary, part: String, facing: int, column: int) -> void:
+	var img: Image = maps.albedo
+	var nrm: Image = maps.normal
+	var mat: Image = maps.material
+	var mask: Dictionary = maps.face_mask
+	var back := facing == CharacterAnimation.Facing.BACK
+	var side := facing == CharacterAnimation.Facing.SIDE
+	var p := CharacterAnimation.pose(facing, column)
+	var grip := Vector2i(p.main_hand - Vector2(1.5, 2.5))
+	var sway := Vector2i(p.hem, 0)
+	match part:
+		"boots_leather", "boots_trim":
+			var boot: Array = BACK_BOOT if back else BOOT
+			if part == "boots_trim":
+				boot = ["gyyg", "rvvr", "satg", "irri"]
+			for foot: Vector2i in [p.far_foot, p.near_foot]:
+				for y in range(p.shoulder.y + 5, foot.y + 1):
+					_stamp_maps(img, nrm, mat, ["rrs" if part == "boots_trim" else "ddd"],
+						Vector2i(foot.x + 1, y), back, "boot", facing, mask)
+				_stamp_maps(img, nrm, mat, boot, foot, back, "boot", facing, mask)
+		"sleeve_bare", "sleeve_cuffs":
+			var rows: Array = FAR_SLEEVE if part == "sleeve_bare" else ["avv", "vpva", "gyyg", "dbbd", ".dd"]
+			_stamp_maps(img, nrm, mat, rows, p.off_hand - Vector2i(2, 3), back, "sleeve", facing, mask)
+		"robe", "jacket":
+			# 袖口跟掌心，肩部跟軀幹。留重疊區避免跑步延遲拉斷。
+			_stamp_maps(img, nrm, mat, ["aavva", "avvva", "avvva", ".avva"], grip + Vector2i(4, 0), back, "sleeve", facing, mask)
+			_stamp_maps(img, nrm, mat, ["avvva", "avvva", ".vvva"], p.shoulder, back, "sleeve", facing, mask)
+			_stamp_maps(img, nrm, mat, ["aaaa", "avva", "avva"], p.shoulder + Vector2i(9, -1), back, "robe", facing, mask)
+			var robe: Array = JACKET[facing] if part == "jacket" else [FRONT_ROBE, BACK_ROBE, SIDE_ROBE][facing]
+			_stamp_maps(img, nrm, mat, robe, p.shoulder + Vector2i.LEFT, back, "robe", facing, mask, 6, sway)
+		"mantle":
+			_stamp_maps(img, nrm, mat, MANTLE[facing], p.back - Vector2i(10, 1), back, "robe", facing, mask, 6, sway)
+		"lining":
+			_stamp_maps(img, nrm, mat, HAT_LINING, p.hat + Vector2i(0, 16), back, "hat_lining", facing, mask)
+		"face", "bob", "braids", "pony":
+			var head: Array = [FRONT_HEAD, BACK_HEAD, SIDE_HEAD][facing]
+			_stamp_maps(img, nrm, mat, head, p.head, back, "head", facing, mask, 15, -sway, part)
+			if part == "face" and column == CharacterAnimation.BLINK_FRAME and not back:
+				# 眨眼只改顏色，不在眼皮製造法線噪點。
+				if side:
+					_stamp(img, ["nnn", "err", "nnn"], p.head + Vector2i(19, 10), false)
+				else:
+					_stamp(img, ["nn", "er", "nn"], p.head + Vector2i(12, 10), false)
+					_stamp(img, ["n", "r", "n"], p.head + Vector2i(18, 10), false)
+			if part == "braids":
+				for left in [true, false]:
+					if side and not left:
+						continue
+					var base := p.head + Vector2i(-1 if left else 20, 11)
+					# 鬢髮壓住辮根，內襯延伸到肩和袖口，避免轉身時接縫露出背景。
+					var lining := ["d", "d", "d", "d", "dddddd", "dbbbbd", "ddbbbd", "dbbbdd",
+						"dddbdd", ".ddddddd", "...ddddd", "...ddddd"] if left else ["ddd", "ddd", "dddd", "dddd", "ddbd", "dbbd"]
+					_stamp_maps(img, nrm, mat, lining, base + (Vector2i.ZERO if left else Vector2i(-2, 4)), back, "head", facing, mask)
+					_stamp_maps(img, nrm, mat, [".dbbd", "dbgbd", "dbgbd", ".dgbd", ".dbyd",
+						".dbgd", ".dgdbd", "..dgd", "..dbd", "..syt", "..rtr", "..dbd", "...d"],
+						base, back, "head", facing, mask, 7, -sway)
+				if not back:
+					_stamp_maps(img, nrm, mat, ["gbggbd", "bgbbd", "bbbd", "bbd", "bd", "d"],
+						p.head + Vector2i(10 if not side else 16, 4), false, "head", facing, mask)
+			elif part == "pony":
+				var base := p.head + (Vector2i(7, 3) if back else Vector2i(-5, 2))
+				if not back:
+					_stamp_maps(img, nrm, mat, ["bggggg", "bgyggg", "ggggg", "ggggb", "gggb", "ggb", "gb", "b"],
+						p.head + Vector2i(1, 13), false, "head", facing, mask)
+				_stamp_maps(img, nrm, mat, ["...irrrri", "..istyttsi", "..igyyyggi", ".igymyygi", ".iymygggi",
+					"igymyyggi", "igmyyyggi", "igyygyygi", "iyyggyygi", "iyggyygi", "iggyyygi",
+					"iggyygi", ".igyygi", ".igggi", "..iggi", "...igi", "....gg", ".....g"],
+					base, back, "head", facing, mask, 12, -sway)
+				# 束髮結從法杖後露出，走路時跟髮根，髮尾再慢半步。
+				_stamp_maps(img, nrm, mat, [".rr.....rr", ".strr.rrts", ".sttsygtsr", "..rsyyssr", ".rtt..str", ".rs....sr"],
+					base + Vector2i(1, -2), back, "head", facing, mask)
+				if not back:
+					_stamp_maps(img, nrm, mat, ["ymmyyg", "yyyggb", "yyggb", "yggb", "ggb", "gb", "b"],
+						p.head + Vector2i(13 if not side else 16, 2), false, "head", facing, mask)
+		"pointed":
+			_stamp_maps(img, nrm, mat, HAT, p.hat, back, "hat", facing, mask)
+			if back:
+				_stamp_maps(img, nrm, mat, ["...v", "..vvs", ".svvss", "ssssss", "ssssss", ".rrr"],
+					p.hat + Vector2i(13, 10), true, "hat", facing, mask)
+		"hood":
+			var origin := p.head - Vector2i(3, 9)
+			_stamp_maps(img, nrm, mat, HOOD, origin, back, "robe", facing, mask)
+			if back:
+				_stamp_maps(img, nrm, mat, HOOD_BACK, origin + Vector2i(0, 10), true, "robe", facing, mask)
+		"hand_bare", "hand_cuffs":
+			var hand: Array = GRIP if part == "hand_bare" else ["....ddbb", "kbgkyggd", "kbbkybd",
+				"kddkybb", "...kyyg", "....ddd"]
+			_stamp_maps(img, nrm, mat, hand, grip, back, "grip", facing, mask)
+		_:
+			assert(false, "Unknown wardrobe piece " + part)
+
+
+static func draw_body_maps(facing: int, pose: int, wearing_hat := true) -> Dictionary:
+	var maps := _blank()
+	var look := PaperDoll.DEFAULT.duplicate()
+	if not wearing_hat:
+		look.hat = "none"
+	for part in PaperDoll.body_layers(look):
+		_paint_part(maps, part, facing, pose)
+	return maps
+
+
 static func draw_body_frame(facing: int, pose: int, wearing_hat := true) -> Image:
 	return draw_body_maps(facing, pose, wearing_hat)["albedo"]
 
 
 static func draw_hand_maps(facing: int, pose: int) -> Dictionary:
-	var img := Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
-	var nrm := Image.create_empty(W, H, false, Image.FORMAT_RGB8)
-	var mat := Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
-	nrm.fill(Color(0.5, 0.5, 1.0))
-	mat.fill(Color(0.86, 0.0, 0.0, 0.0))
-	_stamp_maps(img, nrm, mat, GRIP, Vector2i(19, 36) + CharacterAnimation.staff_offset(pose), facing == 1, "grip", facing, {})
-	return {"albedo": img, "normal": nrm, "material": mat}
+	var maps := _blank()
+	_paint_part(maps, "hand_bare", facing, pose)
+	return maps
 
 
 static func draw_hand_frame(facing: int, pose: int) -> Image:
@@ -600,3 +709,53 @@ static func draw_frame(facing: int, pose: int, wearing_hat := true) -> Image:
 	img.blend_rect(draw_weapon_frame(facing, pose), region, Vector2i.ZERO)
 	img.blend_rect(draw_hand_frame(facing, pose), region, Vector2i.ZERO)
 	return img
+
+# 產生可獨立替換的紙娃娃部件。法線與材質也要用顏色層的遮罩合成。
+# 以角色原生像素製作衣料小樣。馬尾取側面，披肩取有刺繡的背面，卸下用空衣架。
+static func _swatch(slot: String, id: String) -> PackedByteArray:
+	var maps := _blank()
+	var image: Image = maps.albedo
+	if id in ["none", "bare"]:
+		_stamp(image, ["......bbbd", ".....b...b", "........gb", ".......bb",
+			"......bgb", "....bb...bb", "..bb.......bb", "bg...........gb", "bdddddddddddddb"],
+			Vector2i.ZERO, false)
+	else:
+		var row := CharacterAnimation.Facing.FRONT
+		if id == "pony":
+			row = CharacterAnimation.Facing.SIDE
+		elif id in ["mantle", "hood"]:
+			row = CharacterAnimation.Facing.BACK
+		var part: String = {"boots": "boots_", "gloves": "hand_"}.get(slot, "") + id
+		_paint_part(maps, part, row, 0)
+		if slot == "hair":
+			_paint_part(maps, "face", row, 0)
+	var sample := image.get_region(image.get_used_rect())
+	var size := sample.get_size()
+	var zoom := minf(5.0, 48.0 / maxi(size.x, size.y))
+	sample.resize(roundi(size.x * zoom), roundi(size.y * zoom), Image.INTERPOLATE_NEAREST)
+	var tile := Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
+	tile.blit_rect(sample, Rect2i(Vector2i.ZERO, sample.get_size()), (tile.get_size() - sample.get_size()) / 2)
+	return tile.save_png_to_buffer()
+
+
+static func _generate_wardrobe() -> Error:
+	var library := PaperDoll.new()
+	var size := PaperDoll.SIZE
+	for part in PaperDoll.all_layers():
+		var strip := Image.create_empty(size.x * 3, size.y, false, Image.FORMAT_RGBA8)
+		for row in ROWS:
+			for column in COLUMNS:
+				var maps := _blank()
+				_paint_part(maps, part, row, column)
+				var region := Rect2i(0, 0, W, H)
+				var origin := Vector2i(column * W, row * H)
+				var rim := _apply_rim_mask(maps.material, maps.albedo, maps.face_mask)
+				maps.normal.convert(Image.FORMAT_RGBA8)
+				strip.blit_rect(maps.albedo, region, origin)
+				strip.blit_rect(maps.normal, region, origin + Vector2i(size.x, 0))
+				strip.blit_rect(rim, region, origin + Vector2i(size.x * 2, 0))
+		library.layers[part] = strip.save_png_to_buffer()
+	for slot in PaperDoll.SLOTS:
+		for id in PaperDoll.SLOTS[slot]:
+			library.swatches[slot + "_" + id] = _swatch(slot, id)
+	return ResourceSaver.save(library, PaperDoll.PATH)

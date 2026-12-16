@@ -11,6 +11,8 @@ signal casting_changed
 
 const SPEED := 5.2
 const CharacterAnimation := preload("res://src/player/character_animation.gd")
+const PaperDoll := preload("res://src/player/paper_doll.gd")
+const WARDROBE: PaperDoll = preload("res://assets/characters/wardrobe.res")
 const WeaponAppearance := preload("res://src/player/weapon_visual.gd")
 const HeldWeapon := preload("res://src/player/held_weapon.gd")
 const DEFAULT_WEAPON := preload("res://assets/weapons/amber_staff.tres")
@@ -20,19 +22,18 @@ const VISUAL_SCALE := 1.2
 const PIXEL := VISUAL_SCALE / 32.0
 # 紙片立在地面，垂直拉長 1/cos(pitch) 抵消俯角投影，保持原生像素的水平寬度。
 const DEFAULT_CAMERA_PITCH_DEG := 33.0
-const FRAME_SIZE := Vector2i(56, 48)
+const FRAME_SIZE := CharacterAnimation.FRAME_SIZE
 # 正面待機格的原生像素座標，以左上角為原點。
-const FEET := Vector2(31.5, 47.0)
-const GRIP := Vector2(20.5, 38.5)
+const FEET := CharacterAnimation.FEET
+const GRIP := CharacterAnimation.GRIP
 const LAYER_DEPTH := 0.002
 const BODY_OFFSET_X := FEET.x - FRAME_SIZE.x * 0.5
 const ATLAS_COLUMNS := CharacterAnimation.COLUMNS
 const ATLAS_ROWS := CharacterAnimation.ROWS
-enum Facing { FRONT, BACK, SIDE }
+const Facing := CharacterAnimation.Facing
 
 @export_range(1.0, 30.0, 0.5) var walk_fps := 12.0
 @export_range(1.0, 6.0, 0.1) var idle_period := 3.2
-const BREATH_PERIOD := 0.8
 
 var queue := ElementQueue.new()
 var loadout := Elements.LOADOUT.duplicate()
@@ -64,6 +65,11 @@ var camera_pitch_deg := DEFAULT_CAMERA_PITCH_DEG:
 		camera_pitch_deg = safe_pitch
 		_apply_pitch_compensation()
 
+var _outfit := PaperDoll.DEFAULT.duplicate()
+var outfit: Dictionary:
+	get:
+		return _outfit.duplicate()
+
 var sprite: Sprite3D
 var hand_sprite: Sprite3D
 var weapon: HeldWeapon
@@ -90,45 +96,17 @@ func _ready() -> void:
 	shape.position.y = 0.65
 	add_child(shape)
 
-	sprite = Sprite3D.new()
-	sprite.texture = load("res://assets/characters/mage_atlas.png")
-	sprite.hframes = ATLAS_COLUMNS
-	sprite.vframes = ATLAS_ROWS
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sprite.shaded = true
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sprite.double_sided = true
-	sprite.centered = true
-	# 正面與右側身都為左邊的長杖留白，腳底仍對齊人物原點。
-	sprite.offset = Vector2(-BODY_OFFSET_X, FEET.y - FRAME_SIZE.y * 0.5)
-	# 角色放在第 2 層，讓杖光照亮她腳邊的地面。
-	sprite.layers = 2
-	_body_mat = _make_char_material(sprite.texture,
-		load("res://assets/characters/mage_atlas_n.png"),
-		load("res://assets/characters/mage_atlas_m.png"))
-	sprite.material_override = _body_mat
-	add_child(sprite)
+	sprite = _new_layer()
+	_body_mat = sprite.material_override
 	weapon = HeldWeapon.new()
 	add_child(weapon)
 	weapon.equip(equipped_weapon)
-	hand_sprite = Sprite3D.new()
+	hand_sprite = _new_layer()
 	hand_sprite.name = "GrippingHand"
-	hand_sprite.texture = load("res://assets/characters/mage_hand_atlas.png")
-	hand_sprite.hframes = ATLAS_COLUMNS
-	hand_sprite.vframes = ATLAS_ROWS
-	hand_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	hand_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	hand_sprite.shaded = true
-	hand_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	hand_sprite.double_sided = true
-	hand_sprite.layers = 2
 	hand_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_mat = _make_char_material(hand_sprite.texture,
-		load("res://assets/characters/mage_hand_atlas_n.png"),
-		load("res://assets/characters/mage_hand_atlas_m.png"))
-	hand_sprite.material_override = _hand_mat
-	add_child(hand_sprite)
+	_hand_mat = hand_sprite.material_override
+	if not equip_outfit(_outfit):
+		equip_outfit(PaperDoll.DEFAULT)
 	_apply_pitch_compensation()
 
 	# 只照角色的柔和補光（第 2 層）：降到 0.16，讓 3D 法線受光與輪廓光不被平面洗白。
@@ -147,15 +125,45 @@ func _ready() -> void:
 	_refresh_sprite()
 
 
-func _make_char_material(albedo: Texture2D, normal: Texture2D, material_map: Texture2D) -> ShaderMaterial:
+func _new_layer() -> Sprite3D:
+	var layer := Sprite3D.new()
+	layer.hframes = ATLAS_COLUMNS
+	layer.vframes = ATLAS_ROWS
+	layer.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	layer.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	layer.shaded = true
+	layer.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	layer.double_sided = true
+	layer.layers = 2
+	layer.offset = Vector2(-BODY_OFFSET_X, FEET.y - FRAME_SIZE.y * 0.5)
 	var mat := ShaderMaterial.new()
 	mat.shader = CHAR_SHADER
-	mat.set_shader_parameter("albedo_tex", albedo)
-	mat.set_shader_parameter("normal_tex", normal)
-	mat.set_shader_parameter("material_tex", material_map)
 	mat.set_shader_parameter("rim_strength", 0.92)
 	mat.set_shader_parameter("emission_strength", 0.0)
-	return mat
+	layer.material_override = mat
+	add_child(layer)
+	return layer
+
+
+func _dress(layer: Sprite3D, maps: Array[Texture2D]) -> void:
+	layer.texture = maps[0]
+	var mat := layer.material_override as ShaderMaterial
+	mat.set_shader_parameter("albedo_tex", maps[0])
+	mat.set_shader_parameter("normal_tex", maps[1])
+	mat.set_shader_parameter("material_tex", maps[2])
+
+
+## 先準備完整圖層。失敗保留上次造型，不更動角色數值與動畫進度。
+func equip_outfit(selection: Dictionary) -> bool:
+	var look := PaperDoll.normalize(selection)
+	var maps := WARDROBE.textures(look)
+	if maps.is_empty():
+		return false
+	_outfit = look
+	if sprite != null:
+		_dress(sprite, maps.body)
+		_dress(hand_sprite, maps.hand)
+	return true
 
 
 func replace_element(slot: int, element: int) -> void:
@@ -237,16 +245,9 @@ func _refresh_sprite() -> void:
 	sprite.flip_h = _face_left
 	var mirrored := sprite.flip_h != (facing == Facing.BACK)
 	sprite.offset.x = BODY_OFFSET_X if mirrored else -BODY_OFFSET_X
-	# 每個呼吸週期依序吸氣、回落，預設每四個週期在回到基準姿勢時眨眼。
-	var breath_phase := int(fmod(_animation_time, BREATH_PERIOD) / BREATH_PERIOD
-		* CharacterAnimation.IDLE_CYCLE.size())
-	var column: int = CharacterAnimation.IDLE_CYCLE[breath_phase]
-	if _animation_time >= idle_period and fmod(_animation_time, idle_period) < 0.12:
-		column = CharacterAnimation.BLINK_FRAME
-	if _was_moving:
-		column = CharacterAnimation.WALK_START + int(_animation_time * walk_fps) % CharacterAnimation.WALK_FRAMES
+	var column := CharacterAnimation.frame_at(_animation_time, _was_moving, walk_fps, idle_period)
 	sprite.frame_coords = Vector2i(column, facing)
-	var staff_offset := CharacterAnimation.staff_offset(column)
+	var pose := CharacterAnimation.pose(facing, column)
 	hand_sprite.flip_h = sprite.flip_h
 	hand_sprite.frame_coords = sprite.frame_coords
 	hand_sprite.offset = sprite.offset
@@ -270,9 +271,7 @@ func _refresh_sprite() -> void:
 			mat.set_shader_parameter("bounce_energy", bounce_energy)
 			mat.set_shader_parameter("bounce_color", bounce_col)
 			mat.set_shader_parameter("wet_amount", wet)
-	var grip := GRIP + Vector2(staff_offset) - FEET
-	grip.y = -grip.y
-	weapon.pose(grip, mirrored, PIXEL, _stretch, camera_yaw, camera_ray * LAYER_DEPTH, _t)
+	weapon.pose(pose, mirrored, PIXEL, _stretch, camera_yaw, camera_ray * LAYER_DEPTH, _t)
 
 
 func _apply_pitch_compensation() -> void:

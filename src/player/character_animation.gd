@@ -20,3 +20,75 @@ const STAFF_OFFSETS := [
 
 static func staff_offset(column: int) -> Vector2i:
 	return STAFF_OFFSETS[column]
+
+
+# 原生圖格左上為原點，x 向右、y 向下。背面在繪製時反轉，向左再由顯示層鏡像。
+enum Facing { FRONT, BACK, SIDE }
+const FRAME_SIZE := Vector2i(56, 48)
+const FEET := Vector2(31.5, 47.0)
+const GRIP := Vector2(20.5, 38.5)
+const BREATH_PERIOD := 0.8
+
+class Pose:
+	var shoulder: Vector2i
+	var back: Vector2i
+	var head: Vector2i
+	var hat: Vector2i
+	var near_foot := Vector2i(32, 43)
+	var far_foot := Vector2i(27, 43)
+	var main_hand: Vector2
+	var off_hand: Vector2i
+	var hem := 0
+
+	func tip(grip_pixel: Vector2, light_pixel: Vector2) -> Vector2:
+		return main_hand + light_pixel - grip_pixel
+
+
+static var _poses: Dictionary[Vector2i, Pose] = {}
+
+
+## 每個方向與動作只建一次，共用資料不可改寫。
+static func pose(row: int, column: int) -> Pose:
+	var key := Vector2i(column, row)
+	if _poses.has(key):
+		return _poses[key]
+	var p := Pose.new()
+	var side := row == Facing.SIDE
+	var body := Vector2i.ZERO
+	var hat_delay := 0
+	var swing := 0
+	if column >= WALK_START:
+		var step := column - WALK_START
+		body = Vector2i(int(side), [0, -1, 0, 0, -1, 0][step])
+		hat_delay = [0, 0, -1, 0, 0, -1][step]
+		p.hem = [1, 1, 0, 0, -1, -1][step]
+		swing = [1, 2, 1, -1, -2, -1][step]
+		# 前三格遠腳著地，後三格近腳著地。側向伸腿，正背面留一格靴間空隙。
+		p.far_foot.y += [0, 0, 0, -2, -3, -1][step]
+		p.near_foot.y += [-2, -3, -1, 0, 0, 0][step]
+		if side:
+			p.far_foot.x += [0, -1, -2, -2, -1, 0][step]
+			p.near_foot.x += [0, 2, 3, 3, 2, 0][step]
+		else:
+			p.near_foot.x += [0, 0, 0, 0, 1, 1][step]
+	else:
+		body.y = [0, -1, 0, 0][column]
+		hat_delay = [0, 0, -1, 0][column]
+	p.shoulder = Vector2i(25, 35) + body
+	p.back = p.shoulder + Vector2i(6, 0)
+	p.head = Vector2i(20, 19) + body
+	if row == Facing.BACK and column == BLINK_FRAME:
+		p.head.y += 1
+	p.hat = Vector2i(14 + body.x, 3 + hat_delay)
+	p.main_hand = GRIP + Vector2(staff_offset(column))
+	p.off_hand = Vector2i(37 + swing - int(side), 42) + body
+	_poses[key] = p
+	return p
+
+
+static func frame_at(seconds: float, walking: bool, walk_fps: float, blink_period: float) -> int:
+	if walking:
+		return WALK_START + int(seconds * walk_fps) % WALK_FRAMES
+	if seconds >= blink_period and fmod(seconds, blink_period) < 0.12:
+		return BLINK_FRAME
+	return IDLE_CYCLE[int(fmod(seconds, BREATH_PERIOD) / BREATH_PERIOD * IDLE_CYCLE.size())]
