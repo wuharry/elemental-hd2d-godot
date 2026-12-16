@@ -43,6 +43,7 @@ const Facing := CharacterAnimation.Facing
 var queue := ElementQueue.new()
 var loadout := Elements.LOADOUT.duplicate()
 var knowledge := SpellKnowledge.new()
+var routes := WorldRoutes.new()
 var combat_state := CombatState.new()
 var physical := PhysicalCombat.new()
 var kit := FieldKit.new()
@@ -312,6 +313,18 @@ func _physics_process(delta: float) -> void:
 	var actual := get_position_delta()
 	var horizontal_speed := Vector2(actual.x, actual.z).length() / maxf(delta, 0.0001)
 	_update_animation(delta, horizontal_speed)
+
+
+## 分區過場暫停物理，依演出實際走過的距離更新腳步，垂直乘梯時站定。
+func travel_step(next: Vector3) -> void:
+	var step := next - position
+	position = next
+	step.y = 0.0
+	if step.length_squared() > 0.00001:
+		aim_dir = step.normalized()
+		_update_animation(step.length() / SPEED, SPEED)
+	else:
+		_update_animation(0, 0)
 
 
 func _update_animation(delta: float, horizontal_speed: float) -> void:

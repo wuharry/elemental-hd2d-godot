@@ -49,7 +49,15 @@ const REGION_MEDALLION_NEUTRAL := Rect2(196, 24, 32, 32)
 const REGION_STICK_BASE := Rect2(0, 62, 64, 64)
 const REGION_STICK_KNOB := Rect2(68, 62, 24, 24)
 
+const SHORTCUT_LABELS := {
+	"go_plaza": "升至廣場",
+	"go_dungeon": "降至地牢",
+	"go_falls": "下至瀑谷",
+	"go_cavern_entry": "登上寒崖",
+}
 const INTERACTION_LABELS := {
+	"unlock_sluice": "扳開水閘",
+	"unlock_lift": "啟動吊籠",
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
 	"go_village": "返回村莊",
@@ -97,6 +105,7 @@ var _touches: Dictionary = {}
 var _toast := ""
 var _toast_time := 0.0
 var _interaction := ""
+var _via_shortcut := false
 var _altar_element := -1
 var _interact_widget: Dictionary = {}
 var _supports_seasons := true
@@ -211,9 +220,10 @@ func set_environment_state(supports_seasons: bool, season_name: String, outdoor:
 
 
 ## 移動穿過互動邊界時，只撤換屬於舊地點的按鍵與觸控，讓搖桿持續跟著手指。
-func set_interaction(action: String, altar_element: int) -> void:
-	if action != _interaction:
+func set_interaction(action: String, altar_element: int, via_shortcut := false) -> void:
+	if action != _interaction or _via_shortcut != via_shortcut:
 		_interaction = action
+		_via_shortcut = via_shortcut
 		_update_interact_widget()
 		_canvas.queue_redraw()
 	if altar_element != _altar_element:
@@ -463,7 +473,7 @@ func _draw_hud() -> void:
 				var weather_color := Color("#8fb6d6") if _dev_time.is_snowing() else Color("#5fb0f6")
 				_draw_button(w, weather_color if rain_on else Color("#453d54"), _dev_time.weather_label(), 19, rain_on)
 			"interact":
-				_draw_tablet(w, _interaction, INTERACTION_LABELS[_interaction])
+				_draw_tablet(w, _interaction, SHORTCUT_LABELS[_interaction] if _via_shortcut else INTERACTION_LABELS[_interaction])
 	if _toast_time > 0.0:
 		_draw_toast()
 
@@ -764,6 +774,8 @@ func _draw_action_icon(kind: String, c: Vector2, tint: Color = Color.WHITE) -> v
 			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, false)
 		"to_village":
 			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, true)
+		"unlock_sluice", "unlock_lift":
+			_draw_glyph(Glyph.SETTINGS, c, 2.0, tint)
 		"locked":
 			_draw_glyph(Glyph.LOCKED, c, 2.0, tint)
 		"rain_book", "mage_workshop":
@@ -780,7 +792,7 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var rect := _snap_rect(Rect2(center - extent, extent * 2.0))
 	var down := _touches.values().has(w)
 	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
-	if icon == "wardrobe" and OS.has_feature("pc"):
+	if (_via_shortcut or icon == "wardrobe" or icon.begins_with("unlock_")) and OS.has_feature("pc"):
 		var key := center + Vector2(72, 0)
 		_draw_pixel_plaque(Rect2(key - Vector2(22, 22), Vector2(44, 44)), REGION_PLAQUE_HI, 1.0)
 		_draw_label(key, "E", 23, COL_GOLD_BRIGHT)

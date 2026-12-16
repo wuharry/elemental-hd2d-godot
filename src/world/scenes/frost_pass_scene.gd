@@ -6,6 +6,7 @@ extends SceneDef
 const WEST := Vector2(-42.5, 2.2)
 const EAST := Vector2(42.5, -1.6)
 const CAMP := Vector2(-2.8, 3.2)
+const LOOKOUT := Rect2(-10, -34, 17, 22)
 
 
 func _init() -> void:
@@ -65,8 +66,12 @@ func dirt_at(p: Vector2) -> float:
 	return snow_at(p)
 
 
+func is_void(p: Vector2) -> bool:
+	return LOOKOUT.has_point(p)
+
+
 func can_grow(p: Vector2) -> bool:
-	if path_at(p) > 0.12 or p.distance_to(CAMP) < 2.0:
+	if near_void(p, 0.35) or path_at(p) > 0.12 or p.distance_to(CAMP) < 2.0:
 		return false
 	return snow_at(p) < 0.54
 
@@ -171,3 +176,6 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.ice_spikes(43, 1.0), Vector2(38.0, 5.2))
 	w.place(SetPieces.crystals(74, Color("#8fe8ff"), 0.95), Vector2(35.5, -5.4))
 	w.place(SetPieces.crystals(75, Color("#b4a4ff"), 0.85), Vector2(21.5, -9.8))
+	# 北側支路看見河岸鐘樓，往雪原的引水槽保留相同銅扣。
+	w.place(TownPieces.clock_valley(), Vector2(LOOKOUT.get_center().x, LOOKOUT.end.y - 6.5), 0, -7.4)
+	w.place(SetPieces.aqueduct(6, true), Vector2(21.8, -5.25))

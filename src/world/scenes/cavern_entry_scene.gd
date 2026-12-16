@@ -13,6 +13,7 @@ const CLIFF_Z := -13.5
 func _init() -> void:
 	id = "cavern_entry"
 	title = "寒崖地底前庭"
+	define_shortcut(WorldRoutes.SLUICE, Vector2(9.5, -10.0))
 	world_size = 132.0
 	play_half = Vector2(44.0, 22.0)
 	player_start = Vector3(6.0, 0.0, -0.8)
@@ -29,6 +30,7 @@ func _init() -> void:
 	]
 	paths = [
 		{"pts": [Vector2(-56, 1.4), WEST, Vector2(-24, 0.6), Vector2(-6, -0.4), Vector2(8, -1.2), Vector2(22, -4.2), GATE, Vector2(33.5, -12.6)], "width": 2.8},
+		{"pts": [Vector2(8, -1.2), Vector2(9.5, -6.5), threshold], "width": 2.15},
 		{"pts": [Vector2(8, -1.2), Vector2(14, 8.5), Vector2(28, 9.5), Vector2(36, 1.5), Vector2(28, -5.5)], "width": 1.9},
 		{"pts": [Vector2(-24, 0.6), Vector2(-18, -8.5), Vector2(-4, -9.2), Vector2(4, -1.0)], "width": 1.8},
 	]
@@ -61,7 +63,7 @@ func dirt_at(p: Vector2) -> float:
 
 
 func is_void(p: Vector2) -> bool:
-	return POOL.has_point(p)
+	return POOL.has_point(p) or Rect2(8, -13, 3, 3).has_point(p)
 
 
 func can_grow(p: Vector2) -> bool:
@@ -95,6 +97,8 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.crystals(91, Color("#b48cff"), 1.35), Vector2(4.2, CLIFF_Z + 2.0))
 	w.place(SetPieces.crystals(92, Color("#c8a0ff"), 1.05), Vector2(6.9, CLIFF_Z + 2.2))
 
+	w.place(SetPieces.puddle(Vector2(2.4, 1.2)), threshold + Vector2(0, 1.6), -8)
+	w.place(SetPieces.aqueduct(4, false), threshold + Vector2(-5.45, 0.28))
 	# --- 東段：地底神殿磚石浮雕正門、雙火盆濕地長反光、探險營地與前景垂鏈（ref2 右翼） ---
 	w.place(SetPieces.temple_facade(12.6, 7.2), Vector2(GATE.x, CLIFF_Z + 0.35))
 	w.place(SetPieces.portcullis_gate(3.4, 3.6), Vector2(GATE.x, CLIFF_Z + 0.55))
@@ -125,11 +129,11 @@ func populate(w: GameWorld) -> void:
 	w.place(PropBuilder.crate(0.75), Vector2(39.4, -8.2), 28.0)
 	w.place(PropBuilder.log_pile(), Vector2(20.5, 11.2), 80.0)
 	w.place(SetPieces.vine_colonnade(221, 4.2, 4.4), Vector2(18.5, -8.8), 4.0)
-	w.place(SetPieces.broken_pillar(21), Vector2(12.2, -8.4), 40.0)
+	w.place(SetPieces.broken_pillar(21), Vector2(13.5, -8.4), 40.0)
 	w.place(SetPieces.broken_pillar(22), Vector2(25.5, -1.6), 200.0)
 	w.place(SetPieces.broken_pillar(23), Vector2(37.0, 5.2), 115.0)
 	w.place(SetPieces.crystals(93, Color("#b48cff"), 0.95), Vector2(39.5, 8.5))
-	var shrooms := [Vector2(10.2, -9.8), Vector2(23.5, 4.8), Vector2(38.0, -5.5), Vector2(21.5, 12.2), Vector2(32.5, 11.5)]
+	var shrooms := [Vector2(11.9, -9.6), Vector2(23.5, 4.8), Vector2(38.0, -5.5), Vector2(21.5, 12.2), Vector2(32.5, 11.5)]
 	for i in shrooms.size():
 		w.place(SetPieces.mushrooms(720 + i, true), shrooms[i])
 	for i in 24:

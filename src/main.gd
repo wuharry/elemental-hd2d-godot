@@ -141,6 +141,8 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(rig):
 		player.camera_yaw = rig.yaw()
 		player.camera_pitch_deg = rig.pitch_deg
+		if world.shortcut:
+			world.shortcut.approach(player.position)
 		_update_interaction()
 
 
@@ -149,6 +151,8 @@ func _nearest_interaction() -> String:
 	var nearest := ""
 	var distance_limit := INTERACTION_RADIUS * INTERACTION_RADIUS
 	for action: String in world.def.interactions:
+		if world.shortcut and world.shortcut.opening and action == "go_" + world.def.shortcut_target:
+			continue
 		var distance := at.distance_squared_to(world.def.interactions[action])
 		if distance <= distance_limit:
 			nearest = action
@@ -164,7 +168,7 @@ func _update_interaction() -> void:
 		_keyboard_holds.clear()
 		player.cancel_element_holds()
 	if hud:
-		hud.set_interaction(_nearby_action, altar)
+		hud.set_interaction(_nearby_action, altar, world.def.shortcut_open and _nearby_action == "go_" + world.def.shortcut_target)
 
 
 func _nearest_altar() -> int:
@@ -194,8 +198,20 @@ func interact() -> void:
 	if _nearest_interaction() != _nearby_action:
 		_update_interaction()
 		return
+	if _nearby_action.begins_with("unlock_"):
+		var key := _nearby_action.trim_prefix("unlock_")
+		if key == world.def.shortcut_id and player.routes.unlock(key, world.def.id):
+			world.def.apply_routes(player.routes)
+			world.shortcut.activate()
+			_update_interaction()
+			_save_profile()
+		return
 	if _nearby_action.begins_with("go_"):
-		_travel_to_scene(_nearby_action.trim_prefix("go_"))
+		var target := _nearby_action.trim_prefix("go_")
+		if target == world.def.shortcut_target:
+			_ride_shortcut(target)
+		else:
+			_travel_to_scene(target)
 		return
 	match _nearby_action:
 		"to_altar", "to_village":
@@ -218,6 +234,32 @@ func interact() -> void:
 			spell_runtime.toggle_turret()
 
 
+func _ride_shortcut(target: String) -> void:
+	if not world.def.shortcut_open or world.shortcut.opening:
+		return
+	_gate_charging = true
+	_cancel_input()
+	if hud:
+		hud.hide()
+	var curtain := CanvasLayer.new()
+	curtain.layer = 90
+	var shade := ColorRect.new()
+	shade.color = Color("#100f1c")
+	shade.modulate.a = 0
+	curtain.add_child(shade)
+	add_child(curtain)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().paused = true
+	await world.shortcut.travel(player, rig, shade, true)
+	_travel_to_scene(target)
+	await world.shortcut.travel(player, rig, shade, false)
+	get_tree().paused = false
+	curtain.queue_free()
+	if hud:
+		hud.show()
+	_gate_charging = false
+
+
 func _travel_through_gate(action: String) -> void:
 	_gate_charging = true
 	get_tree().call_group("waygate_fx", "pulse")
@@ -236,7 +278,7 @@ func _travel_through_gate(action: String) -> void:
 ## 邊界過圖：在 go_<場景> 的門口互動就換到那張圖，落在對面那扇 go_<來源> 門往場內退一段的位置，
 ## 一抵達不會立刻又站在互動範圍裡。
 func _travel_to_scene(target: String) -> void:
-	if not Scenes.LIST.has(target):
+	if not Scenes.LIST.has(target) or not world.def.interactions.has("go_" + target):
 		return
 	var from: String = world.def.id
 	switch_scene(target)
@@ -272,7 +314,7 @@ func switch_scene(id: String) -> void:
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
 	world.free()
-	var def := Scenes.make(id, current_season)
+	var def := Scenes.make(id, current_season, player.routes)
 	world = GameWorld.new(def)
 	add_child(world)
 	_batch_world()
@@ -300,7 +342,7 @@ func set_season(season_name: String) -> void:
 		# 同區換季只重建佈景。保留敵人、訓練狀態與法術，並避開靜態網格合批。
 		world.remove_child(spell_runtime)
 		world.free()
-		var def := Scenes.make(scene_id, current_season)
+		var def := Scenes.make(scene_id, current_season, player.routes)
 		world = GameWorld.new(def)
 		add_child(world)
 		_batch_world()
@@ -343,6 +385,8 @@ func _update_window_title() -> void:
 func _batch_world() -> void:
 	if not _options["batching"]:
 		return
+	if world.shortcut:
+		world.shortcut.batch_parts()
 	var counts := MeshBatcher.batch(world, 64.0, true)
 	print("mesh batching: %d primitives -> %d batches" % [counts["sources"], counts["batches"]])
 

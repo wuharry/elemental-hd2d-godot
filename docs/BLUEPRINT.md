@@ -58,6 +58,7 @@ src/combat/elements.gd、element_queue.gd：純邏輯（RefCounted，不碰節�
 - 場景用程式組出來，不是手寫 `.tscn`。原因：agent 手寫 `.tscn` 容易把 `ext_resource`／UID 弄壞。要讓 Harvey 在編輯器調整的參數，用 `@export` 放在腳本上。
 - 依賴方向只能往下：`main` → `world`／`player`／`ui` → `combat`。`combat` 不准認識任何節點。
 - 預設進玩家模式。手動天象控制、跳圖和指定開場只在 Debug 版由 `main` 啟用。互動驗收加 `--dev`，自動截圖加 `--capture`。Release 忽略這些參數。環境效果、法術與過圖照常運作。詳見[開發與玩家功能分界](design/adventure_roadmap.md)。
+- [回程捷徑](design/world_routes.md)的永久狀態由 `Player.routes` 持有，`Scenes.make()` 套用至兩端的 `SceneDef`。靜態門框隨場景合批，`ShortcutMachine` 的閘門、吊籠、鏈條與絞盤各自合批。過場期間暫停戰鬥與操作，結束時回到 y = 0。
 - 新增物件的流程：在對應 Builder 加一個函式 → 在對應 `*_scene.gd` 的資料或 `populate()` 加一筆 → 跑截圖驗收。
 - 場景清單在 `Scenes.LIST`，共用地形／路徑定義在 `SceneDef`。場景光影差異仍只放在 `TimeOfDay.PRESETS.scene_overrides`，不在場景檔各寫一套。
 - 合併網格必須保留原始像素座標、材質、風動中心、陰影模式、碰撞和動畫。`--no-batching` 可拍原始網格作比較。樹冠遮擋使用 `foliage_reveal.gdshaderinc` 的像素格鏤空，不用半透明，且不改陰影輪廓。
@@ -96,11 +97,11 @@ godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒�
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
-godot --headless --path . --script res://tests/river_route_test.gd # 五區可達性與地圖邊界
+godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
+godot --headless --path . --script res://tests/river_route_test.gd # 十區出口與地圖邊界，含開通後的四個端點
 godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
 godot --headless --path . --script res://tests/style_test.gd      # 場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
 godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後幾何與材質資料
-godot --headless --path . --script res://tests/adventure_route_test.gd # 村莊一路互動走到熔岩礦坑再折返
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd # 村莊四季、雨天濕地與角色 3D 光照
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd -- --dev # 驗收快捷鍵與截圖鎖定

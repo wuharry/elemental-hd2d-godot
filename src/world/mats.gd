@@ -363,3 +363,11 @@ static func batched_foliage(tex_name: String = "leaves") -> ShaderMaterial:
 	m.set_shader_parameter("batched", true)
 	_cache[key] = m
 	return m
+
+
+static func waterfall() -> ShaderMaterial:
+	if not _cache.has("waterfall"):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/waterfall.gdshader")
+		_cache["waterfall"] = m
+	return _cache["waterfall"]

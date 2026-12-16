@@ -870,11 +870,11 @@ static func townhouse(pos: Vector2, seed_value: int, plaster: Color, roof: Color
 		"roof_tint": roof, "plaster": plaster, "seed": seed_value}
 
 
-static func clock_tower() -> Node3D:
+static func clock_tower(snowy := false) -> Node3D:
 	var root := castle_tower(3.0, 4.5)
 	var trim := Mats.tri("planks", TIMBER)
 	var slate := Mats.tri("roof", Color("#36757a"))
-	var snow := Mats.tri("snow") if leaf_snow else null
+	var snow := Mats.tri("snow") if snowy else null
 	Build.box(root, Vector3(2.45, 2.3, 2.45), Vector3(0, 5.5, 0), paint(CREAM))
 	for k in 4:
 		var face := Node3D.new()
@@ -890,7 +890,62 @@ static func clock_tower() -> Node3D:
 	for i in 7:
 		var size := 3.5 - i * 0.48
 		Build.box(root, Vector3(size, 0.32, size), Vector3(0, 6.8 + i * 0.32, 0), slate)
-		if leaf_snow:
+		if snowy:
 			Build.box(root, Vector3(size + 0.03, 0.1, size + 0.03), Vector3(0, 7.01 + i * 0.32, 0), snow)
+	for side: float in [-1, 1]:
+		var x := 1.43 * side
+		Build.box(root, Vector3(0.64, 2.2, 0.64), Vector3(x, 5.77, 1.36), paint(SAND_TRIM))
+		Build.box(root, Vector3(0.28, 0.72, 0.08), Vector3(x, 5.93, 1.69), Mats.lamp_glow())
+		for i in 4:
+			var w := 0.94 - i * 0.21
+			Build.box(root, Vector3(w, 0.32, w), Vector3(x, 7.04 + i * 0.32, 1.36), slate)
+		Build.box(root, Vector3(0.1, 0.63, 0.1), Vector3(x, 8.43, 1.36), Mats.metal(GOLD))
 	Build.box(root, Vector3(0.16, 0.95, 0.16), Vector3(0, 9.15, 0), Mats.metal(GOLD))
+	# 夜晚從山道仍能辨認鐘面和指針。
+	Build.warm_light(root, Vector3(0, 6.0, 2.52), 1.4, 3.3)
+	return root
+
+
+## 山道缺口下的遠景只露屋脊和鐘面，塔身沿用廣場實際尺寸與朝向。
+static func clock_valley() -> Node3D:
+	var root := Node3D.new()
+	var tower := clock_tower()
+	tower.position = Vector3(-1.0, 0, 0.3)
+	root.add_child(tower)
+	Build.box(root, Vector3(17, 0.5, 22), Vector3(0, -0.24, -4.5), Mats.tri("cobble"))
+	# 兩岸退成階狀，遠處的樹梢遮住台地切口。
+	var rock := Mats.tri("stone_wall", Color("#7e8586"))
+	var moss := Mats.tri("grass_ground", Color("#87ab8b"))
+	for i in 9:
+		var x := (i - 4) * 1.9
+		var h := 3.8 + 0.65 * (i * 5 % 4)
+		var z := -12.9 + (i * 7 % 3)
+		Build.box(root, Vector3(1.94, h, 6.2), Vector3(x, h * 0.5, z), rock)
+		Build.box(root, Vector3(1.94, 0.27, 6.23), Vector3(x, h, z), moss)
+		var pine := TreeBuilder.conifer(531 + i, 0.8 + i % 4 * 0.16, Color("#87a89a"))
+		pine.position = Vector3(x, h, z + 1.2)
+		root.add_child(pine)
+	for s: float in [-1, 1]:
+		for i in 6:
+			var h := 3.5 + 0.55 * ((i * 7 + int(s)) % 5)
+			var p := Vector3(s * 7.9, h, -7.5 + i * 2.4)
+			Build.box(root, Vector3(1.8, h, 2.5), p - Vector3.UP * h * 0.5, rock)
+			var tree := TreeBuilder.broadleaf(422 + i, 0.85, Color("#ffd68a"), "leaves_autumn")
+			tree.position = p
+			root.add_child(tree)
+	for i in 8:
+		var x := (4.0 + 1.05 * (i % 3)) * (1 if i % 2 else -1)
+		var z := -5.0 + floori(i / 2.0) * 3.16
+		var h := 2.9 + (i % 3) * 0.56
+		Build.box(root, Vector3(3.7, h, 2.8), Vector3(x, h / 2, z), paint(SANDSTONE))
+		Build.prism(root, Vector3(3.96, 1.92, 3.08), Vector3(x, h + 0.95, z),
+			Mats.tri("roof", Color("#a15349") if i % 3 else Color("#455575")))
+		Build.box(root, Vector3(0.5, 1.48, 0.52), Vector3(x + 1, h + 1.31, z), Mats.tri("brick"))
+		for dx: float in [-1.1, 0, 1.1]:
+			Build.box(root, Vector3(0.51, 0.72, 0.1), Vector3(x + dx, h - 0.8, z + 1.4), Mats.lamp_glow())
+	for i in 9:
+		var h := 0.4 if i % 3 else 0.9
+		Build.box(root, Vector3(1.88, h, 0.52), Vector3((i - 4) * 1.88, 7.4 + h * 0.5, 6.22), rock)
+		if i % 3 == 0:
+			Build.box(root, Vector3(1.94, 0.12, 0.55), Vector3((i - 4) * 1.88, 7.4 + h, 6.22), moss)
 	return root

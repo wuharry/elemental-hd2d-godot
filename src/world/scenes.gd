@@ -7,11 +7,12 @@ extends RefCounted
 const LIST := ["village", "forest", "frost_pass", "snow", "cavern_entry", "dungeon", "lava_mine", "market", "plaza", "falls"]
 
 
-static func make(id: String, season: String = "summer") -> SceneDef:
+static func make(id: String, season: String = "summer", routes: WorldRoutes = null) -> SceneDef:
 	var script: Script = load("res://src/world/scenes/%s_scene.gd" % id)
 	var def: SceneDef = script.new()
 	if def.supports_seasons and SceneDef.SEASONS.has(season):
 		def.apply_season(season)
+	def.apply_routes(routes)
 	return def
 
 

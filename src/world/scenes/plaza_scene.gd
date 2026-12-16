@@ -9,6 +9,7 @@ func _init() -> void:
 	player_start = Vector3(3.0, 0, -0.4)
 	summer_greenery = Color("#cee59c")
 	river_side = -1
+	define_shortcut(WorldRoutes.LIFT, Vector2(-4, -3))
 	river_crossing("go_village", -10)
 	river_crossing("go_market", 12)
 	interactions["go_falls"] = Vector2(-22.6, 1)
@@ -33,21 +34,26 @@ func can_grow(p: Vector2) -> bool:
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	TownPieces.street_gate(w, "go_falls", 90, Color("#419b9b"))
-	w.place(TownPieces.paving(Vector2(12, 10), 42), Vector2.ZERO)
+	# 留出鐘塔前的井口，鋪面不跨過中空井道。
+	w.place(TownPieces.paving(Vector2(12, 7.5), 42), Vector2(0, 1.25))
+	w.place(TownPieces.paving(Vector2(7.45, 2.0), 53), Vector2(2.25, -3.9))
 	w.place(TownPieces.fountain(), Vector2.ZERO)
 	for side: float in [-1, 1]:
 		w.add_child(AmbientLife.splash(Vector3(0.9 * side, 0.49, 0), 0.18))
-		w.place(TownPieces.festival_pole(3.4, int(2 + side)), Vector2(side * 2.5, -2.8))
-	w.place(TownPieces.bunting(5, 4), Vector2(-2.5, -2.8), 0, 3.28)
-	w.place(TownPieces.clock_tower(), Vector2(-4.1, -4.9))
+		w.place(TownPieces.festival_pole(3.4, int(2 + side)), Vector2(0.75 + side * 2.5, -2.8))
+	w.place(TownPieces.bunting(5, 4), Vector2(-1.75, -2.8), 0, 3.28)
+	w.place(TownPieces.clock_tower(season == "winter"), Vector2(-4, -6.5))
+	w.place(TownPieces.paving(Vector2(3.6, 0.65), 56), Vector2(-4, -2.42))
 	for i in 8:
 		var a := TAU * i / 8 + PI / 8
 		w.place(TownPieces.bollard(), Vector2.from_angle(a) * 2.65)
 	for side: float in [-1, 1]:
 		for z: float in [-3.7, 4.1]:
+			if side < 0 and z < 0:
+				continue
 			w.place(TownPieces.lantern_post(2.6), Vector2(side * 5, z))
 			w.place(TownPieces.planter(1.6, int(z + 10), true), Vector2(side * 3.4, z))
-		w.place(TownPieces.bench(2), Vector2(side * 5.5, -1.7), -90 * side)
+		w.place(TownPieces.bench(2), Vector2(side * 6.55, -1.7), -90 * side)
 		w.place(TownPieces.banner_post(Color("#408b97")), Vector2(side * 7, 3))
 		for x: float in [3, 9, 14]:
 			season_tree(w, Vector2(side * x, 14.5), 1.05, Color("#ddeca2"))

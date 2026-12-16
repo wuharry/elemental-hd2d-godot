@@ -5,6 +5,7 @@ extends Node3D
 ## 場景檔只透過這裡的 place／tree／scatter 等方法放東西，不直接碰算繪設定。
 
 var def: SceneDef
+var shortcut: ShortcutMachine
 var rng := RandomNumberGenerator.new()
 ## 以下清單由 populate 過程累積，最後一次處理。
 var flower_spots: Array[Vector3] = []
@@ -26,6 +27,9 @@ func _ready() -> void:
 	for cfg in def.houses:
 		_house(cfg)
 	def.populate(self)
+	if not def.shortcut_id.is_empty():
+		shortcut = ShortcutMachine.new()
+		place(SetPieces.shortcut(def, shortcut), def.threshold)
 	if def.river_side != 0:
 		TownPieces.riverside(self)
 	add_child(FoliageField.build(def, flower_spots))

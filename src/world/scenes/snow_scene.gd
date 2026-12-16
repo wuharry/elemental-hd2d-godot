@@ -91,6 +91,7 @@ func populate(w: GameWorld) -> void:
 	# --- 東岸：鑿石洞窟門廊與地底暖火預告 ---
 	w.place(SetPieces.rock_cliff(20.0, 7.2, 21, Color("#8890a6"), true), Vector2(40.5, -8.2))
 	w.place(SetPieces.decorative_stairs(4.4, 5, true), Vector2(33.5, -6.2), 8.0)
+	w.place(SetPieces.aqueduct(7, true), Vector2(33.65, -4.8), 3.5)
 	w.place(SetPieces.portcullis_gate(3.0, 3.2), Vector2(CAVERN_DOOR.x, -7.0))
 	w.place(SetPieces.brazier(), Vector2(CAVERN_DOOR.x - 2.8, -6.6))
 	w.place(SetPieces.brazier(), Vector2(CAVERN_DOOR.x + 2.8, -6.6))

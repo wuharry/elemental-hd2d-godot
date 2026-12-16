@@ -7,9 +7,13 @@ godot --path .          # 玩家模式，WASD 移動、1–4 加元素、F 融�
 godot --path . -- --dev # Debug 版開啟天象鈕及開發快捷鍵，本次進度不存檔
 godot --path . -- --dev --scene=forest --season=autumn --weather=rain
 godot --path . -- --dev --physical --scene=forest --pos=23.3,-3.1
+godot --path . -- --dev --scene=cavern_entry --pos=9.5,-8.65
+godot --path . -- --dev --scene=dungeon --pos=16,9.35
 ```
 
 平常從村莊開始，走到出口點互動鍵或按 E 換區。光影、雨雪和《降雨》照常生效。自然日夜、隨機天氣和自動換季仍在規劃中。
+
+[兩條回程捷徑](docs/design/world_routes.md)都能從深處開通。在寒崖前庭沿紫晶旁的引水槽找到水閘，或從地下城南廊往東找垂下的銅鏈。按 E 或點互動鍵啟動機關，等水流改道或鐵柵升起，再按一次出發。古梯通往螢光瀑谷，吊籠直達鐘塔廣場。所有職業都能往返，玩家存檔記住已開的路。
 
 從出生點往左上走，噴泉北側有間掛金色短袍招牌的「月梭服飾店」。門前按 E 或點「服飾店」，即可換髮型、頭飾和衣物。左右轉身、試走看背影，按「套用」保存，按「取消」或 Esc 保留原造型。
 

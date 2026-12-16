@@ -24,6 +24,12 @@ var player_start := Vector3.ZERO
 var interactions: Dictionary = {}
 ## 狹窄入口可指定沿路往場內的方向，其他入口預設朝出生點。
 var entry_directions: Dictionary[String, Vector2] = {}
+## 捷徑的門檻（面朝 +Z），互動與落地在門外。吊籠井下挖，仍保留防墜碰撞。
+var shortcut_id := ""
+var threshold := Vector2.ZERO
+var shortcut_target := ""
+var shortcut_open := false
+var shaft := Rect2()
 ## 元素 ID → 祭壇前的可互動站位（XZ）。
 var element_altars: Dictionary[int, Vector2] = {}
 ## 訓練場資料；由 SpellRuntime 建立有狀態的木樁與控制台。
@@ -71,6 +77,32 @@ var ambient := {"dust": true, "fireflies": true, "clouds": true, "birds": 5, "sn
 ## 場景的光影微調以 id 對應 TimeOfDay.PRESETS.scene_overrides，不在這裡另放數值。
 
 
+func define_shortcut(key: String, edge: Vector2, inward := Vector2.DOWN) -> void:
+	shortcut_id = key
+	threshold = edge
+	var ends: Array = WorldRoutes.LINKS[key]
+	assert(id in ends)
+	shortcut_target = ends[1] if id == ends[0] else ends[0]
+	entry_directions["go_" + shortcut_target] = inward
+	if key == WorldRoutes.LIFT:
+		shaft = Rect2(edge - Vector2(2, 2), Vector2(4, 2))
+
+
+func apply_routes(routes: WorldRoutes) -> void:
+	if shortcut_id.is_empty():
+		return
+	var point := threshold + Vector2(0, 0.85)
+	var unlock := "unlock_" + shortcut_id
+	var travel := "go_" + shortcut_target
+	interactions.erase(unlock)
+	interactions.erase(travel)
+	shortcut_open = routes != null and routes.is_open(shortcut_id)
+	if shortcut_open:
+		interactions[travel] = point
+	elif id == WorldRoutes.LINKS[shortcut_id][0]:
+		interactions[unlock] = point
+
+
 ## 套用季節設定（支援四季的場景覆寫此函式）。預設保持夏季基準。
 func apply_season(season_name: String) -> void:
 	if SEASONS.has(season_name):
@@ -79,7 +111,7 @@ func apply_season(season_name: String) -> void:
 
 ## 這個點是不是空洞（河、裂谷、水道、室外）。空洞不鋪地、不能走、不長草。
 func is_void(p: Vector2) -> bool:
-	return river_side != 0 and absf(p.y - river_center()) < 4.0
+	return shaft.has_point(p) or (river_side != 0 and absf(p.y - river_center()) < 4.0)
 
 
 ## 南北兩岸共用八公尺寬河道。場景分界在橋心，兩端各多留一公尺供互動。

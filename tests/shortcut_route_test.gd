@@ -1,0 +1,218 @@
+extends SceneTree
+## 用實際互動資料量路程，再從機關前沿路走，鍵盤與觸控各走一趟。
+var passed := 0
+var failed := 0
+var main: Node
+var player: Player
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+		printerr("FAIL: ", message)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _graph(mask: int) -> void:
+	var flags := WorldRoutes.new()
+	if mask & 1:
+		flags.unlock("sluice", "cavern_entry")
+	if mask & 2:
+		flags.unlock("lift", "dungeon")
+	var graph := {}
+	var edges := 0
+	for id: String in Scenes.LIST:
+		var def := Scenes.make(id, "summer", flags)
+		var links := []
+		for action: String in def.interactions:
+			if action.begins_with("go_"):
+				links.append(action.trim_prefix("go_"))
+			if action in ["to_village", "to_altar"]:
+				links.append("forest" if action == "to_altar" else "village")
+		graph[id] = links
+		edges += links.size()
+	_check(edges == [22, 24, 24, 26][mask], "路網 %d 連接數" % mask)
+	var queue := ["plaza"]
+	var distance := {"plaza": 0}
+	while not queue.is_empty():
+		var id: String = queue.pop_front()
+		for next: String in graph[id]:
+			_check(graph[next].has(id), "%s 可以回到 %s" % [next, id])
+			if not distance.has(next):
+				distance[next] = distance[id] + 1
+				queue.append(next)
+	_check(distance.size() == 10, "路網 %d 十區連通" % mask)
+	_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
+
+
+func _profile() -> void:
+	var path := "user://route_test_%s.json" % Time.get_ticks_usec()
+	var other := Player.new()
+	root.add_child(other)
+	_check(MageProfile.save(player, path) == OK and MageProfile.restore(other, path)
+		and other.routes.export_data() == {"lift": true, "sluice": true}, "兩個獨立解鎖一起存讀")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	data.outfit.hair = "braids"
+	for version in [1, 2, 3]:
+		data.version = version
+		data.routes = {"lift": true, "sluice": "false", "rail": true}
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(data))
+		file.close()
+		_check(MageProfile.restore(other, path) and other.routes.export_data() == ({"lift": true} if version == 3 else {}),
+			"v%d 重讀清除舊進度，不接受字串、未知路線或舊版夾帶的旗標" % version)
+		if version >= 2:
+			_check(other.outfit.hair == "braids", "v%d 已有的造型仍然保留" % version)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	other.free()
+
+
+func _use(touch: bool) -> void:
+	for down: bool in [true, false]:
+		if touch:
+			var e := InputEventScreenTouch.new()
+			e.position = root.get_visible_rect().size - Vector2(165, 81)
+			e.index = 2
+			e.pressed = down
+			root.push_input(e, true)
+		else:
+			var e := InputEventKey.new()
+			e.physical_keycode = KEY_E
+			e.keycode = KEY_E
+			e.pressed = down
+			root.push_input(e)
+
+
+func _walk(point: Vector2) -> void:
+	for i in 190:
+		var p := Vector2(player.position.x, player.position.z)
+		if p.distance_to(point) < 0.68:
+			break
+		player.move_input = p.direction_to(point).rotated(player.camera_yaw)
+		await physics_frame
+	player.move_input = Vector2.ZERO
+	await _frames(4)
+	_check(Vector2(player.position.x, player.position.z).distance_to(point) < 0.79, "走到 %s 的門前 %s，實際 %s" % [main.world.def.id, point, player.position])
+
+
+func _locked(key: String, deep: String, near: String) -> void:
+	main.switch_scene(near)
+	await _frames(3)
+	var def: SceneDef = main.world.def
+	main._place_player(def.threshold + Vector2(0, 0.94))
+	await _frames(3)
+	_check(main._nearest_interaction() == "" and not def.interactions.has("go_" + deep)
+		and not player.routes.unlock(key, near), near + " 無法從外側開門")
+	_check(main.world.shortcut.bars.visible and main.world.shortcut.lock_body.collision_layer != 0
+		and player.test_move(player.transform, Vector3.FORWARD * 0.8), near + " 柵門與碰撞一致")
+	_use(false)
+	_use(true)
+	main._travel_to_scene(deep)
+	_check(main.world.def.id == near and not player.routes.is_open(key), near + " 不得逆向穿越")
+
+
+func _cross(target: String, touch: bool) -> void:
+	var origin: String = main.world.def.id
+	var action := "go_" + target
+	_check(main._nearby_action == action and main.hud._via_shortcut, origin + " 亮起過圖提示 " + action)
+	if main._nearby_action != action:
+		return
+	_use(touch)
+	_check(main._gate_charging and paused and not main.hud.visible, origin + " 進入過場並凍結戰鬥")
+	var timeout := create_timer(5.0)
+	var altitude := {}
+	var on_platform := true
+	while main._gate_charging and timeout.time_left > 0:
+		var id: String = main.world.def.id
+		if not altitude.has(id):
+			main.interact()
+			_use(not touch)
+		if absf(player.position.y) > 0.25 and main.world.def.shortcut_id == "lift":
+			on_platform = on_platform and is_equal_approx(player.position.y, main.world.shortcut.cage.position.y + 0.07)
+		altitude[id] = maxf(altitude.get(id, 0.0), absf(player.position.y))
+		await process_frame
+	_check(altitude.get(origin, 0.0) > 0.7 and altitude.get(target, 0.0) > 0.7, "兩端都有升降或上下階梯的高度變化")
+	if origin in ["dungeon", "plaza"]:
+		_check(on_platform, "升降期間腳底始終跟著吊籠")
+	_check(not main._gate_charging and not paused and main.hud.visible, "過場收尾恢復操作")
+	if paused:
+		paused = false
+	await _frames(6)
+	var def: SceneDef = main.world.def
+	_check(def.id == target, "從 %s 到達 %s，快速連點不折返" % [origin, target])
+	if def.id != target:
+		return
+	var p := Vector2(player.position.x, player.position.z)
+	var back := "go_" + origin
+	_check(def.interactions.has(back) and p.distance_to(def.interactions[back]) > main.INTERACTION_RADIUS
+		and main._nearest_interaction().is_empty(), target + " 離開所有互動圈")
+	var free := 0
+	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		if not player.test_move(player.transform, dir * 0.35):
+			free += 1
+	_check(free >= 3 and not def.is_void(p) and absf(player.position.y) < 0.04, target + " 落點可通行 " + str(p))
+	_check(main.world.shortcut.signal_lamp.visible and not main.world.shortcut.bars.visible
+		and main.world.shortcut.lock_body.collision_layer == 0, target + " 開通後外觀與碰撞一致")
+	if def.supports_seasons:
+		var pos := player.position
+		main.set_season("winter" if main.current_season != "winter" else "spring")
+		await _frames(4)
+		_check(main.world.def.interactions.has(back) and not main.world.shortcut.bars.visible
+			and player.position.distance_to(pos) < 0.05, target + " 換季仍開通且位置不變")
+	if main.world.def.interactions.has(back):
+		await _walk(main.world.def.interactions[back])
+
+
+func _round_trip(key: String, deep: String, near: String, start: Vector2) -> void:
+	await _locked(key, deep, near)
+	main.switch_scene(deep)
+	main._place_player(start)
+	await _frames(4)
+	var action := "unlock_" + key
+	var def: SceneDef = main.world.def
+	_check(def.interactions.has(action) and not def.interactions.has("go_" + near), deep + " 初次僅能開機關")
+	if not def.interactions.has(action):
+		return
+	await _walk(def.interactions[action])
+	var touch := key == "lift"
+	_use(touch)
+	_check(player.routes.is_open(key) and main.world.shortcut.opening, deep + " 解鎖並播放機關動畫")
+	for i in 4:
+		_use(not touch)
+		await _frames(4)
+	await _frames(31)
+	_check(main.world.def.id == deep and not main.world.shortcut.opening and not main.world.shortcut.bars.visible
+		and not def.interactions.has(action), deep + " 按完開關不自動過圖")
+	_check(not player.routes.unlock(key, deep), deep + " 不能重複領取進度")
+	if key == "sluice":
+		_check(main.world.shortcut.stream.position.x < -2.9 and not player.routes.is_open("lift"), "水改走側槽，不連動吊籠")
+	await _cross(near, not touch)
+	await _cross(deep, touch)
+
+
+func _run() -> void:
+	for mask in 4:
+		_graph(mask)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	player = main.player
+	player.accept_keyboard = false
+	await _frames(5)
+	_check(not main._persist_profile, "自動測試不碰玩家檔")
+	player.set_physical_enabled(false)
+	await _round_trip("sluice", "cavern_entry", "falls", Vector2(8, -1.2))
+	player.set_physical_enabled(true)
+	await _round_trip("lift", "dungeon", "plaza", Vector2(6, 11.5))
+	_profile()
+	print("shortcuts: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed else 0)

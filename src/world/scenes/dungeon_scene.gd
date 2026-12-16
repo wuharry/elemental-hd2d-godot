@@ -14,6 +14,7 @@ const MOSS := [
 func _init() -> void:
 	id = "dungeon"
 	title = "地下城大廳"
+	define_shortcut(WorldRoutes.LIFT, Vector2(16, 8))
 	player_start = Vector3(0.0, 0.0, 1.2)
 	interactions = {"go_cavern_entry": Vector2(0.0, 16.0), "go_lava_mine": Vector2(0.0, -16.8)}
 	env_props = [
@@ -57,7 +58,7 @@ func _init() -> void:
 
 
 func is_void(p: Vector2) -> bool:
-	if absf(p.x) > HALL.x or absf(p.y) > HALL.y:
+	if super.is_void(p) or absf(p.x) > HALL.x or absf(p.y) > HALL.y:
 		return true
 	# 東西向主水渠
 	if p.y > 3.0 and p.y < 5.0:
@@ -107,7 +108,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.broken_pillar(2), Vector2(6.5, 14.8), 200.0)
 	w.place(SetPieces.broken_pillar(3), Vector2(23.0, 14.2), 110.0)
 	w.place(SetPieces.broken_pillar(4), Vector2(-12.5, 8.2), 65.0)
-	w.place(SetPieces.broken_pillar(5), Vector2(12.5, 8.4), 145.0)
+	w.place(SetPieces.broken_pillar(5), Vector2(11.6, 8.4), 145.0)
 
 	# 中央天光水晶祭壇與暖火盆陣列
 	w.place(SetPieces.dais(4.6), Vector2(0.0, -5.2))
@@ -146,6 +147,10 @@ func populate(w: GameWorld) -> void:
 	for c in [Vector3(-6.0, 4.8, -7.5), Vector3(6.5, 5.5, -4.5), Vector3(-16.5, 4.2, 1.5), Vector3(17.5, 4.0, 0.8), Vector3(-2.5, 6.0, -13.5), Vector3(-24.0, 4.8, 9.5), Vector3(24.5, 5.2, 9.0)]:
 		w.place(SetPieces.chain(c.y), Vector2(c.x, c.z), w.rng.randf() * 90.0, 10.2)
 
+	# 從東橋與南廊都能看到井邊成對的燭台。
+	for side: float in [-1, 1]:
+		w.place(SetPieces.candles(54 + int(side)), threshold + Vector2(side * 2.2, 0.65))
+	w.place(SetPieces.puddle(Vector2(2.1, 1.0)), threshold + Vector2(0.3, 1.4), -12)
 	# 西翼石棺墓室與東翼銅齒輪機關迴廊
 	w.place(SetPieces.sarcophagus(0.18), Vector2(-26.5, -8.5), 90.0)
 	w.place(SetPieces.sarcophagus(-0.14), Vector2(-26.5, -3.2), 90.0)
@@ -184,7 +189,7 @@ func populate(w: GameWorld) -> void:
 	while placed < 28 and tries < 1200:
 		tries += 1
 		var p := Vector2(w.rng.randf_range(-29.5, 29.5), w.rng.randf_range(-17.0, 17.0))
-		if near_void(p, 1.0) or path_at(p) > 0.1 or p.distance_to(Vector2(0, -5.2)) < 4.5 or p.distance_to(Vector2(21.5, -7.5)) < 4.0:
+		if p.distance_to(threshold) < 4.0 or near_void(p, 1.0) or path_at(p) > 0.1 or p.distance_to(Vector2(0, -5.2)) < 4.5 or p.distance_to(Vector2(21.5, -7.5)) < 4.0:
 			continue
 		w.place(PropBuilder.rock(w.rng.randi(), w.rng.randf_range(0.5, 1.05)), p, w.rng.randf() * 360.0)
 		placed += 1

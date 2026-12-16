@@ -26,11 +26,11 @@ static func water_fill(rect: Rect2, level: float, flow: Vector2, deep: Color = C
 
 
 ## 瀑布：原點在底部中央，面朝 +Z。meta "splash" 是水花位置（local）。
-static func waterfall(width: float, height: float, top_tex: String = "grass_ground") -> Node3D:
+static func waterfall(width: float, height: float, top_tex: String = "grass_ground", curtain_width: float = 0.0) -> Node3D:
 	var root := Node3D.new()
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/waterfall.gdshader")
-	var fall := Build.box(root, Vector3(width, height, 0.3), Vector3(0, height * 0.5, 0), m)
+	# 瀑谷東半幅由水閘控制。其他瀑布一律鋪滿。
+	var span := curtain_width if curtain_width > 0.0 else width
+	var fall := Build.box(root, Vector3(span, height, 0.3), Vector3((span - width) * 0.5, height * 0.5, 0), Mats.waterfall())
 	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# 瀑布頂與兩側的岩石，後面墊一整塊崖壁
 	var rock := Mats.tri("stone_wall", Color("#9a968c"), 0.95, 1.5)
@@ -910,4 +910,151 @@ static func lava_light(light_range: float = 13.0, energy: float = 5.0) -> Node3D
 	light.set("base_energy", energy)
 	light.set("flicker", 0.1)
 	root.add_child(light)
+	return root
+
+
+## 兩端共用銅包角、菱形燈與一座可升起的柵門。活動件獨立於靜態拱門。
+static func shortcut(def: SceneDef, machine: ShortcutMachine) -> Node3D:
+	var root := Node3D.new()
+	var lift := def.shortcut_id == WorldRoutes.LIFT
+	var brass := Mats.metal(Color("#ffd182"))
+	var wrought := Mats.metal(Color("#654457"))
+	var trim := Mats.tri("roof", Color("#ac9a80") if lift else Color("#91b5b5"))
+	var stone := Mats.tri("stone_wall", Color("#978389") if lift else Color("#798a95"))
+	var snow := def.season == "winter"
+	var tall := 3.12 if lift else 3.55
+	for sign_x: float in [-1, 1]:
+		var x := sign_x * 1.54
+		Build.box(root, Vector3(0.62, tall, 0.72), Vector3(x, tall * 0.5, -0.14), stone)
+		Build.collider(root, Vector3(0.7, 3, 0.88), Vector3(x, 1.5, -0.14))
+		for y: float in [0.22, tall - 0.34]:
+			Build.box(root, Vector3(0.8, 0.44, 0.84), Vector3(x, y, -0.14), trim)
+			Build.box(root, Vector3(0.84, 0.08, 0.87), Vector3(x, y + 0.12, -0.14), brass)
+		Build.box(root, Vector3(0.35, tall - 0.94, 0.12), Vector3(x, tall * 0.49, 0.24), wrought)
+		var lamp := Vector3(x, 1.64, 0.48)
+		Build.box(root, Vector3(0.32, 0.48, 0.32), lamp, Mats.emissive(Color("#ffb445"), 2.5))
+		for dy: float in [-0.28, 0.28]:
+			Build.box(root, Vector3(0.44, 0.12, 0.45), lamp + Vector3.UP * dy, brass)
+		for dx: float in [-0.145, 0.145]:
+			Build.box(root, Vector3(0.045, 0.48, 0.045), lamp + Vector3(dx, 0, 0.15), wrought)
+		Build.warm_light(root, lamp + Vector3(0, 0, 0.22), 2.3, 4.8)
+	Build.box(root, Vector3(3.96, 0.44, 1.02), Vector3(0, tall, -0.22), trim)
+	Build.box(root, Vector3(4.12, 0.15, 1.14), Vector3(0, tall + 0.27, -0.22), stone)
+	if snow:
+		Build.box(root, Vector3(4.16, 0.12, 1.17), Vector3(0, tall + 0.39, -0.22), Mats.tri("snow"))
+	for i in range(-3, 4):
+		Build.box(machine.bars, Vector3(0.105, 2.7, 0.12), Vector3(0.34 * i, 1.35, 0.09), wrought)
+	for y: float in [0.4, 1.78, 2.57]:
+		Build.box(machine.bars, Vector3(2.56, 0.12, 0.15), Vector3(0, y, 0.1), brass)
+	Build.box(machine.bars, Vector3(0.57, 0.57, 0.18), Vector3(0, 1.1, 0.18), brass, Vector3(0, 0, 45))
+	Build.box(machine.bars, Vector3(0.15, 0.28, 0.1), Vector3(0, 1.1, 0.28), wrought)
+	machine.lock_body = Build.collider(root, Vector3(2.55, 2.7, 0.36), Vector3(0, 1.35, 0.18))
+	machine.wheel = gear(0.51, 0.18, Color("#e8ad63"), 0.0)
+	machine.wheel.rotation_degrees.x = 90
+	machine.wheel.position = Vector3(0, tall, 0.35) if lift else Vector3(1.56, 0.89, 0.52)
+	var hub := machine.wheel.position
+	Build.box(root, Vector3(0.27, 0.27, 0.56), hub - Vector3(0, 0, 0.22), wrought)
+	machine.add_child(machine.wheel)
+	Build.box(machine.signal_lamp, Vector3(0.31, 0.31, 0.19), hub + Vector3(0, 0, 0.24), Mats.emissive(Color("#fff1a5"), 2.2), Vector3(0, 0, 45))
+	if lift:
+		_hoist(root, machine, def.id == "dungeon", brass, wrought)
+	else:
+		_wet_stairs(root, machine, def.id == "falls", trim, stone)
+	machine.setup(def)
+	root.add_child(machine)
+	return root
+
+
+static func _hoist(root: Node3D, machine: ShortcutMachine, underground: bool, brass: Material, iron: Material) -> void:
+	var timber := Mats.tri("planks", Color("#b57e59"))
+	var recess := Mats.tri("brick", Color("#403953"))
+	# 井道向下延伸，吊籠與載重鏈在玩家登上後同步升降。
+	Build.box(root, Vector3(3.84, 8.8, 0.24), Vector3(0, -1.26, -1.95), recess)
+	Build.box(root, Vector3(3.9, 0.26, 1.92), Vector3(0, -5.6, -1), iron)
+	for s: float in [-1, 1]:
+		Build.box(root, Vector3(0.4, 8.4, 1.8), Vector3(s * 1.72, -1.12, -1.03), recess)
+		Build.box(root, Vector3(0.14, 8.4, 0.14), Vector3(s * 1.45, -1.1, -0.8), brass)
+		Build.box(machine.cage, Vector3(0.15, 2.42, 0.13), Vector3(s * 1.02, 1.24, -0.4), brass)
+		for y: float in [0.18, 0.84, 2.32]:
+			Build.box(machine.cage, Vector3(0.13, 0.12, 1.5), Vector3(s * 1.02, y, -0.95), iron)
+		# 黃銅長鏈上穿天花板。鐘樓一端繞過短絞盤。
+		var length := 26 if underground else 10
+		for i in range(-1, length + 1):
+			var width := 0.08 if i % 2 else 0.18
+			var link := Vector3(s * 0.79, 2.54 + i * 0.29, -0.77)
+			Build.box(machine.chains, Vector3(width, 0.3, 0.25 - width), link, brass)
+		Build.box(root, Vector3(0.52, 0.5, 0.54), Vector3(s * 0.79, 2.58 + length * 0.29, -0.77), iron)
+		if not underground:
+			Build.box(root, Vector3(0.24, 0.24, 1.26), Vector3(s * 0.79, 5.48, -1.42), brass)
+	if not underground:
+		Build.box(root, Vector3(2.28, 0.14, 0.22), Vector3(0, 5.48, -0.77), brass)
+	for i in 6:
+		Build.box(machine.cage, Vector3(2.24, 0.18, 0.255), Vector3(0, -0.034, -0.26 - i * 0.264), timber)
+	Build.box(machine.cage, Vector3(2.32, 0.14, 0.15), Vector3(0, 0, -0.115), brass)
+	Build.box(machine.cage, Vector3(2.26, 0.16, 1.5), Vector3(0, 2.4, -0.96), timber)
+	for i in range(-3, 4):
+		Build.box(machine.cage, Vector3(0.08, 2.45, 0.08), Vector3(i * 0.34, 1.18, -1.66), brass)
+	for y: float in [0.73, 2.29]:
+		Build.box(machine.cage, Vector3(2.2, 0.11, 0.16), Vector3(0, y, -1.64), brass)
+	Build.warm_light(root, Vector3(0, 1.74, -0.72), 1.45, 3.2)
+	if underground:
+		for i in 3:
+			Build.box(root, Vector3(4.0 - i * 0.45, 0.28, 1.25), Vector3(0, 3.35 + i * 0.28, -1.51), recess)
+
+
+static func _wet_stairs(root: Node3D, machine: ShortcutMachine, valley: bool, trim: Material, stone: Material) -> void:
+	var wet := Mats.tri("flagstone", Color("#accbd2"), 0.26, 1.3)
+	var recess := Mats.tri("brick", Color("#373a50"))
+	Build.box(root, Vector3(2.98, 5.45, 0.3), Vector3(0, 0.98, -2.75), recess)
+	# 水幕垂在古梯外。扳閘後水流移入左槽，露出同一座石拱。
+	var height := 6.42 if valley else 3.54
+	var sheet := Build.box(machine.stream, Vector3(2.58, height, 0.18), Vector3(0, height / 2, 0.43), Mats.waterfall())
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.set_instance_shader_parameter("curtain_height", height)
+	Build.box(root, Vector3(6.0, 0.25, 2.6), Vector3(-1.46, height + 0.06, -0.76), trim)
+	Build.box(root, Vector3(0.42, height, 0.72), Vector3(-4.42, height / 2, -0.06), stone)
+	for x: float in [-4.42, -1.52, 1.4]:
+		Build.box(root, Vector3(0.51, 0.41, 2.74), Vector3(x, height + 0.1, -0.76), stone)
+		Build.box(root, Vector3(0.57, 0.11, 2.8), Vector3(x, height + 0.14, -0.76), Mats.metal(Color("#d99c54")))
+	for i in 3:
+		Build.box(root, Vector3(1.22 + 0.24 * i, 0.24, 0.78), Vector3(-1.52, height - 0.6 + 0.2 * i, -0.07), stone)
+	if valley:
+		# 位於河道上方的半截石棧與橋墩。範圍對應 falls 的第三塊 bridges。
+		Build.box(root, Vector3(4.08, 0.9, 3.0), Vector3(0.5, -0.52, 1.5), stone)
+		Build.box(root, Vector3(3.18, 2.76, 2.1), Vector3(0, 5.0, -0.95), stone)
+		for i in 6:
+			Build.box(root, Vector3(4.02, 0.12, 0.49), Vector3(0.5, -0.028, i * 0.5 + 0.25), wet)
+		for p in [Vector3(-1.36, 0.19, 1.56), Vector3(-1.36, 0.19, 2.82), Vector3(-0.24, 0.19, 2.82)]:
+			Build.box(root, Vector3(0.35, 0.52, 0.35), p, trim)
+			Build.collider(root, Vector3(0.35, 1.0, 0.35), p)
+		root.add_child(AmbientLife.splash(Vector3(-2.96, -0.25, 0.51), 2.25))
+	else:
+		Build.box(root, Vector3(3.02, 0.19, 1.06), Vector3(-3, 0.08, 0.2), wet)
+		root.add_child(AmbientLife.drips(Vector3(-3, 2.95, 0.48), Vector3(2.15, 0.1, 0.2)))
+	for i in 8:
+		var y := (i + 0.5) * (0.21 if valley else -0.21)
+		Build.box(root, Vector3(2.64, 0.23, 0.32), Vector3(0, y - 0.11, -0.16 - i * 0.32), wet)
+		Build.box(root, Vector3(2.64, 0.045, 0.055), Vector3(0, y - 0.025, -0.02 - i * 0.32), trim)
+	for s: float in [-1, 1]:
+		Build.box(root, Vector3(0.38, 5.45, 2.6), Vector3(s * 1.4, 1, -1.52), stone)
+	Build.warm_light(root, Vector3(0, 1.6, -1.36), 2.25, 3.8)
+
+
+## 道旁的山泉槽，用一對銅扣標出每節的流向。
+static func aqueduct(length: int, icy: bool) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#899da7"))
+	var brass := Mats.metal(Color("#eabe75"))
+	var lip := Mats.tri("snow", Color("#d5e2f4")) if icy else Mats.tri("roof", Color("#8bb6b6"))
+	Build.box(root, Vector3(length, 0.24, 0.84), Vector3(0, 0.57, 0), stone)
+	Build.box(root, Vector3(length, 0.09, 0.64), Vector3(0, 0.74, 0), Mats.tri("snow", Color("#489ea7"), 0.19))
+	for z: float in [-0.42, 0.42]:
+		Build.box(root, Vector3(length, 0.32, 0.18), Vector3(0, 0.78, z), stone)
+		Build.box(root, Vector3(length, 0.08, 0.2), Vector3(0, 0.96, z), lip)
+	for i in 3:
+		var x := (i - 1) * (length * 0.5 - 0.3)
+		Build.box(root, Vector3(0.53, 0.52, 0.82), Vector3(x, 0.26, 0), stone)
+		for offset: float in [-0.1, 0.1]:
+			Build.box(root, Vector3(0.09, 0.58, 1.09), Vector3(x + offset, 0.75, 0), brass)
+	Build.collider(root, Vector3(length, 1.0, 1.0), Vector3(0, 0.5, 0))
 	return root
