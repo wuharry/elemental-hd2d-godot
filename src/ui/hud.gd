@@ -15,6 +15,7 @@ const TAP_SECONDS := 0.35
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
 const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
 const HUD_ATLAS: Texture2D = preload("res://assets/ui/hud_atlas.png")
+const AWARENESS_MARKS: Texture2D = preload("res://assets/ui/awareness.png")
 const GLYPH_TILE := 19
 
 enum Glyph {
@@ -797,9 +798,9 @@ func _draw_overhead_plates() -> void:
 			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
 			_draw_label(sr.get_center(), status, 16, Color("#fff4dc"))
 
-	for enemy: Node3D in get_tree().get_nodes_in_group("elemental_enemies"):
-		var cs: CombatState = enemy.get("combat_state")
-		if cs == null or cs.health <= 0.0:
+	for enemy: ElementalEnemy in get_tree().get_nodes_in_group("elemental_enemies"):
+		var cs := enemy.combat_state
+		if not enemy.active():
 			continue
 		var at := enemy.global_position + Vector3.UP * 1.95
 		if _rig.camera.is_position_behind(at) or enemy.global_position.distance_to(_player.global_position) > 16.0:
@@ -809,7 +810,10 @@ func _draw_overhead_plates() -> void:
 			continue
 		var status := _status_label(cs)
 		var damaged := cs.health < cs.max_health or cs.shield_remaining > 0.0
-		if not damaged and status.is_empty():
+		var has_bar := damaged or not status.is_empty()
+		if enemy.notice_time > 0.0 and not cs.is_immobilized():
+			_draw_awareness(enemy, point, has_bar, vis)
+		if not has_bar:
 			continue
 		var bw := 68.0
 		var br := _snap_rect(Rect2(point.x - bw * 0.5, point.y - 6.0, bw, 12.0))
@@ -827,6 +831,34 @@ func _draw_overhead_plates() -> void:
 			_draw_label(sr.get_center(), status, 14, Color("#fff4dc"))
 
 	_draw_diegetic_icon_hints(vis)
+
+
+## 與狀態條共用螢幕座標。優先貼近頭頂，避開觸控鍵和血條。
+func _draw_awareness(enemy: ElementalEnemy, point: Vector2, has_bar: bool, vis: Rect2) -> void:
+	var tile := Vector2.ONE * GLYPH_TILE
+	var frame := int(enemy.awareness.state == EnemyAwareness.State.CHASE)
+	var src := Rect2(Vector2(frame * GLYPH_TILE, 0), tile)
+	var dst := Rect2(Vector2.ZERO, tile * 3.0)
+	var center := point + Vector2(0, -66 if has_bar else 0)
+	for offset: Vector2 in [center - point, Vector2(-63, -12), Vector2(63, -12), Vector2(-63, -66), Vector2(63, -66)]:
+		var candidate := point + offset
+		if not vis.has_point(candidate):
+			continue
+		var blocked := false
+		for w in _widgets:
+			if w.get("hidden", false):
+				continue
+			if w.has("extent"):
+				blocked = Rect2(w.c - w.extent, w.extent * 2.0).grow(28).has_point(candidate)
+			else:
+				blocked = candidate.distance_to(w.c) < w.r + 28.0
+			if blocked:
+				break
+		if not blocked:
+			center = candidate
+			break
+	dst.position = (center - dst.size * 0.5).round()
+	_canvas.draw_texture_rect_region(AWARENESS_MARKS, dst, src, Color(1, 1, 1, minf(1.0, enemy.notice_time * 6.0)))
 
 
 ## 無字像素圖示環境引導（ELEMENT_HUD.md + GAME_QUALITY 克制與引導）：

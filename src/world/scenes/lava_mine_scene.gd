@@ -32,9 +32,16 @@ func _init() -> void:
 		{"kind": "mine_cart", "pos": Vector2(18.5, -2.0), "yaw": 90.0},
 	]
 	encounters = [
-		{"kind": "ember_sentinel", "pos": Vector2(13.6, -1.4)},
-		{"kind": "stone_golem", "pos": Vector2(20.5, -5.8)},
-		{"kind": "ember_sentinel", "pos": Vector2(14.0, 8.4)},
+		# 北橋哨兵確認後才通報南橋的指揮者。岩衛留守橋頭，後備只出動一次。
+		{"kind": "ember_sentinel", "pos": Vector2(13.6, -1.4), "level": 12, "facing": Vector2.LEFT,
+			"social": "squad", "group_id": "east_bank", "role": "sentry", "report_range": 14.0,
+			"patrol": [Vector2(13.6, -1.4), Vector2(13.6, -3.3)], "dwell": 1.6},
+		{"kind": "stone_golem", "pos": Vector2(12.3, -0.7), "level": 12, "facing": Vector2.LEFT,
+			"social": "squad", "group_id": "east_bank", "role": "guard"},
+		{"kind": "ember_sentinel", "pos": Vector2(14.0, 8.4), "level": 14, "facing": Vector2.LEFT,
+			"social": "squad", "group_id": "east_bank", "role": "captain", "report_range": 13.0},
+		{"kind": "stone_golem", "pos": Vector2(16.0, -3.2), "level": 11, "facing": Vector2.LEFT,
+			"social": "squad", "group_id": "east_bank", "role": "reserve"},
 	]
 	paths = [
 		{"pts": [DOOR, Vector2(-22, -10.5), Vector2(-12, -2.5), Vector2(2, -1.5), Vector2(14, -1.5), Vector2(RUNE_GATE_X, -4.5), Vector2(RUNE_GATE_X, -17.0)], "width": 2.6},

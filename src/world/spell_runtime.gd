@@ -5,6 +5,7 @@ extends Node3D
 
 signal feedback(message: String)
 signal impact(strength: float)
+signal noise_emitted(at: Vector3, radius: float)
 
 const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
@@ -35,6 +36,7 @@ var time_of_day: TimeOfDay
 var knowledge: SpellKnowledge
 var targets: Array[TrainingTarget] = []
 var enemies: Array[ElementalEnemy] = []
+var alerts: EncounterAlerts
 var projectiles: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var structures: Array[Dictionary] = []
@@ -259,13 +261,42 @@ func _setup_env_props() -> void:
 
 
 func _setup_encounters() -> void:
+	alerts = EncounterAlerts.new()
+	add_child(alerts)
+	alerts.setup(enemies, player)
+	alerts.mobilize.connect(_spawn_enemy)
 	for spec: Dictionary in _def.encounters:
-		var enemy := ElementalEnemy.new()
-		enemy.configure(str(spec.get("kind", "mire_slime")), spec.get("pos", Vector2.ZERO), _def)
-		add_child(enemy)
-		enemy.defeated.connect(_on_enemy_defeated)
-		enemy.bolt_fired.connect(_on_enemy_bolt_fired)
-		enemies.append(enemy)
+		if spec.get("social") == "squad" and spec.get("role") == "reserve" and spec.has("group_id"):
+			alerts.reserves.append(spec)
+		else:
+			_spawn_enemy(spec)
+
+
+func _spawn_enemy(spec: Dictionary, clue := Vector2.INF, event_id := 0) -> void:
+	var enemy := ElementalEnemy.new()
+	enemy.configure(str(spec.get("kind", "mire_slime")), spec.get("pos", Vector2.ZERO), _def, spec)
+	add_child(enemy)
+	enemy.defeated.connect(_on_enemy_defeated)
+	enemy.bolt_fired.connect(_on_enemy_bolt_fired)
+	enemy.noticed.connect(alerts.noticed)
+	enemies.append(enemy)
+	if clue.is_finite():
+		enemy.investigate(clue, _clock, event_id)
+
+
+## 一次性的遊戲事件。步行、排元素和霧不發聲，牆隔音，霧不隔音。
+func emit_noise(at: Vector3, kind: String) -> void:
+	var radius: float = EnemyAwareness.HEARING.get(kind, 0.0)
+	if radius <= 0.0:
+		return
+	noise_emitted.emit(at, radius)
+	var source := Vector3(at.x, 0.85, at.z)
+	var omit := _perception_exclusions()
+	for enemy in enemies:
+		if not is_instance_valid(enemy) or not enemy.active() or not _within(at, enemy.position, radius):
+			continue
+		if _trace(enemy.position + Vector3.UP * 0.85, source, omit).is_empty():
+			enemy.investigate(Vector2(at.x, at.z), _clock)
 
 
 func _on_enemy_defeated(enemy: ElementalEnemy, by_fall: bool) -> void:
@@ -584,6 +615,10 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 	var distance: float = spell["range"]
 	var cast_type: String = str(spell.get("cast_type", SpellRules.ATOMIC_CASTS.get(element, {}).get("cast_type", "projectile")))
 	fx.cast_circle(element, player.global_position)
+	# 以施放為單位，連發的後續彈、跳電和持續傷害不重送聲響。
+	if cast_type in ["burst", "geyser_bolt", "pulse"] or element in [Elements.Type.LAVA, Elements.Type.PLASMA] \
+			or (cast_type in ["beam", "projectile"] and spell["elements"].size() >= 2):
+		emit_noise(player.global_position, "blast")
 	if cast_type != "self_pulse":
 		fx.muzzle(element, origin, dir)
 	match cast_type:
@@ -626,6 +661,9 @@ func _physics_process(delta: float) -> void:
 		target.combat_state.is_concealed = is_in_mist(target.global_position)
 		if rain:
 			target.combat_state.rain_exposure(delta)
+	alerts.tick(_clock)
+	var target_xz := Vector2(player.position.x, player.position.z)
+	var omit: Array[RID] = []
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
 		if not is_instance_valid(enemy):
@@ -634,8 +672,19 @@ func _physics_process(delta: float) -> void:
 		enemy.combat_state.is_concealed = is_in_mist(enemy.global_position)
 		if rain:
 			enemy.combat_state.rain_exposure(delta)
-		var los := has_line_of_sight(enemy.global_position + Vector3.UP * 0.85, player.global_position + Vector3.UP * 0.85)
-		enemy.step_ai(delta, player, player.combat_state.is_concealed, los)
+		var here := Vector2(enemy.position.x, enemy.position.z)
+		var visible := Vector2.INF
+		var fog := enemy.combat_state.is_concealed
+		if enemy.active() and player.combat_state.health > 0.0 and enemy.awareness.in_cone(here, target_xz):
+			var start := enemy.position + Vector3.UP * 0.85
+			var end := player.position + Vector3.UP * 0.85
+			fog = fog or player.combat_state.is_concealed or _mist_blocks(start, end)
+			if not fog:
+				if omit.is_empty():
+					omit = _perception_exclusions()
+				if _trace(start, end, omit).is_empty():
+					visible = target_xz
+		enemy.step_ai(delta, player, _clock, visible, fog)
 	_tick_bursts(delta)
 	_tick_projectiles(delta)
 	_tick_zones(delta)
@@ -746,6 +795,9 @@ func _detonate_mine(mine: Dictionary) -> void:
 	var elems: Array = ctx["spell"]["elements"]
 	_ring(pos, dom, 1.45)
 	fx.impact(dom, pos + Vector3.UP * 0.2, 0.85)
+	if style != "mending_mines" and not ctx.get("blast_sent", false):
+		ctx["blast_sent"] = true
+		emit_noise(pos, "blast")
 	if style == "mending_mines":
 		var life_cnt := 0
 		for e_id: int in elems:
@@ -1005,14 +1057,14 @@ func _actor_is_metal(actor: Object) -> bool:
 	return false
 
 
-func _apply_actor_spell(actor: Object, elements: Array, damage: float) -> Dictionary:
+func _apply_actor_spell(actor: Object, elements: Array, damage: float, incoming := Vector3.ZERO) -> Dictionary:
 	var typed: Array[int] = []
 	for e_id: int in elements:
 		typed.append(e_id)
 	if actor is TrainingTarget:
 		return (actor as TrainingTarget).take_spell(typed, damage)
 	if actor is ElementalEnemy:
-		return (actor as ElementalEnemy).take_spell(typed, damage)
+		return (actor as ElementalEnemy).take_spell(typed, damage, incoming)
 	return {}
 
 
@@ -1085,18 +1137,18 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		var result: Dictionary
 		if style == "voltaic_orb":
 			# D03 靜電水球：同幀三段結算（水傷 → 掛潮濕 → 同幀雷傷吃滿 1.5 倍，不連鎖）
-			_apply_actor_spell(collider, [Elements.Type.WATER], damage * 0.35)
-			result = _apply_actor_spell(collider, [Elements.Type.LIGHTNING], damage * 0.65)
+			_apply_actor_spell(collider, [Elements.Type.WATER], damage * 0.35, dir)
+			result = _apply_actor_spell(collider, [Elements.Type.LIGHTNING], damage * 0.65, dir)
 		elif bool(context.get("thermal_shock", false)) and cs.is_wet_conductive():
 			# D04 溫差雙連彈第二發命中潮濕目標：蒸發潮濕並觸發溫差熱衝擊硬直（不留燃燒）
 			cs.statuses.erase("wet")
 			cs.statuses.erase("mud")
 			var pure_arcane: Array[int] = [Elements.Type.ARCANE]
-			result = _apply_actor_spell(collider, pure_arcane, damage * 1.15)
+			result = _apply_actor_spell(collider, pure_arcane, damage * 1.15, dir)
 			cs.try_paralyze(0.65)
 			fx.impact(Elements.Type.STEAM, actor.global_position + Vector3.UP * 0.8, 0.7)
 		else:
-			result = _apply_actor_spell(collider, spell["elements"], damage)
+			result = _apply_actor_spell(collider, spell["elements"], damage, dir)
 		if result.is_empty():
 			return
 		_credit(context)
@@ -1815,8 +1867,17 @@ func _clear_to(start: Vector3, end: Vector3, target: Object, excluded: Array[RID
 	return hit.is_empty() or hit.get("collider") == target
 
 
+## 起點位於觀察者體內。略過自己與移動中的同伴，保留石化障礙和地形。
+func _perception_exclusions() -> Array[RID]:
+	var omit: Array[RID] = [player.get_rid()]
+	for member in enemies:
+		if is_instance_valid(member) and not member.combat_state.has_status("petrified"):
+			omit.append(member.get_rid())
+	return omit
+
+
 func has_line_of_sight(start: Vector3, end: Vector3) -> bool:
-	return not _mist_blocks(start, end) and _trace(start, end, [player.get_rid()]).is_empty()
+	return not _mist_blocks(start, end) and _trace(start, end, _perception_exclusions()).is_empty()
 
 
 func is_in_mist(at: Vector3) -> bool:
@@ -1864,7 +1925,8 @@ func _extra_elements(context: Dictionary, dominant: int) -> Array[int]:
 
 
 func _apply_mist_payload(context: Dictionary, state: CombatState, components: Array[int]) -> void:
-	if components.has(Elements.Type.WATER):
+	# F02 單放本身就帶潮濕。複合霧保留原有的附加元素結算。
+	if components.has(Elements.Type.WATER) or context["spell"]["elements"].size() == 1:
 		state.apply([Elements.Type.WATER], 0.0)
 	var payload: Array[int] = []
 	for e in components:

@@ -31,7 +31,7 @@ var training_targets: Array[Vector2] = []
 var training_turret := Vector2.INF
 ## 場景元素環境互動點（水窪導電／結冰、引路火盆點燃／熄滅、魔晶霜簇破除、木箱引燃、熔岩裂口凝殼），由 SpellRuntime 管理動態狀態。
 var env_props: Array[Dictionary] = []
-## 冒險路線遭遇怪物配置（kind + pos），由 SpellRuntime 建立與結算。
+## 遭遇以 kind、pos、level、facing 定義。預設獨行站崗，僅具名群組能指定巡邏、通報與後備。
 var encounters: Array[Dictionary] = []
 ## 玩家可走的範圍（中心 0,0）。
 var play_half := Vector2(30.0, 17.0)

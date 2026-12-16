@@ -1,7 +1,7 @@
 extends Node3D
 ## 組裝根：把世界、光影、角色、鏡頭、HUD 接起來。這裡不放玩法或美術細節。
 ## 預設為玩家模式。僅在 Debug 版的 --dev 或 --capture 下接受以下參數（寫在 -- 後面）。
-##   --dev       開放天象抽屜、F1–F12、T／G／R，不讀寫玩家存檔
+##   --dev       開放天象抽屜、F1–F12、T／G／R，V 切換怪物感知圖層，不讀寫玩家存檔
 ##   --capture   依序拍四個時段到 test_output/，拍完自動關閉
 ##   --nohud     不顯示 HUD（拍乾淨的場景圖用）
 ##   --time=dusk 指定開場時段（morning／day／dusk／night）
@@ -27,6 +27,7 @@ var rig: CameraRig
 var hud: Node
 var _options: Dictionary
 var _dev_mode := false
+var _awareness_debug: Control
 var _nearby_action := ""
 var _gate_charging := false
 var current_season := "summer"
@@ -91,6 +92,8 @@ func _ready() -> void:
 		hud.interaction_requested.connect(interact)
 		hud.element_replacement_requested.connect(_replace_at_altar)
 		if _dev_mode:
+			_awareness_debug = preload("res://src/ui/awareness_debug.gd").new()
+			hud.add_child(_awareness_debug)
 			hud.season_requested.connect(set_season)
 			hud.weather_toggled.connect(toggle_weather)
 		hud.settings_requested.connect(_open_workshop.bind(true))
@@ -392,6 +395,9 @@ func _handle_dev_key(code: Key) -> void:
 		KEY_T: time_of_day.next_time()
 		KEY_G: next_season()
 		KEY_R: toggle_weather()
+		KEY_V:
+			if _awareness_debug:
+				_awareness_debug.visible = not _awareness_debug.visible
 
 
 func _on_spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
@@ -407,6 +413,8 @@ func _setup_combat() -> void:
 	spell_runtime = preload("res://src/world/spell_runtime.gd").new()
 	world.add_child(spell_runtime)
 	spell_runtime.setup(player, time_of_day, player.knowledge)
+	if _awareness_debug:
+		_awareness_debug.watch(spell_runtime)
 	spell_runtime.feedback.connect(player.notice.emit)
 	spell_runtime.impact.connect(func(strength: float) -> void:
 		if is_instance_valid(rig):

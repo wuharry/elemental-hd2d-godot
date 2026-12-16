@@ -23,9 +23,9 @@ func _init() -> void:
 		{"kind": "brazier", "pos": Vector2(16.5, 2.5), "lit": false},
 	]
 	encounters = [
-		{"kind": "frost_sentinel", "pos": Vector2(-19.5, -6.4)},
-		{"kind": "mire_slime", "pos": Vector2(19.0, 5.8)},
-		{"kind": "stone_golem", "pos": Vector2(23.5, 4.5)},
+		{"kind": "frost_sentinel", "pos": Vector2(-19.5, -6.4), "level": 8, "facing": Vector2.DOWN},
+		{"kind": "mire_slime", "pos": Vector2(18.4, 5.6), "level": 8, "facing": Vector2.UP},
+		{"kind": "stone_golem", "pos": Vector2(23.5, 4.5), "level": 9, "facing": Vector2.LEFT},
 	]
 	paths = [
 		{"pts": [Vector2(-56, 1.4), WEST, Vector2(-24, 0.6), Vector2(-6, -0.4), Vector2(8, -1.2), Vector2(22, -4.2), GATE, Vector2(33.5, -12.6)], "width": 2.8},

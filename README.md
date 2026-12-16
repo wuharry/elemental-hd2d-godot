@@ -12,7 +12,9 @@ godot --path . -- --dev --scene=forest --season=autumn --weather=rain
 
 從出生點往左上走，噴泉北側有間掛金色短袍招牌的「月梭服飾店」。門前按 E 或點「服飾店」，即可換髮型、頭飾和衣物。左右轉身、試走看背影，按「套用」保存，按「取消」或 Esc 保留原造型。
 
-DEV 可用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
+森林東口的潮汐軟泥會互相示警。金色問號代表起疑，紅色驚嘆號代表確認。放霧後繞開最後被看見的位置，觀察牠們搜索、返回。熔岩礦坑北橋則可遇到會呼叫後備的哨兵。詳見[五階視距和群體行為](docs/design/enemy_awareness.md)。
+
+DEV 按 V 可查看視野、警戒與最後目擊點。用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
 
 首次下載後先用 Godot 4.7.2 開啟 `project.godot`，或執行 `godot --headless --path . --editor --import --quit` 匯入素材。角色與世界貼圖由 `tools/gen_character.gd`、`tools/gen_textures.gd` 產生，修改造型時重跑產生器。
 

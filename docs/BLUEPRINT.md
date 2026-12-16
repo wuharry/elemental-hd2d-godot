@@ -82,6 +82,8 @@ godot --headless --path . --import                                # 讓引擎重
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
+godot --headless --path . --script res://tests/enemy_awareness_test.gd # 視距分階、感知與搜索記憶
+godot --headless --fixed-fps 60 --path . --script res://tests/encounter_test.gd # 遮擋、霧、巡邏、通報與援軍。加 -- --dev 驗 V 鍵
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫
 godot --headless --path . --script res://tests/character_layers_test.gd # 逐格接縫與角色／武器拆層
 godot --headless --path . --script res://tests/wardrobe_test.gd # 出生點到服飾店、試穿、換區、新舊存檔

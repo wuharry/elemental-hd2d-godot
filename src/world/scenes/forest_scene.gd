@@ -41,9 +41,12 @@ func _init() -> void:
 		{"kind": "frost_crystal", "pos": Vector2(34.2, -5.2)},
 	]
 	encounters = [
-		{"kind": "mire_slime", "pos": Vector2(24.6, -3.1)},
-		{"kind": "mire_slime", "pos": Vector2(26.2, -2.0)},
-		{"kind": "stone_golem", "pos": Vector2(30.2, -4.6)},
+		{"kind": "mire_slime", "pos": Vector2(24.6, -3.1), "level": 1, "facing": Vector2.LEFT,
+			"social": "pack", "group_id": "east_pool"},
+		{"kind": "mire_slime", "pos": Vector2(26.2, -2.0), "level": 2, "facing": Vector2.RIGHT,
+			"social": "pack", "group_id": "east_pool", "dwell": 1.1,
+			"patrol": [Vector2(27.8, -2.0), Vector2(26.2, -2.0)]},
+		{"kind": "stone_golem", "pos": Vector2(30.2, -4.6), "level": 3, "facing": Vector2.DOWN},
 	]
 	for i in ALTAR_ORDER.size():
 		element_altars[ALTAR_ORDER[i]] = ALTAR_ROW_START + Vector2(i * ALTAR_SPACING, 0) + ALTAR_STAND_OFFSET

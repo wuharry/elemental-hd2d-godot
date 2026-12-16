@@ -319,7 +319,9 @@ func _init() -> void:
 	_draw_diamond_socket(atlas, Vector2i(132, 92))
 	_draw_slider_grabber(atlas, Vector2i(160, 92))
 
-	var err := _fitting_room().save_png("res://assets/ui/fitting_room.png")
+	var err := _awareness_marks().save_png("res://assets/ui/awareness.png")
+	if err == OK:
+		err = _fitting_room().save_png("res://assets/ui/fitting_room.png")
 	if err == OK:
 		err = atlas.save_png(OUT)
 	if err != OK:
@@ -660,4 +662,18 @@ func _fitting_room() -> Image:
 		image.fill_rect(Rect2i(17 + inset * 2, y, 102 - inset * 4, 1), color)
 	image.fill_rect(Rect2i(43, 116, 50, 3), Color("#49273d"))
 	image.fill_rect(Rect2i(49, 115, 38, 5), Color("#49273d"))
+	return image
+
+
+## 短暫的起疑與確認訊號。沿用 HUD 的墨邊、鍛金及紅寶石色票。
+func _awareness_marks() -> Image:
+	var image := Image.create_empty(2 * TILE, TILE, false, Image.FORMAT_RGBA8)
+	_blit_glyph(image, 0, 0, [
+		"..hhhhh", ".hwwwwhh", "hwwg.gwhg", "hhg...ghg", ".g....ghg", ".....hhg",
+		"....hhg", "...hhg", "...hgg", "....g", "", "...whg", "...hhg", "....g",
+	], {"w": GOLD_WHITE, "h": GOLD_HI, "g": GOLD})
+	_blit_glyph(image, TILE, 0, [
+		".whhh", "whhhrr", "whhrrr", "whhrrr", ".hrrrs", ".hrrr", ".hrrr", ".hrrs",
+		"..rr", "..rs", "", ".whrr", ".hrrs", "..rs",
+	], {"w": GOLD_WHITE, "h": RUBY_HI, "r": Color("#ff5136"), "s": RUBY_DARK})
 	return image

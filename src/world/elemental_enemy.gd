@@ -9,8 +9,17 @@ extends CharacterBody3D
 signal defeated(enemy: ElementalEnemy, by_fall: bool)
 signal bolt_fired(enemy: ElementalEnemy, element: int, origin: Vector3, direction: Vector3)
 
-const AGGRO_RANGE := 8.5
-const LEASH_RANGE := 11.5
+signal noticed(enemy: ElementalEnemy, point: Vector2, confirmed: bool)
+
+const State := EnemyAwareness.State
+
+var awareness: EnemyAwareness
+var notice_time := 0.0
+var _stalled := 0.0
+var _blocked := false
+var _detour := PackedVector2Array()
+var _detour_goal := Vector2.INF
+var _clock := 0.0
 
 var kind := "mire_slime"
 var display_title := "潮汐軟泥"
@@ -43,7 +52,7 @@ var _melee_range := 1.35
 var _ranged := false
 
 
-func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef) -> void:
+func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef, spec: Dictionary = {}) -> void:
 	kind = enemy_kind
 	terrain = scene_def
 	home = Vector3(spawn_xz.x, 0.0, spawn_xz.y)
@@ -83,6 +92,13 @@ func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef) -> vo
 			_attack_element = Elements.Type.WATER
 			_melee_range = 1.25
 
+	awareness = EnemyAwareness.new(kind, spawn_xz, spec)
+	for i in range(awareness.patrol.size() - 1, -1, -1):
+		if not EnemyPath.walkable(terrain, awareness.patrol[i]):
+			awareness.patrol.remove_at(i)
+	if awareness.patrol.is_empty():
+		awareness.state = State.IDLE
+
 
 func _ready() -> void:
 	add_to_group("elemental_enemies")
@@ -98,6 +114,7 @@ func _ready() -> void:
 	_mud_mat = Mats.tri("dirt", Color("#58402c"), 0.22, 1.0)
 	_petrified_mat = Mats.tri("stone_wall", Color("#9e8f7e"), 0.86, 1.0)
 	_build_visual()
+	_body.rotation.y = atan2(awareness.facing.x, awareness.facing.y)
 	_build_status_fx()
 	combat_state.changed.connect(_refresh_visual)
 	_refresh_visual()
@@ -173,10 +190,36 @@ func _build_status_fx() -> void:
 	crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-func step_ai(delta: float, player: Player, in_mist: bool, los_clear: bool) -> void:
+func active() -> bool:
+	return not _dead and not _falling and combat_state.health > 0.0
+
+
+func _signal_attention(point: Vector2, confirmed: bool, broadcast: bool) -> void:
+	notice_time = 0.78 if confirmed else 0.62
+	if broadcast:
+		noticed.emit(self, point, confirmed)
+
+
+func investigate(point: Vector2, now: float, report_id := 0) -> void:
+	if not active() or combat_state.is_immobilized():
+		return
+	var calm := awareness.resting()
+	if awareness.investigate(point, now, report_id) and calm:
+		_signal_attention(point, false, report_id == 0)
+
+
+func _cancel_charge() -> void:
+	if _charging > 0.0:
+		_charging = 0.0
+		_update_charge_glow(false)
+
+
+func step_ai(delta: float, player: Player, now: float, visible: Vector2, fog: bool) -> void:
 	if _dead:
 		return
 	_time += delta
+	_clock = now
+	notice_time = maxf(0.0, notice_time - delta)
 	_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 	if _falling:
 		_fall_time += delta
@@ -213,7 +256,7 @@ func step_ai(delta: float, player: Player, in_mist: bool, los_clear: bool) -> vo
 			plate.rotation = Vector3(0, -a, 0)
 
 	if combat_state.is_immobilized():
-		_charging = 0.0
+		_cancel_charge()
 		if combat_state.has_status("paralyzed"):
 			_body.position.x = sin(_time * 48.0) * 0.045
 		else:
@@ -221,58 +264,94 @@ func step_ai(delta: float, player: Player, in_mist: bool, los_clear: bool) -> vo
 		return
 	_body.position.x = 0.0
 
-	if player == null or player.combat_state.health <= 0.0:
-		return
-
-	var to_player := player.global_position - global_position
-	to_player.y = 0.0
-	var dist := to_player.length()
-	var dist_home := Vector2(global_position.x - home.x, global_position.z - home.z).length()
+	var here := Vector2(global_position.x, global_position.z)
+	var previous := awareness.state
+	var calm := awareness.resting()
 	_attack_cd = maxf(0.0, _attack_cd - delta)
-
-	# 霧中隱蔽或超出索敵距離時回到巡邏原點
-	if in_mist or dist > AGGRO_RANGE or dist_home > LEASH_RANGE:
-		_charging = 0.0
-		_update_charge_glow(false)
-		if dist_home > 0.45:
-			var back := (home - global_position)
-			back.y = 0.0
-			_step_move(back.normalized(), _effective_speed() * 0.75, delta)
+	awareness.advance(delta, now, here, visible, fog, _blocked)
+	_blocked = false
+	if previous != awareness.state:
+		_detour.clear()
+		_stalled = 0.0
+		if awareness.state == State.CHASE:
+			_signal_attention(visible, true, true)
+		elif calm and awareness.state == State.SUSPICIOUS:
+			_signal_attention(visible, false, true)
+		elif awareness.state in [State.RETURN, State.SEARCH]:
+			notice_time = 0.0
+	_body.rotation.y = atan2(awareness.facing.x, awareness.facing.y)
+	_body.position.z = move_toward(_body.position.z, 0.0, delta * 0.9)
+	if awareness.state != State.CHASE:
+		_cancel_charge()
+		if awareness.goal.is_finite():
+			var speed := 0.6 if awareness.state == State.PATROL else 0.85
+			_walk_to(awareness.goal, speed, delta)
 		else:
 			_animate_idle()
+		if awareness.state == State.SUSPICIOUS:
+			_body.position.y += 0.09
 		return
 
-	var dir := to_player.normalized() if dist > 0.01 else Vector3.BACK
-	_body.rotation.y = atan2(dir.x, dir.z)
-
+	# 本幀確認通過視角與遮擋檢查才出手，蓄能最後一幀也相同。
+	var offset := visible - here
+	var dist := offset.length()
+	var dir := Vector3(offset.x, 0, offset.y).normalized()
 	if _ranged:
 		if _charging > 0.0:
 			_charging -= delta
-			_update_charge_glow(true)
-			if _charging <= 0.0 and los_clear:
-				_update_charge_glow(false)
+			_update_charge_glow(_charging > 0.0)
+			if _charging <= 0.0:
 				_attack_cd = 2.3
-				bolt_fired.emit(self, _attack_element, global_position + Vector3(0, 0.88, 0) + dir * 0.48, dir)
+				bolt_fired.emit(self, _attack_element, global_position + Vector3.UP * 0.88 + dir * 0.48, dir)
 			return
-		_update_charge_glow(false)
-		if dist <= 6.8 and los_clear and _attack_cd <= 0.0:
+		if dist <= 6.8 and _attack_cd <= 0.0:
 			_charging = 0.92
+			_update_charge_glow(true)
 			return
 		if dist > 4.8:
-			_step_move(dir, _effective_speed(), delta)
+			_walk_to(visible, 1.0, delta)
 		elif dist < 2.6:
 			_step_move(-dir, _effective_speed() * 0.7, delta)
 		else:
 			_animate_idle()
-	else:
-		if dist > _melee_range:
-			_step_move(dir, _effective_speed(), delta)
-		elif _attack_cd <= 0.0:
-			_attack_cd = 1.65
-			var dmg := 10.0 if kind == "stone_golem" else 7.0
-			var elems: Array[int] = [_attack_element]
-			player.combat_state.apply(elems, dmg)
-			_body.position.z = 0.14
+	elif dist > _melee_range:
+		_walk_to(visible, 1.0, delta)
+	elif _attack_cd <= 0.0:
+		_attack_cd = 1.65
+		var dmg := 10.0 if kind == "stone_golem" else 7.0
+		var elems: Array[int] = [_attack_element]
+		player.combat_state.apply(elems, dmg)
+		_body.position.z = 0.14
+
+
+func _walk_to(goal: Vector2, speed: float, delta: float) -> void:
+	var here := Vector2(global_position.x, global_position.z)
+	if awareness.role == "guard" and awareness.state != State.RETURN:
+		_animate_idle()
+		return
+	if not _detour.is_empty() and goal.distance_to(_detour_goal) > 0.8:
+		_detour.clear()
+	while not _detour.is_empty() and here.distance_to(_detour[0]) < 0.13:
+		_detour.remove_at(0)
+	var target := goal if _detour.is_empty() else _detour[0]
+	var forward := here.direction_to(target)
+	if _detour.is_empty() and awareness.facing.dot(forward) < 0.45:
+		_animate_idle()
+		return
+	if not _detour.is_empty() and awareness.state != State.CHASE:
+		awareness.facing = forward
+		_body.rotation.y = atan2(forward.x, forward.y)
+	_step_move(Vector3(forward.x, 0, forward.y), _effective_speed() * speed, delta)
+	var after := Vector2(global_position.x, global_position.z)
+	if here.distance_to(target) - after.distance_to(target) > delta * 0.08:
+		_stalled = 0.0
+		return
+	_stalled += delta
+	if _stalled >= 0.25:
+		_stalled = 0.0
+		_detour = EnemyPath.detour(self, terrain, awareness.home, goal)
+		_detour_goal = goal
+		_blocked = _detour.is_empty()
 
 
 func _effective_speed() -> float:
@@ -286,7 +365,7 @@ func _step_move(dir: Vector3, spd: float, delta: float) -> void:
 	var step := dir * spd * delta
 	var next_xz := Vector2(global_position.x + step.x, global_position.z + step.z)
 	# 怪物自己走路不會主動跳崖；只有被玩家法術擊退／冰滑才會掉進裂谷！
-	if terrain != null and ((terrain.is_void(next_xz) and not terrain.on_bridge(next_xz)) or absf(next_xz.x) > terrain.play_half.x - 0.8 or absf(next_xz.y) > terrain.play_half.y - 0.8):
+	if not EnemyPath.walkable(terrain, next_xz):
 		_animate_idle()
 		return
 	velocity = Vector3(dir.x * spd, 0.0, dir.z * spd)
@@ -298,7 +377,6 @@ func _step_move(dir: Vector3, spd: float, delta: float) -> void:
 		_body.position.y = absf(sin(_time * 5.0)) * 0.05
 	else:
 		_body.position.y = 0.08 + sin(_time * 3.8) * 0.06
-	_body.position.z = lerpf(_body.position.z, 0.0, delta * 8.0)
 
 
 func _animate_idle() -> void:
@@ -318,10 +396,14 @@ func _update_charge_glow(active: bool) -> void:
 	_charge_core.material_override = Mats.altar_energy(col, energy)
 
 
-func take_spell(elements: Array[int], damage: float) -> Dictionary:
+func take_spell(elements: Array[int], damage: float, incoming := Vector3.ZERO) -> Dictionary:
 	if _dead or _falling or combat_state.health <= 0.0:
 		return {}
 	var result := combat_state.apply(elements, damage)
+	if result.damage > 0.0:
+		# 只回頭查看入射方向一公尺處，不洩漏施法者位置。
+		var impact := Vector2(global_position.x, global_position.z)
+		investigate(impact - Vector2(incoming.x, incoming.z).normalized(), _clock)
 	_hit_flash = 1.0
 	if combat_state.has_status("paralyzed") or String(result.get("reaction", "")).contains("petrified") \
 			or String(result.get("reaction", "")).contains("frozen"):

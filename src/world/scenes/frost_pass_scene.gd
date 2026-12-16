@@ -27,10 +27,10 @@ func _init() -> void:
 		{"kind": "frost_crystal", "pos": Vector2(16.8, -3.6)},
 	]
 	encounters = [
-		{"kind": "mire_slime", "pos": Vector2(-13.8, 1.0)},
-		{"kind": "mire_slime", "pos": Vector2(-11.8, 1.4)},
-		{"kind": "stone_golem", "pos": Vector2(11.2, -7.2)},
-		{"kind": "frost_sentinel", "pos": Vector2(24.5, -2.4)},
+		{"kind": "mire_slime", "pos": Vector2(-13.8, 1.0), "level": 4, "facing": Vector2.LEFT},
+		{"kind": "mire_slime", "pos": Vector2(-11.8, 1.4), "level": 5, "facing": Vector2.RIGHT},
+		{"kind": "stone_golem", "pos": Vector2(11.2, -7.2), "level": 5, "facing": Vector2.DOWN},
+		{"kind": "frost_sentinel", "pos": Vector2(24.5, -2.4), "level": 5, "facing": Vector2.LEFT},
 	]
 	paths = [
 		{"pts": [Vector2(-58, 3.0), WEST, Vector2(-28, 1.8), Vector2(-14, 0.8), Vector2(-1, -0.4), Vector2(14, 0.2), Vector2(29, -1.2), EAST, Vector2(58, -1.6)], "width": 2.9},
