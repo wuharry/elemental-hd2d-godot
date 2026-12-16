@@ -276,6 +276,8 @@ func switch_scene(id: String) -> void:
 	world = GameWorld.new(def)
 	add_child(world)
 	_batch_world()
+	if id == "village" and player.kit.refill() and player.physical_enabled:
+		player.notice.emit("發條鼠、煙幕瓶已補滿")
 	player.position = def.player_start
 	player.velocity = Vector3.ZERO
 	rig.global_position = player.position + rig.look_offset
@@ -350,13 +352,25 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or key.echo or _gate_charging:
 		return
 	if player.physical_enabled:
+		if key.physical_keycode == KEY_C:
+			if key.pressed:
+				player.toggle_sneak()
+			return
+		if key.physical_keycode in [KEY_Q, KEY_F]:
+			var item := FieldKit.Item.MOUSE if key.physical_keycode == KEY_Q else FieldKit.Item.SMOKE
+			var owner := "item_%d" % item
+			if key.pressed:
+				player.begin_item(item, owner)
+			else:
+				player.kit.release(owner)
+			return
 		var action := _physical_key(key.physical_keycode)
 		if action >= 0:
 			if key.pressed:
 				var confirm := player.physical.prompt_id() if action == PhysicalCombat.Action.ATTACK else 0
 				player.request_physical(action, confirm)
 			return
-		if key.physical_keycode in [KEY_Z, KEY_X, KEY_C, KEY_F]:
+		if key.physical_keycode in [KEY_Z, KEY_X]:
 			return
 	if key.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		var slot := int(key.physical_keycode - KEY_1)
@@ -467,7 +481,7 @@ func _close_wardrobe(applied: bool) -> void:
 
 
 func _cancel_input() -> void:
-	player.physical.cancel()
+	player.cancel_physical()
 	_keyboard_holds.clear()
 	player.cancel_element_holds()
 	player.move_input = Vector2.ZERO

@@ -413,10 +413,23 @@ func can_execute() -> bool:
 	return _unprotected() and combat_state.health <= combat_state.max_health * PhysicalCombat.EXECUTE_RATIO
 
 
-func take_physical(damage: float, incoming: Vector3) -> void:
+## 只有從未察覺的閒置或巡邏怪物才有機會。石甲照常吸收傷害，精英與石甲不疊乘。
+func ambush_damage() -> float:
+	if not active() or not awareness.resting() or combat_state.has_status("petrified"):
+		return 0.0
+	if rank == "elite" or (rank == "normal" and combat_state.has_stone_armor()):
+		return 2.0 * PhysicalCombat.MOVES[PhysicalCombat.Action.HEAVY].damage
+	return combat_state.health if rank == "normal" else 0.0
+
+
+func take_physical(damage: float, incoming: Vector3, ambush := false) -> void:
 	if not active():
 		return
 	var dealt := combat_state.apply_physical(damage)
+	# 成功刺殺的目標不能在死亡後向整群通報。其他怪物仍依各自感知行動。
+	if ambush and combat_state.health <= 0.0:
+		_die(false)
+		return
 	_respond_to_hit(dealt, incoming)
 
 

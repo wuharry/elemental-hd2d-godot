@@ -8,6 +8,8 @@ const COMBO_TIME := 0.75
 const EXECUTE_RATIO := 0.30
 const WINDOW := 2.2
 const REACH := 1.85
+const AMBUSH_REACH := 1.65
+const SNEAK_SPEED := 0.45
 const TIME_EPSILON := 0.000001 # 避免 60 Hz 累積誤差讓整幀的命中或冷卻多等一幀。
 const LIGHT_DAMAGE := [7.0, 9.0, 11.0]
 # 試玩值。hit 是由按下到命中的秒數，total 含收招，arc 為完整扇形角度。
@@ -21,6 +23,8 @@ const MOVES := [
 ]
 
 var hint_shown := false
+var sneaking := false
+var ambush := false
 var action := IDLE
 var elapsed := 0.0
 var direction := Vector3.BACK
@@ -40,7 +44,30 @@ func _init() -> void:
 	cooldowns.fill(0.0)
 
 
+## 水平背面 120 度，目標轉身後須在命中幀重查。
+static func behind(facing: Vector2, to_player: Vector2) -> bool:
+	return to_player.length_squared() <= AMBUSH_REACH * AMBUSH_REACH and facing.dot(to_player.normalized()) <= -0.5
+
+
+func toggle_sneak() -> void:
+	if action != IDLE:
+		return
+	sneaking = not sneaking
+	if not sneaking and ambush:
+		clear_window()
+
+
+func offer_ambush(id: int, toward: Vector3) -> void:
+	if not sneaking or action != IDLE or window_left > 0.0:
+		return
+	target_id = id
+	target_direction = toward.normalized()
+	ambush = true
+	in_reach = true
+
+
 func cancel() -> void:
+	sneaking = false
 	action = IDLE
 	elapsed = 0.0
 	combo = 0
@@ -50,19 +77,21 @@ func cancel() -> void:
 
 
 func clear_window() -> void:
+	ambush = false
 	target_id = 0
 	window_left = 0.0
 	in_reach = false
 
 
 func offer_execution(id: int) -> void:
+	ambush = false
 	target_id = id
 	window_left = WINDOW
 	in_reach = false
 
 
 func prompt_id() -> int:
-	return target_id if window_left > 0.0 and in_reach and action == IDLE else 0
+	return target_id if (window_left > 0.0 or ambush) and in_reach and action == IDLE else 0
 
 
 func begin(request: int, forward: Vector3, confirmation := 0) -> bool:
@@ -83,6 +112,9 @@ func begin(request: int, forward: Vector3, confirmation := 0) -> bool:
 			_buffer = forward
 			return true
 		return false
+	sneaking = false
+	if ambush and request != Action.EXECUTE:
+		clear_window()
 	action = request
 	direction = target_direction if action == Action.EXECUTE else forward.normalized()
 	elapsed = 0.0

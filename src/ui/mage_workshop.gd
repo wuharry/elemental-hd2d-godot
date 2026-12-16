@@ -390,6 +390,9 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 		_label(tips, "朝向敵人，連按普攻打出三段。", 20, COL_GOLD_HI)
 		_label(tips, "突進斬接近，迴旋斬解圍，閃避拉開距離。", 18, Color("#f2e6cf"))
 		_label(tips, "重擊讓普通怪殘血時，靠近再按普攻處決。", 18, Color("#f2e6cf"))
+		_label(tips, "潛行繞到未起疑的敵人背後，按普攻刺殺。", 18, COL_GOLD_HI)
+		_label(tips, "發條鼠引路，煙幕瓶遮蔽視線。回村補滿。", 18, Color("#f2e6cf"))
+		_label(tips, "拖曳道具瞄準，拉回取消。輕點煙幕落腳下。", 18, Color("#f2e6cf"))
 	else:
 		_build_shield_options(row)
 

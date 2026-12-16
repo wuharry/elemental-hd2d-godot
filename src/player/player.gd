@@ -45,6 +45,7 @@ var loadout := Elements.LOADOUT.duplicate()
 var knowledge := SpellKnowledge.new()
 var combat_state := CombatState.new()
 var physical := PhysicalCombat.new()
+var kit := FieldKit.new()
 var physical_enabled := false
 var physical_step_allowed: Callable
 var _orbit: Node3D
@@ -182,7 +183,7 @@ func set_physical_enabled(enabled: bool) -> void:
 	if physical_enabled == enabled:
 		return
 	physical_enabled = enabled
-	physical.cancel()
+	cancel_physical()
 	cancel_element_holds()
 	cancel_cast_selection()
 	if _orbit != null:
@@ -191,6 +192,29 @@ func set_physical_enabled(enabled: bool) -> void:
 		_previous_weapon = equipped_weapon
 	equip_weapon(BLADE if enabled else _previous_weapon)
 	style_changed.emit()
+
+
+func cancel_physical() -> void:
+	physical.cancel()
+	kit.cancel()
+
+
+func can_use_kit() -> bool:
+	return physical_enabled and combat_state.health > 0.0 and not combat_state.is_immobilized() and physical.action == PhysicalCombat.IDLE
+
+
+func toggle_sneak() -> void:
+	if can_use_kit():
+		physical.toggle_sneak()
+
+
+func begin_item(item: int, source: String) -> bool:
+	if not can_use_kit():
+		return false
+	if item in [FieldKit.Item.MOUSE, FieldKit.Item.SMOKE] and kit.stock[item] == 0:
+		notice.emit("%s已用完，回村補充" % FieldKit.NAMES[item])
+		return false
+	return kit.begin(item, source)
 
 
 func request_physical(action: int, confirmation := 0) -> bool:
@@ -204,7 +228,10 @@ func request_physical(action: int, confirmation := 0) -> bool:
 	var forward := aim_dir
 	if input.length() > 0.15:
 		forward = Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
-	return physical.begin(action, forward, confirmation)
+	if not physical.begin(action, forward, confirmation):
+		return false
+	kit.cancel()
+	return true
 
 
 func replace_element(slot: int, element: int) -> void:
@@ -229,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	combat_state.tick(delta)
 	if combat_state.health <= 0.0:
-		physical.cancel()
+		cancel_physical()
 		cancel_element_holds()
 		velocity = Vector3.ZERO
 		if training_mode:
@@ -245,13 +272,15 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	var move_speed := SPEED
 	if combat_state.is_immobilized():
-		physical.cancel()
+		cancel_physical()
 		move_speed = 0.0
 	else:
 		if combat_state.shield_element == Elements.Type.EARTH and combat_state.shield_remaining > 0.0 and combat_state.shield_hp > 0.0:
 			move_speed *= 0.5
 		if combat_state.has_status("slow") or combat_state.has_status("mud"):
 			move_speed *= 0.5
+	if physical.sneaking:
+		move_speed *= PhysicalCombat.SNEAK_SPEED
 	var attacking := physical_enabled and physical.action != PhysicalCombat.IDLE
 	if attacking:
 		aim_dir = physical.direction
@@ -340,7 +369,7 @@ func _refresh_sprite() -> void:
 			mat.set_shader_parameter("wet_amount", wet)
 	weapon.pose(pose, mirrored, PIXEL, _stretch, camera_yaw, camera_ray * LAYER_DEPTH, _t)
 	if physical_enabled:
-		weapon.swing(CharacterAnimation.blade_angle(physical), mirrored, pose)
+		weapon.swing(-1.28 if physical.sneaking else CharacterAnimation.blade_angle(physical), mirrored, pose)
 
 
 func _apply_pitch_compensation() -> void:

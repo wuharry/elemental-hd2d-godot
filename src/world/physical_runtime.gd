@@ -9,6 +9,7 @@ const LIGHT := preload("res://assets/audio/impactPunch_medium_000.ogg")
 const HEAVY := preload("res://assets/audio/impactPunch_heavy_000.ogg")
 const ARMOR := preload("res://assets/audio/impactPlate_medium_001.ogg")
 
+var _gadgets := FieldGadgets.new()
 var _world: SpellRuntime
 var _player: Player
 var _combat: PhysicalCombat
@@ -22,6 +23,8 @@ func setup(world: SpellRuntime) -> void:
 	_world = world
 	_player = world.player
 	_combat = _player.physical
+	add_child(_gadgets)
+	_gadgets.setup(world)
 	_player.physical_impact.connect(_strike)
 	_player.physical_step_allowed = _can_step
 	_trail.texture = TRAILS
@@ -51,6 +54,9 @@ func _physics_process(delta: float) -> void:
 		if _trail.visible:
 			_trail.frame_coords = Vector2i(int(_age * 8.0 / 0.24), _trail.frame_coords.y)
 			_trail.modulate.a = clampf((0.24 - _age) / 0.09, 0.0, 1.0)
+	if _combat.sneaking and _combat.window_left <= 0.0:
+		_find_ambush()
+		return
 	if _combat.target_id == 0:
 		return
 	var enemy := _marked_enemy()
@@ -63,10 +69,34 @@ func _physics_process(delta: float) -> void:
 	_combat.target_direction = offset.normalized()
 
 
+func _can_ambush(enemy: ElementalEnemy) -> bool:
+	var offset := _player.global_position - enemy.global_position
+	return enemy.ambush_damage() > 0.0 and PhysicalCombat.behind(enemy.awareness.facing, Vector2(offset.x, offset.z)) and _clear(enemy)
+
+
+func _find_ambush() -> void:
+	var nearest: ElementalEnemy
+	var distance := INF
+	for enemy in _world.enemies:
+		if not is_instance_valid(enemy) or not _can_ambush(enemy):
+			continue
+		var d := _player.global_position.distance_squared_to(enemy.global_position)
+		if d < distance:
+			nearest = enemy
+			distance = d
+	if nearest == null:
+		_combat.clear_window()
+	else:
+		var toward := nearest.global_position - _player.global_position
+		toward.y = 0
+		_combat.offer_ambush(nearest.get_instance_id(), toward)
+
+
 func _marked_enemy() -> ElementalEnemy:
 	for enemy in _world.enemies:
-		if is_instance_valid(enemy) and enemy.get_instance_id() == _combat.target_id and enemy.can_execute():
-			return enemy
+		if is_instance_valid(enemy) and enemy.get_instance_id() == _combat.target_id:
+			var valid := _can_ambush(enemy) if _combat.ambush else enemy.can_execute()
+			return enemy if valid else null
 	return null
 
 
@@ -103,6 +133,7 @@ func _strike() -> void:
 	var action := _combat.action
 	var origin := _player.global_position
 	var strong := action in [Action.HEAVY, Action.EXECUTE] or _combat.combo == 3
+	var ambush := _combat.ambush
 	var victims: Array[Node3D] = []
 	if action == Action.EXECUTE:
 		# 確認時綁定的那一隻。命中幀目標離開、回血或被擋住都不能換人補刀。
@@ -118,7 +149,7 @@ func _strike() -> void:
 		origin = marked.global_position
 	elif action != Action.DODGE:
 		victims = _victims()
-	_play_trail(action, origin)
+	_play_trail(action, origin, ambush)
 	if victims.is_empty():
 		return
 	var armored := false
@@ -128,7 +159,9 @@ func _strike() -> void:
 		var damage := cs.health if action == Action.EXECUTE else _combat.damage()
 		var at := actor.global_position + Vector3.UP * 0.74
 		if actor is ElementalEnemy:
-			actor.take_physical(damage, _combat.direction)
+			if ambush:
+				damage = actor.ambush_damage()
+			actor.take_physical(damage, _combat.direction, ambush)
 			if action == Action.HEAVY and actor.can_execute():
 				_combat.offer_execution(actor.get_instance_id())
 			elif not _combat.hint_shown and _combat.cooldowns[Action.HEAVY] == 0.0 and actor.can_setup_execution():
@@ -150,14 +183,14 @@ func _strike() -> void:
 		_contact.play()
 
 
-func _play_trail(action: int, at: Vector3) -> void:
+func _play_trail(action: int, at: Vector3, ambush: bool) -> void:
 	_age = 0.0
 	_trail.global_position = at + Vector3.UP * (0.15 if action == Action.DODGE else 0.72)
 	_trail.billboard = BaseMaterial3D.BILLBOARD_ENABLED if action == Action.EXECUTE else BaseMaterial3D.BILLBOARD_DISABLED
 	_trail.rotation = Vector3(-PI * 0.5, atan2(_combat.direction.x, _combat.direction.z), 0)
 	_trail.flip_h = _combat.combo == 2
 	_trail.frame_coords = Vector2i(0, action)
-	_trail.modulate.a = 1.0
+	_trail.modulate = Color("#7ee8ff") if ambush else Color.WHITE
 	_trail.visible = true
 	if _whoosh != null:
 		_whoosh.stream = FINISH if action == Action.EXECUTE else SWING

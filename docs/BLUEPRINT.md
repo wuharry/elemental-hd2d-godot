@@ -85,6 +85,7 @@ godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
 godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、閃避與處決條件
 godot --headless --fixed-fps 60 --path . --script res://tests/physical_runtime_test.gd # 另加 -- --dev --physical 驗試玩入口
+godot --headless --fixed-fps 60 --path . --script res://tests/stealth_runtime_test.gd # 潛行、刺殺、兩種道具、森林繞行與回村補給
 godot --headless --path . --script res://tests/enemy_awareness_test.gd # 視距分階、感知與搜索記憶
 godot --headless --fixed-fps 60 --path . --script res://tests/encounter_test.gd # 遮擋、霧、巡邏、通報與援軍。加 -- --dev 驗 V 鍵
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫

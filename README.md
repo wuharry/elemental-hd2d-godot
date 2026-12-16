@@ -17,6 +17,8 @@ godot --path . -- --dev --physical --scene=forest --pos=23.3,-3.1
 
 用上方最後一行試玩[物理職業](docs/design/physical_class.md)。面向軟泥連按空白鍵三次，接 3 重擊。靠近有標記的殘血普通怪，等普攻鍵轉紅後再按一次空白鍵處決。1 突進斬、2 迴旋斬、4 或 Shift 閃避。一般啟動仍為法師，職業選單另做。
 
+在森林把開場位置換成 `--pos=25.9,-3.1`，按 C 潛行，趁巡邏怪轉身前，在普通怪背後等青色圖示亮起，重新按空白鍵刺殺。Q 投發條鼠，F 在腳下放煙。兩種道具各能用兩次，回村補滿。[潛行與道具操作](docs/design/physical_class.md#潛行與道具)
+
 DEV 按 V 可查看視野、警戒與最後目擊點。用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
 
 首次下載後先用 Godot 4.7.2 開啟 `project.godot`，或執行 `godot --headless --path . --editor --import --quit` 匯入素材。角色與世界貼圖由 `tools/gen_character.gd`、`tools/gen_textures.gd` 產生，修改造型時重跑產生器。

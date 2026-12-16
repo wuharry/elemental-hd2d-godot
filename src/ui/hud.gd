@@ -18,6 +18,9 @@ const HUD_ATLAS: Texture2D = preload("res://assets/ui/hud_atlas.png")
 const AWARENESS_MARKS: Texture2D = preload("res://assets/ui/awareness.png")
 const PHYSICAL_ICONS: Texture2D = preload("res://assets/ui/physical.png")
 const Action := PhysicalCombat.Action
+const SNEAK_ICON := 6
+const ITEM_ICON := 7
+const AMBUSH_ICON := 9
 const GLYPH_TILE := 19
 
 enum Glyph {
@@ -139,6 +142,7 @@ func _layout() -> void:
 	var size := get_viewport().get_visible_rect().size
 	_widgets.clear()
 	_touches.clear()
+	_player.kit.cancel()
 	_player.cancel_element_holds()
 	_interact_widget = {}
 	_player.move_input = Vector2.ZERO
@@ -174,6 +178,9 @@ func _mage_layout(aim_c: Vector2) -> void:
 
 func _physical_layout(center: Vector2) -> void:
 	_widgets.append({"kind": "physical", "action": Action.ATTACK, "c": center, "r": 96.0})
+	_widgets.append({"kind": "sneak", "c": Vector2(416, center.y - 120), "r": 54.0})
+	for i in FieldKit.NAMES.size():
+		_widgets.append({"kind": "item", "item": i, "c": center + Vector2(151, -140 + i * 140), "r": 50.0})
 	var angles := [171.0, 129.0, 87.0, 213.0]
 	for i in angles.size():
 		var offset := Vector2.RIGHT.rotated(-deg_to_rad(angles[i])) * 202.0
@@ -247,6 +254,8 @@ func _input(event: InputEvent) -> void:
 			if _touches.has(touch.index):
 				_player.finish_element_hold("touch_%d" % touch.index, true)
 				var widget: Dictionary = _touches[touch.index]
+				if _player.kit.source == "touch_%d" % touch.index:
+					_player.kit.cancel()
 				_touches.erase(touch.index)
 				if widget["kind"] in ["move", "aim"]:
 					widget["v"] = Vector2.ZERO
@@ -269,7 +278,12 @@ func _press(index: int, pos: Vector2) -> void:
 			w["t0"] = Time.get_ticks_msec()
 			w["moved"] = false
 			_touches[index] = w
+			if w.kind == "item" and not _player.begin_item(w.item, "touch_%d" % index):
+				_touches.erase(index)
+				get_viewport().set_input_as_handled()
+				return
 			if w["kind"] == "physical":
+				w.ambush = _player.physical.ambush
 				# 手指按下時記住提示的敵人，放開時不可換人或改成處決。
 				w.confirmation = _player.physical.prompt_id() if w.action == Action.ATTACK else 0
 			if w["kind"] == "element" and _altar_element < 0:
@@ -295,7 +309,17 @@ func _drag(index: int, pos: Vector2) -> void:
 	if not _touches.has(index):
 		return
 	var w: Dictionary = _touches[index]
-	if w["kind"] in ["element", "physical"] and not _contains_point(w, pos):
+	if w.kind == "item":
+		if _player.kit.source == "touch_%d" % index:
+			var offset: Vector2 = pos - w.c
+			if offset.length() > w.r * 0.55:
+				w.moved = true
+				# 右側離螢幕邊緣剩 85 px，所有方向都要能拖到最遠。
+				_player.kit.aim = _to_world(offset) * minf(offset.length() / 78.0, 1.0)
+			else:
+				_player.kit.aim = Vector3.ZERO
+		return
+	if w["kind"] in ["element", "physical", "sneak"] and not _contains_point(w, pos):
 		_player.finish_element_hold("touch_%d" % index, true)
 		_touches.erase(index)
 		return
@@ -319,6 +343,16 @@ func _release(index: int, pos: Vector2) -> void:
 	if not _touches.has(index):
 		return
 	var w: Dictionary = _touches[index]
+	if w.kind == "item":
+		_drag(index, pos)
+		var owner := "touch_%d" % index
+		if _player.kit.source == owner:
+			if w.moved and _player.kit.aim.is_zero_approx():
+				_player.kit.cancel()
+			else:
+				_player.kit.release(owner)
+		_touches.erase(index)
+		return
 	_touches.erase(index)
 	_canvas.queue_redraw()
 	if w["kind"] not in ["move", "aim"] and not _contains_point(w, pos):
@@ -326,8 +360,11 @@ func _release(index: int, pos: Vector2) -> void:
 		return
 	var held := (Time.get_ticks_msec() - int(w["t0"])) / 1000.0
 	match w["kind"]:
+		"sneak":
+			_player.toggle_sneak()
 		"physical":
-			_player.request_physical(w.action, w.confirmation)
+			if w.action != Action.ATTACK or w.ambush == _player.physical.ambush:
+				_player.request_physical(w.action, w.confirmation)
 		"move":
 			w["v"] = Vector2.ZERO
 			_player.move_input = Vector2.ZERO
@@ -387,6 +424,7 @@ func _say(text: String) -> void:
 
 func _draw_hud() -> void:
 	_draw_aim_world_guide()
+	_draw_item_guide()
 	_draw_combat_status()
 	var equipped_slot := _player.loadout.find(_altar_element)
 	if _altar_element >= 0:
@@ -397,6 +435,8 @@ func _draw_hud() -> void:
 		match w["kind"]:
 			"physical":
 				_draw_physical_button(w)
+			"sneak", "item":
+				_draw_field_button(w)
 			"move":
 				_draw_stick(w, 0.0)
 			"aim":
@@ -577,23 +617,71 @@ func _draw_physical_icon(center: Vector2, action: int, zoom: float, tint := Colo
 		Rect2(action * GLYPH_TILE, 0, GLYPH_TILE, GLYPH_TILE), tint)
 
 
+func _draw_item_guide() -> void:
+	var kit := _player.kit
+	if kit.selected == FieldKit.NONE or not kit.landing.is_finite():
+		return
+	for w: Dictionary in _touches.values():
+		if w.kind == "item" and w.moved and kit.aim.is_zero_approx():
+			return
+	var start := _player.global_position + Vector3.UP
+	var end := kit.landing
+	var color := COL_GOLD_BRIGHT if kit.selected == FieldKit.Item.MOUSE else Color("#e0c9ff")
+	for i in range(1, 9):
+		var t := i / 9.0
+		var point := start.lerp(end, t) + Vector3.UP * 4.2 * t * (1.0 - t)
+		if start.distance_to(end) > 1.0:
+			_draw_guide_dot(point, color)
+	var radius := 0.38 if kit.selected == FieldKit.Item.MOUSE else FieldKit.SMOKE_RADIUS
+	var count := 14 if kit.selected == FieldKit.Item.MOUSE else 40
+	for i in count:
+		_draw_guide_dot(end + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / count) * radius, color)
+
+
+func _draw_guide_dot(point: Vector3, color: Color) -> void:
+	if not _rig.camera.is_position_behind(point):
+		var p := _rig.camera.unproject_position(point).round()
+		_canvas.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), COL_PLAQUE)
+		_canvas.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), color)
+
+
+func _draw_field_button(w: Dictionary) -> void:
+	var sneak: bool = w.kind == "sneak"
+	var kit := _player.kit
+	var active: bool = _player.physical.sneaking if sneak else kit.selected == w.item
+	var colors := [Color("#97602d"), Color("#725789")]
+	var color: Color = Color("#296f71") if sneak else colors[w.item]
+	var empty: bool = not sneak and kit.stock[w.item] == 0
+	_draw_medallion_face(w, Color("#383047") if empty else color, active)
+	var pos: Vector2 = w.c + Vector2.DOWN * (2 if _touches.values().has(w) else 0)
+	_draw_physical_icon(pos, SNEAK_ICON if sneak else ITEM_ICON + w.item, 3.0, Color("#847e91") if empty else Color.WHITE)
+	var label: String = ("潛行中" if active else "潛行") if sneak else FieldKit.NAMES[w.item]
+	if not OS.has_feature("mobile"):
+		label = ("C" if sneak else ("Q" if w.item == FieldKit.Item.MOUSE else "F")) + "  " + label
+	if not sneak:
+		label += " ×%d" % kit.stock[w.item]
+	_draw_label(w.c + Vector2(0, w.r + 10), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
+
+
 func _draw_physical_button(w: Dictionary) -> void:
 	var combat := _player.physical
 	var primary: bool = w.action == Action.ATTACK
 	var execute := primary and combat.prompt_id() != 0
+	var ambush := execute and combat.ambush
 	var action: int = Action.EXECUTE if execute else w.action
 	var center: Vector2 = w.c
 	var colors := [Color("#95613c"), Color("#35758d"), Color("#724c93"), Color("#a94d31"),
 		Color("#497899"), Color("#cf3043")]
 	var cd := combat.cooldowns[action]
 	var active := execute or combat.action == action
-	_draw_medallion_face(w, colors[action] if cd <= 0 else Color("#423c52"), active)
+	var face: Color = Color("#218886") if ambush else colors[action]
+	_draw_medallion_face(w, face if cd <= 0 else Color("#423c52"), active)
 	var dim := Color(0.45, 0.45, 0.5, 0.7) if cd > 0 else Color.WHITE
 	var shift := Vector2.DOWN * 2 if _touches.values().has(w) else Vector2.ZERO
-	_draw_physical_icon(center + shift, action, 6.0 if primary else 3.0, dim)
+	_draw_physical_icon(center + shift, AMBUSH_ICON if ambush else action, 6.0 if primary else 3.0, dim)
 	if cd > 0.0:
 		_draw_label(center, "%.1f" % (ceilf(cd * 10.0) / 10.0), 25, Color.WHITE)
-	var label: String = PhysicalCombat.MOVES[action].name
+	var label: String = "刺殺" if ambush else PhysicalCombat.MOVES[action].name
 	if not OS.has_feature("mobile"):
 		label = ("空白" if primary else str(action)) + "  " + label
 	_draw_label(center + Vector2(0, w.r + 9), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
@@ -604,7 +692,7 @@ func _draw_physical_button(w: Dictionary) -> void:
 			_canvas.draw_rect(Rect2(pos - Vector2(7, 7), Vector2(14, 14)), Color("#3b1b29"))
 			var color := COL_GOLD_BRIGHT if i < combat.combo else Color("#815039")
 			_canvas.draw_rect(Rect2(pos - Vector2(5, 5), Vector2(10, 10)), color)
-	elif execute:
+	elif execute and not ambush:
 		var count := ceili(combat.window_left / PhysicalCombat.WINDOW * 24)
 		for i in count:
 			var point: Vector2 = center + Vector2.UP.rotated(i * TAU / 24.0) * (w.r - 14.0)
@@ -880,7 +968,8 @@ func _draw_overhead_plates() -> void:
 		if _player.physical.target_id == enemy.get_instance_id():
 			var ready := _player.physical.prompt_id() != 0
 			var tint := Color.WHITE if ready else Color(1.0, 0.75, 0.75, 0.65)
-			_draw_physical_icon(point + Vector2(0, -62 if not status.is_empty() else -35), Action.EXECUTE, 3, tint)
+			var icon := AMBUSH_ICON if _player.physical.ambush else Action.EXECUTE
+			_draw_physical_icon(point + Vector2(0, -62 if not status.is_empty() else -35), icon, 3, tint)
 		elif enemy.notice_time > 0.0 and not cs.is_immobilized():
 			_draw_awareness(enemy, point, has_bar, vis)
 		if not has_bar:
@@ -900,7 +989,8 @@ func _draw_overhead_plates() -> void:
 			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
 			_draw_label(sr.get_center(), status, 14, Color("#fff4dc"))
 
-	_draw_diegetic_icon_hints(vis)
+	if not _player.physical_enabled:
+		_draw_diegetic_icon_hints(vis)
 
 
 ## 與狀態條共用螢幕座標。優先貼近頭頂，避開觸控鍵和血條。

@@ -683,7 +683,7 @@ func _awareness_marks() -> Image:
 
 ## 依 PhysicalCombat.Action 順序。沿用 HUD 的銀邊、鍛金、紅寶石與青色切面。
 func _physical_marks() -> Image:
-	var image := Image.create_empty(6 * TILE, TILE, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(10 * TILE, TILE, false, Image.FORMAT_RGBA8)
 	var palette := {"w": GOLD_WHITE, "g": GOLD, "y": GOLD_HI, "b": GOLD_DARK,
 		"c": CYAN_HI, "t": CYAN, "v": Color("#b992fc"), "p": Color("#7655a4"),
 		"s": SILVER, "d": SILVER_DARK, "r": RUBY, "h": RUBY_HI}
@@ -706,6 +706,19 @@ func _physical_marks() -> Image:
 		[".......y", "......ywy", ".....yhwhy", "..r..ghwhg..r", "..hr.ghwhg.rh", "...hr.hwh.rh",
 			"....hrhwhrh", ".....gywyg", ".yyyywyrywyyyy", "...gghhwhhgg", "....ghhwhhg",
 			"....rhgyghr", "...rh..g..hr", "..r....y....r", ".......g"],
+		# 潛行的兜帽、帶鑰匙的發條鼠、煙幕瓶、刺殺提示。
+		[".......cc", ".....cttttc", "....cttttttc", "...cttttttttc", "..cttt...ttttc",
+			"..ctt.......tc", ".ct..yy...yy.tc", ".tt..yy...yy.tt", ".ttt.......tttt",
+			"..ttcccttccctt", "...tcccttttct", "..ttttcccctttt", ".tttttttttttttt", "tttccttttttccttt"],
+		["...yy.yy", "...yg.gy", "....ggg", ".....g...ww..ww", ".....b..wygywygw",
+			"....ggggggbbbbbb", "...gyyyygggyyyg", "..gywwwyygyy.yy", "g.gyyggggggg.ggy", ".ggggbbbbggggggh",
+			"..bgggggggggggb", "....bb....bbb", "....yy.....yy"],
+		["...........ss", "........sssd", "......ssdd...s", "......d..sssd", ".....gyyg",
+			".....bggb", ".....s..s", "....wsvvss", "...wsvvvvvss", "..wsvwvvvvvp", "..svvwwvvppp",
+			"..svvvvppppp", "...sppppppp", "....ssssss"],
+		[".......c", "......cwc", "......cwc", "...c..cwc..c", "..ctc.cwc.ctc", ".cttcccccccttc",
+			".tt..wwwww..tt", "ct..yy.w.yy..tc", "tt..yy.w.yy..tt", "tt.....w.....tt", ".ttc..gyg..ctt",
+			"..ttcccyccctt", "...tttcycttt", ".....ttctt", ".......t"],
 	]
 	for i in marks.size():
 		_blit_glyph(image, i * TILE, 0, marks[i], palette)

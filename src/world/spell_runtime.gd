@@ -1287,58 +1287,72 @@ func _landing(origin: Vector3, dir: Vector3, distance: float) -> Vector3:
 	return p
 
 
+## 乾煙與 F02 共用遮蔽體積和消散規則。只有法術霧會結算元素效果與熟練。
+func _mist_zone(at: Vector3, radius: float, seconds: float, context: Dictionary = {}) -> void:
+	if zones.size() >= MAX_ZONES:
+		_remove_effect(zones, 0)
+	var dry := context.is_empty()
+	var n := Node3D.new()
+	n.name = "Smoke" if dry else "SpellZone"
+	add_child(n)
+	n.global_position = at
+	var motes: Array[Node3D] = []
+	for i in 12:
+		var a := float(i) * TAU / 12.0
+		var dist := radius * (0.28 if i % 3 == 0 else 0.62)
+		var puff := Build.quad(n, Vector2(2.3, 1.6), Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
+		puff.rotation.y = float(i % 4) * PI / 4.0
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if dry:
+			puff.set_instance_shader_parameter("dry_smoke", true)
+		motes.append(puff)
+	zones.append({"node": n, "pool": null, "motes": motes, "element": Elements.Type.MIST, "radius": radius,
+		"remaining": seconds, "tick": 0.0, "context": context, "dry": dry})
+
+
 func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	if _def.is_void(Vector2(at.x, at.z)) and not _def.on_bridge(Vector2(at.x, at.z)):
 		return
-	if zones.size() >= MAX_ZONES:
-		_remove_effect(zones, 0)
 	var spell: Dictionary = context["spell"]
 	var radius := clampf(float(spell["radius"]), 1.1, 2.6)
 	if element == Elements.Type.MIST:
-		radius = maxf(radius, 2.2)
+		_mist_zone(at, maxf(radius, 2.2), clampf(float(spell["duration"]), 4.0, 12.0), context)
+		_credit(context)
+		return
+	if zones.size() >= MAX_ZONES:
+		_remove_effect(zones, 0)
 	var n := Node3D.new()
 	n.name = "SpellZone"
 	add_child(n)
 	n.global_position = at
 	var pal := _element_palette(element)
-	var pool_mesh: MeshInstance3D = null
-	var motes: Array[Node3D] = []
-	if element == Elements.Type.MIST:
-		for i in 12:
-			var a := float(i) * TAU / 12.0
-			var dist := radius * (0.28 if i % 3 == 0 else 0.62)
-			var puff := Build.quad(n, Vector2(2.3, 1.6), Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
-			puff.rotation.y = float(i % 4) * PI / 4.0
-			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			motes.append(puff)
-	else:
-		var style := 3.0
-		if element == Elements.Type.LAVA:
-			style = 0.0
-		elif element == Elements.Type.POISON:
-			style = 1.0
-		elif element == Elements.Type.FIRE:
-			style = 2.0
-		pool_mesh = Build.quad(n, Vector2(radius * 2.1, radius * 2.1), Vector3(0, 0.03, 0),
-			Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
-		pool_mesh.set_instance_shader_parameter("primary_color", pal[0])
-		pool_mesh.set_instance_shader_parameter("accent_color", pal[1])
-		pool_mesh.set_instance_shader_parameter("style_id", style)
-		pool_mesh.set_instance_shader_parameter("fade_alpha", 1.0)
-		pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
-		pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fx.impact(element, at + Vector3.UP * 0.1, 0.7)
-		var light := OmniLight3D.new()
-		light.position = Vector3(0, 0.45, 0)
-		light.light_color = pal[0].lerp(pal[1], 0.35)
-		light.light_energy = 0.85
-		light.omni_range = radius + 1.4
-		light.omni_attenuation = 1.6
-		light.shadow_enabled = false
-		light.light_volumetric_fog_energy = 0.0
-		light.add_to_group("magic_lights")
-		n.add_child(light)
-	zones.append({"node": n, "pool": pool_mesh, "motes": motes, "element": element, "radius": radius,
+	var style := 3.0
+	if element == Elements.Type.LAVA:
+		style = 0.0
+	elif element == Elements.Type.POISON:
+		style = 1.0
+	elif element == Elements.Type.FIRE:
+		style = 2.0
+	var pool_mesh := Build.quad(n, Vector2(radius * 2.1, radius * 2.1), Vector3(0, 0.03, 0),
+		Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
+	pool_mesh.set_instance_shader_parameter("primary_color", pal[0])
+	pool_mesh.set_instance_shader_parameter("accent_color", pal[1])
+	pool_mesh.set_instance_shader_parameter("style_id", style)
+	pool_mesh.set_instance_shader_parameter("fade_alpha", 1.0)
+	pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
+	pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx.impact(element, at + Vector3.UP * 0.1, 0.7)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 0.45, 0)
+	light.light_color = pal[0].lerp(pal[1], 0.35)
+	light.light_energy = 0.85
+	light.omni_range = radius + 1.4
+	light.omni_attenuation = 1.6
+	light.shadow_enabled = false
+	light.light_volumetric_fog_energy = 0.0
+	light.add_to_group("magic_lights")
+	n.add_child(light)
+	zones.append({"node": n, "pool": pool_mesh, "motes": [], "element": element, "radius": radius,
 		"remaining": clampf(float(spell["duration"]), 4.0, 12.0), "tick": 0.0, "context": context})
 	_credit(context)
 
@@ -1358,11 +1372,13 @@ func _tick_zones(delta: float) -> void:
 			pool.set_instance_shader_parameter("fade_alpha", clampf(float(zone["remaining"]) / 0.8, 0.0, 1.0))
 		if e == Elements.Type.MIST:
 			for j in motes.size():
-				var puff: Node3D = motes[j]
+				var puff: MeshInstance3D = motes[j]
+				if zone["remaining"] < 0.5:
+					puff.set_instance_shader_parameter("fade_alpha", maxf(0.0, zone["remaining"] * 2.0))
 				puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
 		elif float(zone["remaining"]) > 0.3:
 			fx.zone_ambient(e, n.global_position, radius, delta)
-		if float(zone["tick"]) <= 0:
+		if not zone.get("dry", false) and float(zone["tick"]) <= 0:
 			zone["tick"] = ZONE_TICK
 			var style := str(zone["context"]["spell"].get("combo_style", ""))
 			var components: Array[int] = []
@@ -1756,6 +1772,8 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 	var has_heavy := elements.has(Elements.Type.EARTH) or elements.has(Elements.Type.STEAM)
 
 	for zone in zones:
+		if zone.get("dry", false):
+			continue
 		var p: Vector3 = (zone["node"] as Node3D).global_position
 		if _segment_distance_xz(start, end, p) > float(zone["radius"]) + width:
 			continue
