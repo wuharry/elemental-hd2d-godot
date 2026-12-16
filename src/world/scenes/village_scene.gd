@@ -119,6 +119,7 @@ func populate(w: GameWorld) -> void:
 	super.populate(w)
 	TownPieces.street_gate(w, "go_market", 90.0)
 	w.place(SetPieces.waygate(), interactions["to_altar"], 62.0)
+	TownPieces.waygate_shrubs(w, WEST_GATE, Vector2.DOWN.rotated(-deg_to_rad(62.0)))
 	for i in trees.size():
 		var t: Dictionary = trees[i]
 		season_tree(w, t["p"], t["s"], t["tint"], i % 2 == 0 or i == 5 or i == 12, i)

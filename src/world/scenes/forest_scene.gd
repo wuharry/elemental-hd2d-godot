@@ -1,4 +1,4 @@
-extends SceneDef
+extends "res://src/world/seasonal_scene.gd"
 ## 森林河谷（擴建版 88m × 50m）：一條河穿過森林，雙木橋南北迴路、瀑布、西岸古林石環、
 ## 中央七元素祭壇與訓練場、東岸漸轉秋黃並預告霜林古道的古道口。
 
@@ -18,7 +18,9 @@ const TRAINING_CLEARING := Rect2(11.5, -7.5, 8.5, 8.0)
 
 
 func _init() -> void:
+	super()
 	id = "forest"
+	summer_greenery = Color("#bddf9c")
 	title = "森林河谷"
 	world_size = 128.0
 	play_half = Vector2(44.0, 25.0)
@@ -48,7 +50,7 @@ func _init() -> void:
 	var aisle_left: Vector2 = element_altars[ALTAR_ORDER.front()]
 	var aisle_right: Vector2 = element_altars[ALTAR_ORDER.back()]
 	paths = [
-		{"pts": [Vector2(13, 12), Vector2(14, 17), interactions["go_falls"]], "width": 2.5},
+		{"pts": [Vector2(13, 12), Vector2(14, 17), interactions["go_falls"], Vector2(14, 32)], "width": 2.5},
 		{"pts": [Vector2(-54, 2.5), Vector2(-34, 1.6), Vector2(-16, 1), Vector2(-5, 0), Vector2(1, 0), Vector2(10, -1.5), Vector2(24, -2.8), FROST_EXIT, Vector2(56, -2.5)], "width": 2.4},
 		{"pts": [Vector2(10, -1.5), Vector2(11, -6), SHRINE + ALTAR_STAND_OFFSET], "width": 1.6},
 		{"pts": [interactions["to_village"], aisle_left, aisle_right], "width": 2.2},
@@ -97,26 +99,29 @@ func can_grow(p: Vector2) -> bool:
 
 
 func populate(w: GameWorld) -> void:
-	TownPieces.street_gate(w, "go_falls", 0.0, Color("#419b9b"))
-	w.place(SetPieces.mushrooms(34, true), Vector2(12, 20))
+	super.populate(w)
+	var snowy := season == "winter"
+	TownPieces.falls_trail(w, "go_falls")
 	w.place(SetPieces.broken_pillar(21), Vector2(16.8, 20))
 	w.place(PropBuilder.lamp_post(false), Vector2(12, 17))
 	# --- 東口漸層預告（Biome Graduation）：秋色闊葉樹、覆苔雙石柱、木拱掛燈、疊石與初雪堆 ---
-	w.place(SetPieces.timber_arch(3.6), FROST_EXIT, 90.0)
-	w.place(SetPieces.vine_colonnade(101, 4.4, 4.0), Vector2(33.5, -7.2), -10.0)
+	w.place(SetPieces.timber_arch(3.6, snowy), FROST_EXIT, 90.0)
+	w.place(SetPieces.vine_colonnade(101, 4.4, 4.0, snowy), Vector2(33.5, -7.2), -10.0)
 	w.place(SetPieces.broken_pillar(102), Vector2(28.5, 2.2), 45.0)
 	w.place(SetPieces.cairn(35), FROST_EXIT + Vector2(-2.2, 2.8))
 	w.place(SetPieces.cairn(36), Vector2(31.5, -5.8))
+	# 接近山隘才看見古道的秋葉，冬季雪線降到整座森林。
+	var pass_leaves := "leaves_winter" if snowy else "leaves_autumn"
 	for ab in [[FROST_EXIT + Vector2(-3.2, -3.0), 1.2], [FROST_EXIT + Vector2(1.6, 3.2), 1.0], [Vector2(34.5, 2.6), 1.15]]:
-		w.place(TreeBuilder.bush(int(ab[0].x * 13.0), ab[1], Color("#ffdcb0"), "leaves_autumn"), ab[0])
-	w.tree(Vector2(36.0, -9.0), 1.25, Color("#ffe2b8"), 0.0, "leaves_autumn")
-	w.tree(Vector2(37.5, 5.5), 1.15, Color("#ffd6b8"), 0.0, "leaves_autumn")
+		w.place(TreeBuilder.bush(int(ab[0].x * 13.0), ab[1], Color.WHITE if snowy else Color("#ffdcb0"), pass_leaves, snowy), ab[0])
+	w.tree(Vector2(36.0, -9.0), 1.25, Color.WHITE if snowy else Color("#ffe2b8"), 0.0, pass_leaves, snowy)
+	w.tree(Vector2(37.5, 5.5), 1.15, Color.WHITE if snowy else Color("#ffd6b8"), 0.0, pass_leaves, snowy)
 	w.place(SetPieces.snow_mound(904, 0.7), FROST_EXIT + Vector2(2.8, 2.8), 20.0)
 	w.place(SetPieces.snow_mound(905, 0.55), FROST_EXIT + Vector2(3.2, -2.8), 55.0)
 	w.place(PropBuilder.lamp_post(true), Vector2(30.5, -0.6), 190.0)
 
 	# --- 西岸古林遺蹟石環（LONG GONE 敘事密度） ---
-	w.place(SetPieces.vine_colonnade(103, 4.6, 4.2), WEST_GLADE + Vector2(0.0, -3.4), 12.0)
+	w.place(SetPieces.vine_colonnade(103, 4.6, 4.2, snowy), WEST_GLADE + Vector2(0.0, -3.4), 12.0)
 	w.place(SetPieces.broken_pillar(104), WEST_GLADE + Vector2(-3.6, 1.8), 130.0)
 	w.place(SetPieces.broken_pillar(105), WEST_GLADE + Vector2(3.4, 2.4), 250.0)
 	w.place(PropBuilder.campfire(), WEST_GLADE + Vector2(0.4, 0.6))
@@ -129,10 +134,10 @@ func populate(w: GameWorld) -> void:
 	# --- 河道、雙橋與瀑布（維持既有河床矩形契約） ---
 	w.place(PropBuilder.lamp_post(false), Vector2(12, -5.7))
 	w.add_child(SetPieces.water_fill(Rect2(-16, -48, 28, 96), -0.4, Vector2(0.15, 0.9), Color("#123038"), Color("#2a5c60"), true))
-	w.place(SetPieces.plank_bridge(6.4, 2.5), Vector2(-2.0, 0.0))
-	w.place(SetPieces.plank_bridge(6.8, 2.5), Vector2(3.2, 14.0))
+	w.place(SetPieces.plank_bridge(6.4, 2.5, snowy), Vector2(-2.0, 0.0))
+	w.place(SetPieces.plank_bridge(6.8, 2.5, snowy), Vector2(3.2, 14.0))
 	w.place(PropBuilder.lamp_post(true), Vector2(-1.6, 15.8), 160.0)
-	var fall := w.place(SetPieces.waterfall(4.6, 3.4), Vector2(-10.0, -23.5))
+	var fall := w.place(SetPieces.waterfall(4.6, 3.4, ground["base"]), Vector2(-10.0, -23.5))
 	w.add_child(AmbientLife.splash(fall.position + (fall.get_meta("splash") as Vector3) + Vector3(0, -0.3, 0), 4.6))
 	for p in [Vector2(-2.6, -3.5), Vector2(-1.2, 4.0), Vector2(1.6, 11.0), Vector2(-9.4, -18.0), Vector2(-5.5, -10.5), Vector2(5.2, 18.5)]:
 		w.place(PropBuilder.rock(int(p.x * 7.0 + p.y * 13.0) + 99, 1.2), p, 0.0, -0.5)
@@ -157,24 +162,36 @@ func populate(w: GameWorld) -> void:
 		if not ok:
 			continue
 		spots.append(p)
-		w.tree(p, w.rng.randf_range(0.95, 1.45), tints[spots.size() % tints.size()])
+		# 保留抽樣間距與亂數序列，只將回村門前那棵樹移到河邊，讓開門面。
+		if Rect2(2, -6, 2, 2).has_point(p):
+			p = Vector2(1.1, -4.25)
+		# 河邊和回村路先開花，林地深處保留嫩綠樹冠。
+		var blossom := absf(p.x) < 10 or p.distance_to(SHRINE) < 11 or (p.x < 28 and spots.size() % 3 == 0)
+		season_tree(w, p, w.rng.randf_range(0.95, 1.45), tints[spots.size() % tints.size()], blossom)
 	w.scatter(22, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, p: Vector2) -> Node3D:
 		if absf(p.x) < 20.0 and p.y > -14.0 and p.y < 16.0:
 			return null
-		return TreeBuilder.conifer(rng.randi(), rng.randf_range(1.1, 1.65), Color("#a0c088")))
+		return TreeBuilder.conifer(rng.randi(), rng.randf_range(1.1, 1.65), Color("#a0c088"), snowy))
 	w.scatter(74, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
-		return TreeBuilder.bush(rng.randi(), rng.randf_range(0.8, 1.4), Color("#d8ecb0").lerp(Color("#ffffff"), rng.randf())))
+		# 各季使用相同次數的亂數，避免下一批石頭和樹幹跟著移位。
+		return TreeBuilder.bush(rng.randi(), rng.randf_range(0.8, 1.4),
+			TownPieces.leaf_tint.lerp(Color.WHITE, rng.randf() * 0.65), TownPieces.leaf_tex, snowy))
 	w.scatter(32, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
 		return PropBuilder.rock(rng.randi(), rng.randf_range(0.8, 1.6)))
 	w.scatter(34, Rect2(-44, -24, 88, 48), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
 		return SetPieces.mushrooms(rng.randi(), rng.randf() < 0.38))
 
-	w.place(SetPieces.fallen_log(3.2), Vector2(6.5, -4.5), 28.0)
-	w.place(SetPieces.fallen_log(2.6), Vector2(-9.5, 5.0), -40.0)
-	w.place(SetPieces.fallen_log(3.6), Vector2(16.5, 4.0), 75.0)
-	w.place(SetPieces.fallen_log(3.4), Vector2(-33.5, 8.5), 22.0)
-	w.place(SetPieces.fallen_log(3.0), Vector2(27.0, 11.5), -32.0)
-	w.place(SetPieces.ruin_arch(), SHRINE + Vector2(0, -1.85), -8.0)
+	for bank: Vector2 in [Vector2(-5.4, 3.2), Vector2(-6.7, -4.4), Vector2(1.1, -5.8), Vector2(7.5, 16.2), Vector2(9.6, 18.3)]:
+		if snowy:
+			w.place(SetPieces.snow_mound(int(bank.x * 77), 0.8), bank)
+		else:
+			w.place(TreeBuilder.bush(int(bank.x * 77), 0.85, TownPieces.leaf_tint, TownPieces.leaf_tex), bank)
+	w.place(SetPieces.fallen_log(3.2, snowy), Vector2(6.5, -4.5), 28.0)
+	w.place(SetPieces.fallen_log(2.6, snowy), Vector2(-9.5, 5.0), -40.0)
+	w.place(SetPieces.fallen_log(3.6, snowy), Vector2(16.5, 4.0), 75.0)
+	w.place(SetPieces.fallen_log(3.4, snowy), Vector2(-33.5, 8.5), 22.0)
+	w.place(SetPieces.fallen_log(3.0, snowy), Vector2(27.0, 11.5), -32.0)
+	w.place(SetPieces.ruin_arch(snowy), SHRINE + Vector2(0, -1.85), -8.0)
 	var row_center := ALTAR_ROW_START + Vector2((ALTAR_ORDER.size() - 1) * ALTAR_SPACING * 0.5, 0)
 	w.place(SetPieces.element_altar_base(ALTAR_ORDER.size() * ALTAR_SPACING), row_center)
 	for element: int in element_altars:
@@ -182,6 +199,7 @@ func populate(w: GameWorld) -> void:
 	var gate: Vector2 = interactions["to_village"]
 	var approach := gate.direction_to(element_altars[ALTAR_ORDER.front()])
 	w.place(SetPieces.waygate(), gate, rad_to_deg(atan2(approach.x, approach.y)))
+	TownPieces.waygate_shrubs(w, gate, approach)
 	w.place(SetPieces.tent(Color("#c9b48a")), CAMP + Vector2(2.4, 1.2), -28.0)
 	w.place(PropBuilder.campfire(), CAMP + Vector2(-1.0, -0.6))
 	w.place(PropBuilder.crate(0.7), CAMP + Vector2(1.0, -2.4), 20.0)
@@ -190,4 +208,4 @@ func populate(w: GameWorld) -> void:
 	w.place(PropBuilder.lamp_post(true), Vector2(-5.9, -1.7), 20.0)
 	w.place(PropBuilder.fence(4.0), Vector2(3.4, 5.0), 78.0)
 	for h in [Vector2(5.0, -3.0), Vector2(-8.0, 3.0), Vector2(12.0, 2.0), Vector2(2.0, 8.0), Vector2(-14.0, -4.0), Vector2(16.0, -7.0), Vector2(-4.5, -8.5), Vector2(20.0, 3.0), Vector2(-26.0, -2.0), Vector2(31.0, 3.0), Vector2(6.0, 15.0)]:
-		w.butterfly_homes.append(w.v3(h))
+		butterfly_home(w, h, 0.0)
