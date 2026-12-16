@@ -56,7 +56,8 @@ func _run() -> void:
 	def.play_half = Vector2(8, 8)
 	def.grass_count = 0
 	def.flower_count = 0
-	def.backdrop = {"kind": "none"}
+	# 關閉遠景，但保留地形邊界所需的樹色等預設值。
+	def.backdrop["kind"] = "none"
 	def.ambient = {}
 	def.training_targets = [Vector2(2, 0), Vector2(4, 0), Vector2(6, 0)]
 	def.training_turret = Vector2(6, 3)
