@@ -173,5 +173,13 @@ func _check_wardrobe(original: Image) -> void:
 					grip.x = SIZE.x - grip.x
 				ok = ok and hands.get_pixelv(Vector2i(grip) + region.position).a > 0.0
 		_check(ok, "衣物無破洞、雙腳接地、握點有手掌 " + str(look))
+		var roll := doll.roll_textures(look)
+		var grounded := roll.size() == 3
+		if grounded:
+			var strip := roll[0].get_image()
+			for f in Player.CharacterAnimation.ROLL_ANGLES.size():
+				var bounds := strip.get_region(Rect2i(f * SIZE.x, 0, SIZE.x, SIZE.y)).get_used_rect()
+				grounded = grounded and bounds.end.y == 47 and bounds.size.y >= 16 and bounds.position.x > 0 and bounds.end.x < SIZE.x
+		_check(grounded, "翻滾九格腳底或肩背著地，衣物沒有左右裁切 " + str(look))
 	_check(doll._cache.size() <= Player.PaperDoll.MAX_CACHED, "合成快取有上限")
 	print("Validated %d outfits x 30 frames" % outfits.size())

@@ -27,12 +27,13 @@ func _init() -> void:
 	player_start = Vector3(4.0, 0.0, 1.2)
 	interactions = {
 		"to_village": Vector2(2.1, -9.8),
-		"mage_workshop": Vector2(10, -1.5),
+		"go_workshop": WEST_GLADE + Vector2(0, -1.9),
 		"rain_book": Vector2(13, -3),
 		"training_turret": Vector2(18, 0),
 		"go_frost_pass": FROST_EXIT,
 		"go_falls": Vector2(14, 23.6),
 	}
+	entry_directions["go_workshop"] = Vector2(-1.45, 2.25)
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
 	env_props = [
@@ -171,10 +172,17 @@ func populate(w: GameWorld) -> void:
 		# 河邊和回村路先開花，林地深處保留嫩綠樹冠。
 		var blossom := absf(p.x) < 10 or p.distance_to(SHRINE) < 11 or (p.x < 28 and spots.size() % 3 == 0)
 		season_tree(w, p, w.rng.randf_range(0.95, 1.45), tints[spots.size() % tints.size()], blossom)
+	# 保留整片森林的抽樣結果，把遮住古石環的針葉樹移到環後。
+	var by_arch: Array[Node3D] = []
 	w.scatter(22, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, p: Vector2) -> Node3D:
 		if absf(p.x) < 20.0 and p.y > -14.0 and p.y < 16.0:
 			return null
-		return TreeBuilder.conifer(rng.randi(), rng.randf_range(1.1, 1.65), Color("#a0c088"), snowy))
+		var pine := TreeBuilder.conifer(rng.randi(), rng.randf_range(1.1, 1.65), Color("#a0c088"), snowy)
+		if p.distance_to(WEST_GLADE + Vector2(0, -3.4)) < 3.5:
+			by_arch.append(pine)
+		return pine)
+	for pine in by_arch:
+		pine.position.z -= 4.6
 	w.scatter(74, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
 		# 各季使用相同次數的亂數，避免下一批石頭和樹幹跟著移位。
 		return TreeBuilder.bush(rng.randi(), rng.randf_range(0.8, 1.4),

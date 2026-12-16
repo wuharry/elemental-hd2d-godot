@@ -1,9 +1,10 @@
 class_name PhysicalRuntime
 extends Node3D
-## 兩職業共用近戰判定與鏡頭回饋，刺殺、處決和道具僅供影行者使用。
+## 兩職業共用近戰判定與鏡頭回饋，刺殺、處決和道具僅供影武者使用。
 const Action := PhysicalCombat.Action
 const TRAILS := preload("res://assets/fx/physical.png")
 const SWING := preload("res://assets/audio/swing.wav")
+const CLOTH := preload("res://assets/audio/cloth2.ogg")
 const FINISH := preload("res://assets/audio/sword-unsheathe2.wav")
 const LIGHT := preload("res://assets/audio/impactPunch_medium_000.ogg")
 const HEAVY := preload("res://assets/audio/impactPunch_heavy_000.ogg")
@@ -153,7 +154,7 @@ func _strike() -> void:
 			return
 		victims.append(marked)
 		origin = marked.global_position
-	elif action != Action.DODGE:
+	elif action != Action.ROLL:
 		victims = _victims()
 	_play_trail(action, origin, ambush)
 	if victims.is_empty():
@@ -191,7 +192,7 @@ func _strike() -> void:
 
 func _play_trail(action: int, at: Vector3, ambush: bool) -> void:
 	_age = 0.0
-	_trail.global_position = at + Vector3.UP * (0.15 if action == Action.DODGE else 0.72)
+	_trail.global_position = at + Vector3.UP * (0.15 if action == Action.ROLL else 0.72)
 	_trail.billboard = BaseMaterial3D.BILLBOARD_ENABLED if action == Action.EXECUTE else BaseMaterial3D.BILLBOARD_DISABLED
 	_trail.rotation = Vector3(-PI * 0.5, atan2(_combat.direction.x, _combat.direction.z), 0)
 	_trail.flip_h = _combat.combo == 2
@@ -199,7 +200,7 @@ func _play_trail(action: int, at: Vector3, ambush: bool) -> void:
 	_trail.modulate = Color("#7ee8ff") if ambush else Color.WHITE
 	_trail.visible = true
 	if _whoosh != null:
-		_whoosh.stream = FINISH if action == Action.EXECUTE else SWING
+		_whoosh.stream = CLOTH if action == Action.ROLL else (FINISH if action == Action.EXECUTE else SWING)
 		_whoosh.volume_db = -12.0
-		_whoosh.pitch_scale = [1.10, 1.26, 0.84, 0.72, 1.35, 0.80][action] + _combat.combo * 0.045
+		_whoosh.pitch_scale = [1.10, 1.26, 0.84, 0.72, 0.9, 0.80][action] + _combat.combo * 0.045
 		_whoosh.play()

@@ -122,6 +122,13 @@ func _run() -> void:
 	check(player.knowledge.manual_spell(recipe).id == "rain", "學會後相同配方預設具名秘術")
 	for i in SpellKnowledge.PROTOTYPE_MASTERY_USES:
 		player.knowledge.record_use("rain")
+	point = main.world.def.interactions.go_workshop
+	main._place_player(point)
+	await frames()
+	key(KEY_E, true)
+	key(KEY_E, false)
+	await frames()
+	check(main.world.def.id == "workshop" and not main.workshop.is_open(), "穿越森林西岸結界進入獨立工坊")
 	point = main.world.def.interactions.mage_workshop
 	player.position = Vector3(point.x, 0, point.y)
 	await frames()
@@ -144,7 +151,12 @@ func _run() -> void:
 		quick.item_selected.emit(rain_index)
 	check(player.knowledge.manual_spell(recipe).kind == "ordinary" and player.knowledge.shortcut_spell(0).id == "rain", "工坊能手動霧水水＋快捷降雨，互不覆蓋")
 	main.workshop.close()
+	main._place_player(main.world.def.interactions.go_forest)
 	await frames()
+	key(KEY_E, true)
+	key(KEY_E, false)
+	await frames()
+	check(main.world.def.id == "forest" and main._nearby_action.is_empty(), "回到古石環，離開結界互動範圍")
 	player.queue.clear()
 	player.queue.add(Elements.Type.FIRE)
 	var q := widget(hud, "quick", 0)

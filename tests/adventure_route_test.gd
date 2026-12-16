@@ -57,7 +57,7 @@ func _arrival_checks(main: Node, expected: String, back_action: String) -> void:
 	_check(absf(at.x) < def.play_half.x and absf(at.y) < def.play_half.y, "%s 落點在活動範圍內 %s" % [expected, at])
 	_check(_free_directions(main.player) >= 3, "%s 落點沒有卡在碰撞體裡 %s" % [expected, at])
 	# 村莊的傳送門是既有設計：回村落在門前 1.3 公尺，仍在互動範圍內，但要再按一次才會傳送。
-	if expected != "village":
+	if expected != "village" or back_action == "go_sewer":
 		_check(main._nearest_interaction() == "", "%s 抵達後不在互動範圍內（實際 %s）" % [expected, main._nearest_interaction()])
 	if back_action != "" and def.interactions.has(back_action):
 		# 朝回程的門走過去，確認真的走得到互動範圍。
@@ -97,6 +97,11 @@ func _run() -> void:
 			break
 		await _use(main, action)
 		await _arrival_checks(main, ROUTE[i], "" if i == 0 or i == ROUTE.size() - 2 else "go_" + ROUTE[i + 1])
+	# 石井往返都要留出走回互動點的空間。
+	await _use(main, "go_sewer")
+	await _arrival_checks(main, "sewer", "go_village")
+	await _use(main, "go_village")
+	await _arrival_checks(main, "village", "go_sewer")
 	# 兩座橋與林地捷徑都要能雙向往返。
 	var loop := ["village", "market", "plaza", "village", "plaza", "falls", "forest", "falls", "plaza", "market", "village"]
 	for i in range(1, loop.size()):

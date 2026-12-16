@@ -517,6 +517,92 @@ const MANTLE := [
 	["....irrrssssssrrri", "...irrssttttttttsyi", "..irsttttsssssssgmy", ".istttsssssssggyyri",
 	 ".issssrrrsggyyri", ".issrrrsgyyri", "irrrssgyri", "irssgyri", "irgyri", ".irrrr"],
 ]
+# 影武者。下巴覆布與兜帽同層，眼睛仍由臉部眨眼格控制。帽冠下折，左右不同寬。
+const COWL_TOP := [
+	".........kkkkkk",
+	".......kkjjjjjjkkk",
+	"......kjjuuuuuuujjkk",
+	".....kjhjuuuuuuuuuujkk",
+	".....khhjjjuuuuuuuuujjkk",
+	"....khhhjjjjjuuuuuuuuujjk",
+	"....khhjjjjjjjuuuuuuuuujjk",
+	"...khhjjjjjjjjjuuuuuuuujjjk",
+	"...khjjjjjjjjjjuuuuuuuujjjhk",
+	"..khhjjjjjjjjuuuuuuuuuujjhhk",
+	"..khjjjjjjjuuuuuuuuuuuuujjhhk",
+	".khhjjjjjuuuuuuuuuujjjjjuujjhk",
+	".khjjjjuuuuuuuuujjjjjhhjjuujhk",
+	".khjjuuuuuuujjjjjhhhkkkhhjjjjhk",
+	"khhjuuuuuujjjhhhkkkkrrrkhhjjjhk",
+]
+const COWL_FRONT := [
+	"khhjuuuujjhhkkkkrrsstttsrkhjjjhk",
+	"khhjuujjhkkrrsssttttttssrrkhjjhk",
+	"khhjujhkrstttttsssggyyggsrkkhhjk",
+	"khhjjkrstsssggggyynnmmnygggggkkk",
+	"khhjkrssggyyynnffffnnnnnnyggybkk",
+	"khjkrsgynnnffxekkkkexfnnnnfekhk",
+	"khjkrgynfxekhhhhhhhhkexfnnfhjhk",
+	"khkrsynfekhjjjjjhhhhhhkexnfhjhk",
+	".khsgnfekjjjjjj........hkfxhjhk",
+	".khgyfxkhjjhj...........hkhhjk",
+	".khgyxkhhhjj.............hhjhk",
+	"..kgyxkhhhjj........k....hhjhk",
+	"..kgygkhhjjj.......kjk..hhjhk",
+	"...kmygkhjhhkkkkkjjuujjjjhhk",
+	"....kgyyyghhhjjjjjjhhhhhhhk",
+	".....khhhgggghhhhhhjjjjjjk",
+	".......khhggjkrrsssttssrk",
+	".........kkkrrsttssssrk",
+]
+const COWL_SIDE := [
+	"khhjuuuujjhhkkkkrrsstttsrkkjjjhk",
+	"khhjuujjhkkrrsssttttttssrrrkkjjhk",
+	"khhjujhkrstttttssssssrrgggssrkijhk",
+	"khhjjkrstsssrrrggggyyyyynyyyyggshhk",
+	"khhjkrssrrrggyyynnmmmmnnnnnnnnnyggk",
+	"khjkrssrrggynnnnnnffxxxxxfffnnnnnnyk",
+	"khjkrssrgyynnffxxekkkkkkkkeexffnnfxk",
+	"khkrsrrgynffxekhhhhjjjjjjhhhkexfxk",
+	".khsrrgyxekhhjjjjjjhhhhhjjjjjhekk",
+	".khyrgyxkhhjjjjjjjjhhhhj...kk",
+	".khgygxkhhhjjgmygjhhhhj....k",
+	"..kmygkhhhjjgyjjjjhhhhj....k",
+	"..kgygkhhjjjgyghjjhhhhjk....k",
+	"...khggkhjjjjgggyjjjjjjkkkkkk",
+	"....khggkhhhjjjjjhhhjjuujjjk",
+	".....khgggggggghhhhhhhhjjhk",
+	".......kkhgdjjjkrrssstttsk",
+	".........kkkkkrrsttsssrk",
+]
+const COWL_BACK := [
+	"khhjuuuujjhhkkkkrrsstttsrkhjjhk",
+	"khhjuujjhkkrrsssttttttssrrkhjhk",
+	"khhjujhkrstttttssssssrrgggsskhk",
+	"khhjjkrstsssrrrggggyyyyyyyyygk",
+	"khhjkrssrrrggyyynnmmmmnnnnnngk",
+	"khjkrssrrggynnnnnnffxxxxxxfyhk",
+	"khjkrssrgyynnffxxehhhhhhhhkkhk",
+	"khkrsrrgynffxehjjjjjjjjhjjhhhk",
+	".khsrrgyxehjjjyggjjjjhhjjhhhk",
+	".khyrgyxkhhjgmyjjjjhhhjjhhhk",
+	"..kgygxkhhhgyggjjjjhhhjjhhhk",
+	"..kgygkhhjjgyhgjjjjjjjjjjhhk",
+	"...khgghhjhhgygghhhjjjhhhk",
+	"....khgghjjhhgggggyghhhk",
+	".....khggggghhhhhhhhhhk",
+	"......kkhhhhhhhhhhhhkk",
+	"........kkrrsstttsskk",
+	"..........krrsssrkk",
+]
+const NIGHTCOAT := [
+	["..kkrrsttttssrk", ".kjuygrrssssgyk", ".kujgjugygyuujk", ".kjjjjygjgjjuk", ".kjugbujjgybjkk",
+	 ".kddgggddgggdk", ".krrsttygrrssrk", "kjxffkjjjkffxxk", ".kxxk.kkk.kxxk"],
+	["..kkrrstttssrrk", ".kjurrssssrrgyk", ".kujgygjjjgjuuk", ".kjjjjggggjjjk", ".kjugjgyggjukk",
+	 ".kddgggddgggdk", ".krrssyggrrssrk", "kjxxffjjjjffxxk", ".kxxfkkkkkfxxk"],
+	["..kkrrsttttssrk", ".kjuygrrssssgyk", ".kujygjjjjgyguk", ".kjjjjgygjjuk", ".kjugbujjgbyjk",
+	 ".kddgggddgggdk", ".krrsttygrrssrk", "kjxffkjjjkffxxk", ".kxxk.kkk.kxxk"],
+]
 const HOOD := [
 	".............iiiiiii",
 	"..........iiissstttsi",
@@ -574,14 +660,14 @@ static func _blank() -> Dictionary:
 	return {"albedo": img, "normal": nrm, "material": mat, "face_mask": {}}
 
 
-static func _paint_part(maps: Dictionary, part: String, facing: int, column: int) -> void:
+static func _paint_part(maps: Dictionary, part: String, facing: int, column: int, rolling := false) -> void:
 	var img: Image = maps.albedo
 	var nrm: Image = maps.normal
 	var mat: Image = maps.material
 	var mask: Dictionary = maps.face_mask
 	var back := facing == CharacterAnimation.Facing.BACK
 	var side := facing == CharacterAnimation.Facing.SIDE
-	var p := CharacterAnimation.pose(facing, column)
+	var p := CharacterAnimation.roll_pose(column) if rolling else CharacterAnimation.pose(facing, column)
 	var grip := Vector2i(p.main_hand - Vector2(1.5, 2.5))
 	var sway := Vector2i(p.hem, 0)
 	match part:
@@ -604,6 +690,12 @@ static func _paint_part(maps: Dictionary, part: String, facing: int, column: int
 			_stamp_maps(img, nrm, mat, ["aaaa", "avva", "avva"], p.shoulder + Vector2i(9, -1), back, "robe", facing, mask)
 			var robe: Array = JACKET[facing] if part == "jacket" else [FRONT_ROBE, BACK_ROBE, SIDE_ROBE][facing]
 			_stamp_maps(img, nrm, mat, robe, p.shoulder + Vector2i.LEFT, back, "robe", facing, mask, 6, sway)
+		"nightcoat":
+			# 高領、護肩跟隨肩膀，腰帶下方的分片衣襬延遲一格。
+			_stamp_maps(img, nrm, mat, ["kjjjk", "juuuj", "jgggj", "kjjjk"], grip + Vector2i(4, 0), back, "sleeve", facing, mask)
+			_stamp_maps(img, nrm, mat, ["..kggggk", ".kguuuugk", "kguujjjuk", "kjjjgggjk", ".kkkkkkk"],
+					p.shoulder - Vector2i(4, 1), back, "sleeve", facing, mask)
+			_stamp_maps(img, nrm, mat, NIGHTCOAT[facing], p.shoulder + Vector2i.LEFT, back, "robe", facing, mask, 6, sway)
 		"mantle":
 			_stamp_maps(img, nrm, mat, MANTLE[facing], p.back - Vector2i(10, 1), back, "robe", facing, mask, 6, sway)
 		"lining":
@@ -653,6 +745,9 @@ static func _paint_part(maps: Dictionary, part: String, facing: int, column: int
 			if back:
 				_stamp_maps(img, nrm, mat, ["...v", "..vvs", ".svvss", "ssssss", "ssssss", ".rrr"],
 					p.hat + Vector2i(13, 10), true, "hat", facing, mask)
+		"cowl":
+			var skirt: Array = [COWL_FRONT, COWL_BACK, COWL_SIDE][facing]
+			_stamp_maps(img, nrm, mat, COWL_TOP + skirt, p.head - Vector2i(4, 15), back, "robe", facing, mask)
 		"hood":
 			var origin := p.head - Vector2i(3, 9)
 			_stamp_maps(img, nrm, mat, HOOD, origin, back, "robe", facing, mask)
@@ -740,6 +835,29 @@ static func _swatch(slot: String, id: String) -> PackedByteArray:
 	return tile.save_png_to_buffer()
 
 
+## 翻滾的九格側身姿勢。原生像素反向取樣避免破洞，法線也跟著肩線轉向。
+static func _roll_strip(part: String) -> PackedByteArray:
+	var size := PaperDoll.ROLL_SIZE
+	var strip := Image.create_empty(size.x * 3, size.y, false, Image.FORMAT_RGBA8)
+	for frame in CharacterAnimation.ROLL_ANGLES.size():
+		var maps := _blank()
+		_paint_part(maps, part, CharacterAnimation.Facing.SIDE, frame, true)
+		var rim := _apply_rim_mask(maps.material, maps.albedo, maps.face_mask)
+		var angle := deg_to_rad(CharacterAnimation.ROLL_ANGLES[frame])
+		for y in H:
+			for x in W:
+				var src := Vector2i(((Vector2(x, y) - Vector2(28, 24)).rotated(-angle) + Vector2(31, 26)).round())
+				if not Rect2i(0, 0, W, H).has_point(src) or maps.albedo.get_pixelv(src).a < 0.5:
+					continue
+				var n: Color = maps.normal.get_pixelv(src)
+				var xy := Vector2(n.r - 0.5, n.g - 0.5).rotated(-angle)
+				var at := frame * W + x
+				strip.set_pixel(at, y, maps.albedo.get_pixelv(src))
+				strip.set_pixel(at + size.x, y, Color(xy.x + 0.5, xy.y + 0.5, n.b))
+				strip.set_pixel(at + size.x * 2, y, rim.get_pixelv(src))
+	return strip.save_png_to_buffer()
+
+
 static func _generate_wardrobe() -> Error:
 	var library := PaperDoll.new()
 	var size := PaperDoll.SIZE
@@ -757,6 +875,8 @@ static func _generate_wardrobe() -> Error:
 				strip.blit_rect(maps.normal, region, origin + Vector2i(size.x, 0))
 				strip.blit_rect(rim, region, origin + Vector2i(size.x * 2, 0))
 		library.layers[part] = strip.save_png_to_buffer()
+		library.rolls[part] = _roll_strip(part)
+	library.rolls["hand_bare"] = _roll_strip("hand_bare")
 	for slot in PaperDoll.SLOTS:
 		for id in PaperDoll.SLOTS[slot]:
 			library.swatches[slot + "_" + id] = _swatch(slot, id)

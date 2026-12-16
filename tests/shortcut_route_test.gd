@@ -41,7 +41,7 @@ func _graph(mask: int) -> void:
 				links.append("forest" if action == "to_altar" else "village")
 		graph[id] = links
 		edges += links.size()
-	_check(edges == [22, 24, 24, 26][mask], "路網 %d 連接數" % mask)
+	_check(edges == [28, 30, 30, 32][mask], "路網 %d 連接數" % mask)
 	var queue := ["plaza"]
 	var distance := {"plaza": 0}
 	while not queue.is_empty():
@@ -51,7 +51,7 @@ func _graph(mask: int) -> void:
 			if not distance.has(next):
 				distance[next] = distance[id] + 1
 				queue.append(next)
-	_check(distance.size() == 10, "路網 %d 十區連通" % mask)
+	_check(distance.size() == Scenes.LIST.size(), "路網 %d 含兩個職業據點" % mask)
 	_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
 
 

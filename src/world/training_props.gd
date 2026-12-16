@@ -49,7 +49,7 @@ static func lectern() -> Node3D:
 	return n
 
 
-## 森林工坊的影行者佈置。岩龕嵌銅、兩側燈籠與帶紅線的情報桌，正面留出互動站位。
+## 地下水道的影武者據點。岩龕嵌銅、兩側燈籠與帶紅線的情報桌，正面留出互動站位。
 static func court() -> Node3D:
 	var n := Node3D.new()
 	n.name = "ShadowCourt"
@@ -88,10 +88,10 @@ static func court() -> Node3D:
 	merchant.texture = Player.WARDROBE.textures(BROKER).body[0]
 	merchant.hframes = Player.ATLAS_COLUMNS
 	merchant.vframes = Player.ATLAS_ROWS
-	merchant.pixel_size = Player.PIXEL
+	merchant.pixel_size = 1.0 / 32.0
 	merchant.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	merchant.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	merchant.modulate = Color("#baa6d6")
-	merchant.position = Vector3(-0.2, 1.22, -0.17)
+	merchant.position = Vector3(-0.2, 1.12, -0.17)
 	n.add_child(merchant)
 	return n

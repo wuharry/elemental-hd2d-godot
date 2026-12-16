@@ -47,7 +47,7 @@ static func restore(player: Player, path: String = PATH) -> bool:
 	return true
 
 
-## 影行者的新手裝只給全新角色。舊版玩家即使穿著初始法袍也保留自己的穿搭。
+## 影武者的新手裝只給全新角色。舊版玩家即使穿著初始法袍也保留自己的穿搭。
 static func shadow_outfit(player: Player, path: String) -> Dictionary:
 	return player.outfit if FileAccess.file_exists(path) else Player.PaperDoll.SHADOW_DEFAULT
 

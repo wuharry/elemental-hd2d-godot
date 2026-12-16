@@ -179,9 +179,9 @@ func _physical_atlas() -> Image:
 				Action.SPIN:
 					for offset in [0.0, PI]:
 						_crescent(atlas, center, color, t, 64.0, 1.9, offset)
-				Action.DODGE, Action.RUSH:
+				Action.ROLL, Action.RUSH:
 					for i in [-2, -1, 1, 2]:
-						var z := -43.0 + 20.0 * absf(i) if kind == Action.DODGE else 32.0
+						var z := -43.0 + 20.0 * absf(i) if kind == Action.ROLL else 32.0
 						var tip := Vector2(i * 9, z + t * 20.0)
 						_streak(atlas, center, color, tip, Vector2(i * 4, -53), t)
 					if kind == Action.RUSH:

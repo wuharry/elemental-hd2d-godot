@@ -108,12 +108,16 @@ func _swatch(parent: Control, slot: String, id: String, r: Rect2) -> Button:
 	var button := _button(parent, slot + "_" + id, Doll.SLOTS[slot][id], r, _choose.bind(slot, id))
 	button.toggle_mode = true
 	button.icon = Player.WARDROBE.swatch(slot, id)
-	button.add_theme_constant_override("h_separation", 8)
+	var compact := r.size.x < 164
+	button.add_theme_constant_override("h_separation", 4 if compact else 8)
+	if compact:
+		button.add_theme_constant_override("icon_max_width", 36)
+		button.add_theme_font_size_override("font_size", 21)
 	var empty := StyleBoxEmpty.new()
 	var selected := _style(IVORY)
 	var hover := _style(PAPER)
 	for style: StyleBox in [empty, selected, hover]:
-		var inset := (r.size.x - 164.0) / 2.0
+		var inset := (r.size.x - (126.0 if compact else 164.0)) / 2.0
 		style.set_content_margin(SIDE_LEFT, inset)
 		style.set_content_margin(SIDE_RIGHT, inset)
 	button.add_theme_stylebox_override("normal", empty)
@@ -167,6 +171,6 @@ func _build(panel: Control) -> void:
 			x += width + 10
 		y += 90
 	_hint = _label(panel, "", Rect2(626, 698, 184, 74), 24, Color("#e1c39d"))
-	_button(panel, "Reset", "原始造型", Rect2(818, 700, 178, 72), _try_on.bind(Doll.DEFAULT))
+	_button(panel, "Reset", "原始造型", Rect2(818, 700, 178, 72), _try_on.bind(Doll.SHADOW_DEFAULT if _player.physical_enabled else Doll.DEFAULT))
 	_button(panel, "Cancel", "取消", Rect2(1012, 700, 136, 72), close)
 	_button(panel, "Apply", "套用", Rect2(1164, 700, 182, 72), close.bind(true), true)

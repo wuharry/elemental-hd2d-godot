@@ -67,7 +67,7 @@ src/combat/elements.gd、element_queue.gd：純邏輯（RefCounted，不碰節�
 
 HUD 圖示、融合鍵與祭壇配裝的畫面判準見 [元素 HUD 與祭壇操作 harness](harness/ELEMENT_HUD.md)。
 
-- **已定**：從七種有獨立圖示的基礎元素中選四種出戰、四格佇列（限制的是目前占用格數）、可重複加入、融合後騰出格子、水＋火不自動融合、獨立融合鍵、左搖桿移動、右搖桿瞄準施放、長按元素開盾後固定時間維持、三個快捷槽。學會具名秘術後預設以手動配方施放；魔術師工坊分別設定手動配方與快捷法術，具名身分必須已解鎖。
+- **已定**：從七種有獨立圖示的基礎元素中選四種出戰、四格佇列（限制的是目前占用格數）、可重複加入、融合後騰出格子、水＋火不自動融合、獨立融合鍵、左搖桿移動、右搖桿瞄準施放、長按元素開盾後固定時間維持、三個快捷槽。學會具名秘術後預設以手動配方施放；魔法工坊分別設定手動配方與快捷法術，具名身分必須已解鎖。
 - **草案（Gemini 建議，Harvey 尚未拍板，程式裡標 `DRAFT`）**：融合固定取最後兩格、複合元素不可再融合、輕點右搖桿中心放副手、友傷比例。
 - 草案要改時只改 `src/combat/`，不要讓 UI 或世界層寫死這些規則。
 
@@ -84,14 +84,14 @@ godot --headless --path . --import                                # 讓引擎重
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
-godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、閃避與處決條件
+godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、翻滾與處決條件
 godot --headless --fixed-fps 60 --path . --script res://tests/physical_runtime_test.gd # 另加 -- --dev --physical 驗試玩入口
-godot --headless --fixed-fps 60 --path . --script res://tests/stealth_runtime_test.gd # 潛行、刺殺、腰帶四格與三種鏢、森林繞行與回村補給
+godot --headless --fixed-fps 60 --path . --script res://tests/stealth_runtime_test.gd # 潛行、刺殺、道具上限與三種鏢、森林繞行與回村補給
 godot --headless --path . --script res://tests/enemy_awareness_test.gd # 視距分階、感知與搜索記憶
 godot --headless --fixed-fps 60 --path . --script res://tests/encounter_test.gd # 遮擋、霧、巡邏、通報與援軍。加 -- --dev 驗 V 鍵
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫
 godot --headless --path . --script res://tests/character_layers_test.gd # 逐格接縫與角色／武器拆層
-godot --headless --fixed-fps 60 --path . --script res://tests/job_menu_test.gd # 首次選職業、舊檔與重試、法師重擊、刺客庭與買斷
+godot --headless --fixed-fps 60 --path . --script res://tests/job_menu_test.gd # 首次選職業、舊檔與重試、法師重擊、兩個隱藏據點、戰術八格與買斷
 godot --headless --path . --script res://tests/wardrobe_test.gd # 出生點到服飾店、試穿、換區、新舊存檔
 godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身的元素小靈
 godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池：固定容量、不新增節點、會自行消失
@@ -99,7 +99,7 @@ godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫�
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
-godot --headless --path . --script res://tests/river_route_test.gd # 十區出口與地圖邊界，含開通後的四個端點
+godot --headless --path . --script res://tests/river_route_test.gd # 十三區出口與地圖邊界，含開通後的四個端點
 godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
 godot --headless --path . --script res://tests/style_test.gd      # 場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
 godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後幾何與材質資料

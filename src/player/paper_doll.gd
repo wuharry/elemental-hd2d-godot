@@ -1,24 +1,26 @@
 extends Resource
-## 紙娃娃素材庫。各部件只存一份 30 格圖集，換裝才合成，遊戲仍只畫本體、持物與握手。
+## 紙娃娃素材庫。每部件存 30 格站走和 9 格翻滾，換裝才合成。
 const Rig := preload("res://src/player/character_animation.gd")
 const SIZE := Rig.FRAME_SIZE * Vector2i(Rig.COLUMNS, Rig.ROWS)
+const ROLL_SIZE := Rig.FRAME_SIZE * Vector2i(len(Rig.ROLL_ANGLES), 1)
 const PATH := "res://assets/characters/wardrobe.res"
 const SLOTS := {
 	"hair": {"bob": "黑色短髮", "braids": "栗色雙辮", "pony": "金色馬尾"},
-	"hat": {"pointed": "紫晶尖帽", "hood": "緋紅兜帽", "none": "不戴帽"},
-	"outfit": {"robe": "紫羅蘭袍", "jacket": "琥珀旅裝"},
+	"hat": {"pointed": "紫晶尖帽", "hood": "緋紅兜帽", "cowl": "月牙兜帽", "none": "不戴帽"},
+	"outfit": {"robe": "紫羅蘭袍", "jacket": "琥珀旅裝", "nightcoat": "夜行輕甲"},
 	"cape": {"none": "無披肩", "mantle": "赤霞披肩"},
 	"gloves": {"bare": "不戴手套", "cuffs": "皮革手套"},
 	"boots": {"leather": "短皮靴", "trim": "金邊長靴"},
 }
 const DEFAULT := {"hair": "bob", "hat": "pointed", "outfit": "robe", "cape": "none",
 	"gloves": "bare", "boots": "leather"}
-const SHADOW_DEFAULT := {"hair": "bob", "hat": "hood", "outfit": "jacket", "cape": "mantle",
+const SHADOW_DEFAULT := {"hair": "bob", "hat": "cowl", "outfit": "nightcoat", "cape": "none",
 	"gloves": "cuffs", "boots": "leather"}
 const MAX_CACHED := 4
 
 # 每份無損 PNG 橫排顏色、法線、材質。直接保存原始通道，避開材質 A 被當作透明度修邊。
 @export var layers: Dictionary[String, PackedByteArray] = {}
+@export var rolls: Dictionary[String, PackedByteArray] = {}
 # 試衣簿只讀小樣，不為了顯示選項解壓整套動作。
 @export var swatches: Dictionary[String, PackedByteArray] = {}
 var _cache := {}
@@ -69,25 +71,44 @@ func swatch(slot: String, id: String) -> Texture2D:
 	return null
 
 
-func _compose(order: Array[String]) -> Array[Texture2D]:
+func _compose(order: Array[String], rolling := false) -> Array[Texture2D]:
+	var size := ROLL_SIZE if rolling else SIZE
+	var source := rolls if rolling else layers
 	var output: Array[Image] = []
 	for i in 3:
-		output.append(Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8))
+		output.append(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
 	output[1].fill(Color(0.5, 0.5, 1))
 	for part in order:
 		var strip := Image.new()
-		if not layers.has(part) or strip.load_png_from_buffer(layers[part]) != OK \
-				or strip.get_size() != Vector2i(SIZE.x * 3, SIZE.y) or strip.get_format() != Image.FORMAT_RGBA8:
+		if not source.has(part) or strip.load_png_from_buffer(source[part]) != OK \
+				or strip.get_size() != Vector2i(size.x * 3, size.y) or strip.get_format() != Image.FORMAT_RGBA8:
 			return []
-		var rect := Rect2i(Vector2i.ZERO, SIZE)
+		var rect := Rect2i(Vector2i.ZERO, size)
 		var mask := strip.get_region(rect)
 		for i in 3:
-			var plane := mask if i == 0 else strip.get_region(Rect2i(Vector2i(i * SIZE.x, 0), SIZE))
+			var plane := mask if i == 0 else strip.get_region(Rect2i(Vector2i(i * size.x, 0), size))
 			output[i].blit_rect_mask(plane, mask, rect, Vector2i.ZERO)
+	# 頭飾有不同外輪廓。合成後才對齊每一格的最低像素，避免無帽時浮空。
+	if rolling:
+		for i in Rig.ROLL_ANGLES.size():
+			var frame := Rect2i(i * Rig.FRAME_SIZE.x, 0, Rig.FRAME_SIZE.x, Rig.FRAME_SIZE.y)
+			var used := output[0].get_region(frame).get_used_rect()
+			var dy := int(Rig.FEET.y) - used.end.y
+			if dy != 0:
+				for image in output:
+					var cell := image.get_region(frame)
+					image.fill_rect(frame, Color.TRANSPARENT)
+					image.blit_rect(cell, used, frame.position + used.position + Vector2i(0, dy))
 	var textures: Array[Texture2D] = []
 	for image in output:
 		textures.append(ImageTexture.create_from_image(image))
 	return textures
+
+
+func roll_textures(look: Dictionary) -> Array[Texture2D]:
+	var parts := body_layers(look)
+	parts.append("hand_" + look.gloves)
+	return _compose(parts, true)
 
 
 func textures(look: Dictionary) -> Dictionary:

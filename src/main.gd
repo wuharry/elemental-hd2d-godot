@@ -35,6 +35,7 @@ var current_season := "summer"
 var spell_runtime: Node3D
 var workshop: CanvasLayer
 var court: CanvasLayer
+var tactics: CanvasLayer
 var wardrobe: CanvasLayer
 var job_menu: CanvasLayer
 var _keyboard_holds: Dictionary = {}
@@ -56,7 +57,10 @@ func _ready() -> void:
 
 	var preview_altar: bool = args.has("--capture") and _options.has("altar_preview")
 	current_season = _options["season"]
-	var def := Scenes.make("forest" if preview_altar else _options["scene"], current_season)
+	var start: String = "forest" if preview_altar else _options["scene"]
+	if not Scenes.can_enter(start, args.has("--physical")):
+		start = "village"
+	var def := Scenes.make(start, current_season)
 	world = GameWorld.new(def)
 	add_child(world)
 	_batch_world()
@@ -118,6 +122,11 @@ func _ready() -> void:
 	court = preload("res://src/ui/shadow_court.gd").new()
 	add_child(court)
 	court.closed.connect(_close_player_menu)
+	tactics = preload("res://src/ui/field_loadout.gd").new()
+	add_child(tactics)
+	workshop.tactics_requested.connect(tactics.open.bind(player, workshop))
+	court.tactics_requested.connect(tactics.open.bind(player, court))
+	tactics.applied.connect(_save_profile)
 
 	if preview_altar:
 		_place_player(def.element_altars[Elements.Type.EARTH])
@@ -161,7 +170,11 @@ func _nearest_interaction() -> String:
 	var nearest := ""
 	var distance_limit := INTERACTION_RADIUS * INTERACTION_RADIUS
 	for action: String in world.def.interactions:
-		if player.physical_enabled and action == "rain_book":
+		if action.begins_with("go_") and not Scenes.can_enter(action.trim_prefix("go_"), player.physical_enabled):
+			continue
+		if player.physical_enabled and action in ["rain_book", "mage_workshop"]:
+			continue
+		if not player.physical_enabled and action == "shadow_court":
 			continue
 		if world.shortcut and world.shortcut.opening and action == "go_" + world.def.shortcut_target:
 			continue
@@ -169,8 +182,6 @@ func _nearest_interaction() -> String:
 		if distance <= distance_limit:
 			nearest = action
 			distance_limit = distance
-	if player.physical_enabled and nearest == "mage_workshop":
-		return "shadow_court"
 	return nearest
 
 
@@ -295,7 +306,7 @@ func _travel_through_gate(action: String) -> void:
 ## 邊界過圖：在 go_<場景> 的門口互動就換到那張圖，落在對面那扇 go_<來源> 門往場內退一段的位置，
 ## 一抵達不會立刻又站在互動範圍裡。
 func _travel_to_scene(target: String) -> void:
-	if not Scenes.LIST.has(target) or not world.def.interactions.has("go_" + target):
+	if not Scenes.can_enter(target, player.physical_enabled) or not world.def.interactions.has("go_" + target):
 		return
 	var from: String = world.def.id
 	switch_scene(target)
@@ -323,8 +334,12 @@ func _place_player(point: Vector2) -> void:
 
 
 func switch_scene(id: String) -> void:
-	if job_menu or not Scenes.LIST.has(id) or world.def.id == id:
+	if job_menu or not Scenes.can_enter(id, player.physical_enabled) or world.def.id == id:
 		return
+	if tactics.is_open():
+		tactics.close()
+	if workshop.is_open():
+		workshop.close()
 	if wardrobe.is_open():
 		wardrobe.close()
 	if court.is_open():
@@ -338,7 +353,7 @@ func switch_scene(id: String) -> void:
 	add_child(world)
 	_batch_world()
 	if id == "village" and player.kit.refill() and player.physical_enabled:
-		player.notice.emit("發條鼠、煙幕瓶已補滿")
+		player.notice.emit("戰術腰帶已補滿")
 	player.position = def.player_start
 	player.velocity = Vector3.ZERO
 	rig.global_position = player.position + rig.look_offset
@@ -423,20 +438,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if key.pressed:
 				player.kit.cycle_needle()
 			return
-		var slot := [KEY_Q, KEY_F, KEY_Z, KEY_X].find(key.physical_keycode)
-		if slot >= 0:
-			var item := player.kit.needle if slot == 3 else slot
-			var owner := "item_%d" % slot
+		if key.physical_keycode == KEY_SPACE:
 			if key.pressed:
-				player.begin_item(item, owner)
-			else:
-				player.kit.release(owner)
+				player.request_physical(PhysicalCombat.Action.ATTACK, player.physical.prompt_id())
 			return
-		var action := _physical_key(key.physical_keycode)
-		if action >= 0:
-			if key.pressed:
-				var confirm := player.physical.prompt_id() if action == PhysicalCombat.Action.ATTACK else 0
-				player.request_physical(action, confirm)
+		var slot := FieldKit.CODES.find(key.physical_keycode)
+		if key.physical_keycode == KEY_SHIFT:
+			slot = player.kit.slots.find("roll")
+		if slot >= 0:
+			var binding := player.kit.slots[slot]
+			if FieldKit.SKILLS.has(binding):
+				if key.pressed:
+					player.request_physical(FieldKit.SKILLS[binding])
+			elif key.pressed:
+				player.begin_item(player.kit.item_for(binding), "item_%d" % slot)
+			else:
+				player.kit.release("item_%d" % slot)
 			return
 	if key.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		var slot := int(key.physical_keycode - KEY_1)
@@ -470,16 +487,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_:
 			if _dev_mode:
 				_handle_dev_key(key.physical_keycode)
-
-
-func _physical_key(code: Key) -> int:
-	match code:
-		KEY_SPACE: return PhysicalCombat.Action.ATTACK
-		KEY_1: return PhysicalCombat.Action.RUSH
-		KEY_2: return PhysicalCombat.Action.SPIN
-		KEY_3: return PhysicalCombat.Action.HEAVY
-		KEY_4, KEY_SHIFT: return PhysicalCombat.Action.DODGE
-	return -1
 
 
 func _handle_dev_key(code: Key) -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 
 const IDLE_FRAMES := 4
 const WALK_FRAMES := 6
+const ROLL_ANGLES := [8, 36, 86, 147, 210, 269, 318, 346, 358]
 const WALK_START := IDLE_FRAMES
 const COLUMNS := IDLE_FRAMES + WALK_FRAMES
 const ROWS := 3
@@ -86,6 +87,23 @@ static func pose(row: int, column: int) -> Pose:
 	return p
 
 
+# 由側身蹬地，前臂收至胸前，肩膀前送、雙膝收起，再先伸出前腳著地。
+# 獨立骨架，不改寫站立或走路用的快取。
+static func roll_pose(frame: int) -> Pose:
+	var tuck: int = [1, 3, 5, 6, 6, 5, 4, 2, 0][frame]
+	var p := Pose.new()
+	p.head = Vector2i(21 + tuck / 4, 19 + mini(5, tuck))
+	p.hat = p.head - Vector2i(7, 16)
+	p.shoulder = Vector2i(25 - tuck / 2, 35 - tuck / 2)
+	p.back = p.shoulder + Vector2i(6, 0)
+	p.near_foot += Vector2i(3 if frame > 5 else -tuck, -tuck)
+	p.far_foot += Vector2i(-3 if frame < 3 else 0, -mini(6, tuck + 2))
+	p.main_hand = GRIP + Vector2(3 + tuck, 1)
+	p.off_hand = Vector2i(37, 41 - tuck / 2)
+	p.hem = 1 if frame < 4 else -1
+	return p
+
+
 static func frame_at(seconds: float, walking: bool, walk_fps: float, blink_period: float) -> int:
 	if walking:
 		return WALK_START + int(seconds * walk_fps) % WALK_FRAMES
@@ -96,8 +114,9 @@ static func frame_at(seconds: float, walking: bool, walk_fps: float, blink_perio
 
 ## 共用衣物與握點。收腳、踏出、回身用同一組六格步態，不改寫快取骨架。
 static func combat_column(combat: PhysicalCombat) -> int:
-	if combat.action == PhysicalCombat.Action.DODGE:
-		return WALK_START + mini(5, int(combat.elapsed * 24.0))
+	if combat.action == PhysicalCombat.Action.ROLL:
+		var progress: float = combat.elapsed / PhysicalCombat.MOVES[combat.action].total
+		return mini(ROLL_ANGLES.size() - 1, int(progress * ROLL_ANGLES.size()))
 	var hit: float = PhysicalCombat.MOVES[combat.action].hit
 	if combat.elapsed < hit * 0.65:
 		return WALK_START + 5
@@ -109,8 +128,6 @@ static func combat_column(combat: PhysicalCombat) -> int:
 static func blade_angle(combat: PhysicalCombat) -> float:
 	if combat.action == PhysicalCombat.IDLE:
 		return 0.0
-	if combat.action == PhysicalCombat.Action.DODGE:
-		return sin(combat.elapsed / 0.30 * PI) * 1.22
 	var move: Dictionary = PhysicalCombat.MOVES[combat.action]
 	var windup := smoothstep(0.0, move.hit * 0.6, combat.elapsed)
 	var strike := smoothstep(move.hit * 0.62, move.hit + 0.045, combat.elapsed)

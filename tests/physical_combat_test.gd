@@ -53,7 +53,7 @@ func _combo() -> void:
 
 func _skills() -> void:
 	for fps in [30, 60, 120]:
-		for action in [Action.RUSH, Action.SPIN, Action.HEAVY, Action.DODGE]:
+		for action in [Action.RUSH, Action.SPIN, Action.HEAVY, Action.ROLL]:
 			var c := PhysicalCombat.new()
 			c.begin(action, Vector3.RIGHT)
 			var distance := 0.0
@@ -62,7 +62,7 @@ func _skills() -> void:
 				distance += c.travel(1.0 / fps)
 				if c.advance(1.0 / fps):
 					contacts += 1
-			var expected := 3.1 if action == Action.RUSH else (2.5 if action == Action.DODGE else 0.0)
+			var expected := 3.1 if action == Action.RUSH else (2.5 if action == Action.ROLL else 0.0)
 			check(is_equal_approx(distance, expected), "%d Hz 動作 %d 位移" % [fps, action])
 			check(contacts == 1 and c.action == PhysicalCombat.IDLE, "%d Hz 動作 %d 只觸發一次" % [fps, action])
 			check(not c.begin(action, Vector3.RIGHT), "技能獨立冷卻")
@@ -74,12 +74,12 @@ func _skills() -> void:
 		c.advance(1.0 / 60)
 	check(c.advance(1.0 / 60), "60 Hz 第六幀準時命中")
 	c.cancel()
-	c.begin(Action.DODGE, Vector3.LEFT)
-	check(c.evading() and not c.covers(Vector3.LEFT), "閃避起始無傷害判定")
+	c.begin(Action.ROLL, Vector3.LEFT)
+	check(c.evading() and not c.covers(Vector3.LEFT), "翻滾起始無傷害判定")
 	c.advance(0.16)
-	check(not c.evading() and c.action == Action.DODGE, "閃避後段可受擊")
+	check(not c.evading() and c.action == Action.ROLL, "翻滾後段可受擊")
 	c.cancel()
-	check(not c.begin(Action.DODGE, Vector3.LEFT) and c.begin(Action.SPIN, Vector3.LEFT), "取消不洗冷卻")
+	check(not c.begin(Action.ROLL, Vector3.LEFT) and c.begin(Action.SPIN, Vector3.LEFT), "取消不洗冷卻")
 	check(c.covers(Vector3.RIGHT * 2.2) and not c.covers(Vector3.RIGHT * 2.3), "迴旋斬全向但有限距離")
 
 

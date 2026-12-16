@@ -2,7 +2,7 @@ class_name PhysicalCombat
 extends RefCounted
 ## 單次出招的時間、方向、冷卻與連段。目標只存 ID，可見性與距離交給世界判斷。
 
-enum Action { ATTACK, RUSH, SPIN, HEAVY, DODGE, EXECUTE }
+enum Action { ATTACK, RUSH, SPIN, HEAVY, ROLL, EXECUTE }
 const IDLE := -1
 const COMBO_TIME := 0.75
 const EXECUTE_RATIO := 0.30
@@ -18,7 +18,7 @@ const MOVES := [
 	{"name": "突進斬", "hit": 0.19, "total": 0.43, "cd": 2.4, "reach": 1.80, "arc": 105.0, "damage": 12.0},
 	{"name": "迴旋斬", "hit": 0.17, "total": 0.55, "cd": 3.6, "reach": 2.25, "arc": 360.0, "damage": 14.0},
 	{"name": "重擊", "hit": 0.34, "total": 0.65, "cd": 1.6, "reach": 2.05, "arc": 110.0, "damage": 17.0},
-	{"name": "閃避", "hit": 0.0, "total": 0.30, "cd": 1.1, "reach": 0.0, "arc": 0.0, "damage": 0.0},
+	{"name": "翻滾", "hit": 0.0, "total": 0.30, "cd": 1.1, "reach": 0.0, "arc": 0.0, "damage": 0.0},
 	{"name": "處決", "hit": 0.15, "total": 0.56, "cd": 0.0, "reach": REACH, "arc": 360.0, "damage": 0.0},
 ]
 
@@ -95,7 +95,7 @@ func prompt_id() -> int:
 
 
 func begin(request: int, forward: Vector3, confirmation := 0) -> bool:
-	if request < Action.ATTACK or request > Action.DODGE or cooldowns[request] > 0.0:
+	if request < Action.ATTACK or request > Action.ROLL or cooldowns[request] > 0.0:
 		return false
 	if not forward.is_finite() or forward.is_zero_approx():
 		return false
@@ -136,7 +136,7 @@ func damage() -> float:
 
 
 func covers(offset: Vector3) -> bool:
-	if action == IDLE or action == Action.DODGE:
+	if action == IDLE or action == Action.ROLL:
 		return false
 	var move: Dictionary = MOVES[action]
 	return offset.length_squared() <= move.reach * move.reach and (move.arc >= 360.0 \
@@ -145,15 +145,15 @@ func covers(offset: Vector3) -> bool:
 
 ## 由物理幀積分，末幀只走剩下的一段。實際移動仍受角色碰撞與場景限制。
 func travel(delta: float) -> float:
-	if action not in [Action.DODGE, Action.RUSH]:
+	if action not in [Action.ROLL, Action.RUSH]:
 		return 0.0
 	var duration := 0.18
-	var distance := 2.5 if action == Action.DODGE else 3.1
+	var distance := 2.5 if action == Action.ROLL else 3.1
 	return distance * clampf((duration - elapsed) / duration, 0.0, delta / duration)
 
 
 func evading() -> bool:
-	return action == Action.DODGE and elapsed < 0.15
+	return action == Action.ROLL and elapsed < 0.15
 
 
 ## true 只在本次動作跨過命中點的那一幀出現。

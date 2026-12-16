@@ -110,10 +110,10 @@ func _movement() -> void:
 	player.toggle_sneak()
 	await frames(70)
 	check(enemy.awareness.state == State.CHASE and player.physical.prompt_id() == 0, "正面潛行仍被識破")
-	player.request_physical(Action.DODGE)
-	check(not player.physical.sneaking, "閃避解除潛行")
+	player.request_physical(Action.ROLL)
+	check(not player.physical.sneaking, "翻滾解除潛行")
 	await frames(23)
-	check(noises.size() == 1 and noises[0].z > 2.3, "閃避只在落地發聲")
+	check(noises.size() == 1 and noises[0].z > 2.3, "翻滾只在落地發聲")
 	_reset()
 	player.toggle_sneak()
 	player.request_physical(Action.ATTACK)
@@ -193,7 +193,7 @@ func _gadget_rules() -> void:
 	check(player.kit.landing.is_equal_approx(Vector3(0, 0.04, 5)), "預覽發條鼠落點")
 	player.kit.release("test")
 	await frames(10)
-	check(noises.is_empty() and player.kit.stock.slice(0, 2) == [1, 2] and player.physical.sneaking, "投出扣一次，飛行途中無聲")
+	check(noises.is_empty() and player.kit.stock.slice(0, 2) == [2, 2] and player.physical.sneaking, "投出扣一次，飛行途中無聲")
 	await frames(18)
 	check(noises.size() == 1 and near.awareness.clue == Vector2(0, 5), "只調查一次實際落點")
 	check(near.awareness.state == State.SUSPICIOUS and far.awareness.resting(), "只驚動 4 m 內的怪物")
@@ -231,7 +231,7 @@ func _gadget_rules() -> void:
 	player.begin_item(Item.MOUSE, "test")
 	player.kit.release("test")
 	await frames()
-	check(player.kit.stock.slice(0, 2) == [2, 2] and player.kit.selected == FieldKit.NONE, "場外無效投放不扣量")
+	check(player.kit.stock.slice(0, 2) == [3, 2] and player.kit.selected == FieldKit.NONE, "場外無效投放不扣量")
 
 
 func _belt_projectiles() -> void:
@@ -241,7 +241,7 @@ func _belt_projectiles() -> void:
 	for i in 10:
 		kit.earn()
 	for item in range(Item.STAR, Item.CONFUSE + 1):
-		check(kit.buy(item) and kit.stock[item] == 2, "買斷獲得兩次 %s" % FieldKit.NAMES[item])
+		check(kit.buy(item) and kit.stock[item] == FieldKit.CAPACITY[item], "買斷即補滿 %s" % FieldKit.NAMES[item])
 	check(kit.cycle_needle() and kit.needle == Item.POISON, "切換回第一種飛鏢")
 	var near := _spawn(Vector2(0, 2))
 	var far := _spawn(Vector2(0, 4))
@@ -253,7 +253,7 @@ func _belt_projectiles() -> void:
 	await frames(12)
 	check(near.combat_state.health == before - FieldGadgets.STAR_DAMAGE and far.combat_state.health == before,
 		"手裡劍只打中直線上的第一隻怪")
-	check(kit.stock[Item.STAR] == 1 and near.combat_state.has_status("halted"), "命中後止步")
+	check(kit.stock[Item.STAR] == 7 and near.combat_state.has_status("halted"), "命中後止步")
 	var at := near.position
 	near._step_move(Vector3.RIGHT, 1, 0.1)
 	check(near.position == at, "止步期間無法移動")
@@ -265,7 +265,7 @@ func _belt_projectiles() -> void:
 		check(player.begin_item(type, "dart") and not kit.cycle_needle(), "投放中不偷換鏢種")
 		kit.release("dart")
 		await frames(14)
-		check(near.combat_state.has_status(status) and kit.stock[type] == 1, "飛鏢狀態與獨立數量 " + status)
+		check(near.combat_state.has_status(status) and kit.stock[type] == FieldKit.CAPACITY[type] - 1, "飛鏢狀態與獨立數量 " + status)
 		if status == "poisoned":
 			var old_hp := near.combat_state.health
 			near.combat_state.tick(0.5)
@@ -286,13 +286,24 @@ func _belt_projectiles() -> void:
 	kit.release("wall")
 	before = near.combat_state.health
 	await frames(28)
-	check(near.combat_state.health == before and kit.stock[Item.STAR] == 0, "手裡劍遇牆消失")
+	check(near.combat_state.health == before and kit.stock[Item.STAR] == 6, "手裡劍遇牆消失")
 	wall.free()
 	var coins := kit.gold
 	near.take_physical(999.0, Vector3.BACK)
 	check(kit.gold == coins + FieldKit.REWARD, "擊倒取得金幣")
+	# 三種鏢同用一格，耗盡一種不能動到其他種類。
+	for item in kit.owned:
+		if item >= Item.POISON:
+			kit.needle = item
+		var remaining := kit.stock[item]
+		for n in remaining:
+			check(kit.begin(item, "test"), "仍可用 %s" % FieldKit.NAMES[item])
+			kit.landing = Vector3.ZERO
+			kit.release("test")
+			check(kit.consume() and kit.stock[item] == remaining - n - 1, "每次只扣一個")
+		check(not kit.begin(item, "empty"), "耗盡不能再用 " + FieldKit.NAMES[item])
 	kit.refill()
-	check(kit.stock == [2, 2, 2, 2, 2, 2], "回村各補兩次")
+	check(kit.stock == [3, 2, 8, 5, 2, 3], "回村依各道具上限補滿")
 	runtime.set_physics_process(true)
 
 
@@ -371,20 +382,20 @@ func _input() -> void:
 	main._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	_key(KEY_Q, false)
 	await frames()
-	check(player.kit.selected == FieldKit.NONE and player.kit.stock.slice(0, 2) == [2, 2], "拖回、取消及失焦不扣道具")
+	check(player.kit.selected == FieldKit.NONE and player.kit.stock.slice(0, 2) == [3, 2], "拖回、取消及失焦不扣道具")
 	_touch(smoke, true)
 	_drag(smoke + Vector2.LEFT * 118)
 	_touch(smoke + Vector2.LEFT * 118, false)
 	await frames(27)
-	check(player.kit.stock.slice(0, 2) == [2, 1] and not player.combat_state.is_concealed and runtime.zones.size() == 1, "可把煙幕投到遠處")
+	check(player.kit.stock.slice(0, 2) == [3, 1] and not player.combat_state.is_concealed and runtime.zones.size() == 1, "可把煙幕投到遠處")
 	_key(KEY_F)
 	_key(KEY_F, false)
 	await frames(14)
-	check(player.combat_state.is_concealed and player.kit.stock.slice(0, 2) == [2, 0], "F 在腳下放煙幕")
+	check(player.combat_state.is_concealed and player.kit.stock.slice(0, 2) == [3, 0], "F 在腳下放煙幕")
 	_key(KEY_F)
 	_key(KEY_F, false)
 	await frames()
-	check(player.kit.stock.slice(0, 2) == [2, 0] and runtime.zones.size() == 2, "第三次煙幕不可用")
+	check(player.kit.stock.slice(0, 2) == [3, 0] and runtime.zones.size() == 2, "第三次煙幕不可用")
 	player.aim_dir = Vector3.LEFT
 	_key(KEY_Q)
 	_key(KEY_Q, false)
@@ -392,7 +403,11 @@ func _input() -> void:
 	_touch(mouse, true)
 	_touch(mouse, false)
 	await frames(30)
-	check(player.kit.stock.slice(0, 2) == [0, 0] and not player.begin_item(Item.MOUSE, "empty"), "發條鼠與煙幕瓶各限兩次")
+	check(player.kit.stock.slice(0, 2) == [1, 0], "兩個發條鼠用完後仍可再投一個")
+	_touch(mouse, true)
+	_touch(mouse, false)
+	await frames(30)
+	check(player.kit.stock.slice(0, 2) == [0, 0] and not player.begin_item(Item.MOUSE, "empty"), "發條鼠三次與煙幕瓶兩次")
 	main.set_season("winter")
 	player.set_physical_enabled(false)
 	player.set_physical_enabled(true)
@@ -406,12 +421,12 @@ func _input() -> void:
 	_key(KEY_E)
 	_key(KEY_E, false)
 	await frames(24)
-	check(main.world.def.id == "village" and player.kit.stock.slice(0, 2) == [2, 2], "森林傳送門按 E 回村才補滿")
+	check(main.world.def.id == "village" and player.kit.stock.slice(0, 2) == [3, 2], "森林傳送門按 E 回村才補滿")
 	_touch(mouse, true)
 	main.switch_scene("forest")
 	_touch(mouse, false)
 	await frames()
-	check(player.kit.stock.slice(0, 2) == [2, 2] and player.kit.selected == FieldKit.NONE, "不接收過圖前的舊放開")
+	check(player.kit.stock.slice(0, 2) == [3, 2] and player.kit.selected == FieldKit.NONE, "不接收過圖前的舊放開")
 	# 同一處遭遇另走水窪南側，發條鼠引走軟泥，潛行繞行至岩衛視野外。
 	main._place_player(Vector2(22, 2.1))
 	player.aim_dir = Vector3.FORWARD
@@ -432,5 +447,5 @@ func _input() -> void:
 	_key(KEY_Q)
 	_key(KEY_Q, false)
 	await frames()
-	check(player.kit.stock[Item.MOUSE] == 1, "熔岩谷底不接受投放也不扣量")
+	check(player.kit.stock[Item.MOUSE] == 2, "熔岩谷底不接受投放也不扣量")
 	main.free()

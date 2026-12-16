@@ -336,6 +336,9 @@ func _run() -> void:
 		"snow": {"count": 0, "level": 0.0},
 		"cavern_entry": {"count": 1, "level": -0.25},
 		"dungeon": {"count": 1, "level": -0.3},
+		"sewer": {"count": 1, "level": -0.35},
+		"workshop": {"count": 0, "level": 0.0},
+		"shadow_court": {"count": 1, "level": 0.022},
 		"lava_mine": {"count": 0, "level": 0.0},
 	}
 	var tod: TimeOfDay

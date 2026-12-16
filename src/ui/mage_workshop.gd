@@ -1,10 +1,11 @@
 extends CanvasLayer
-## 魔術師工坊（HD-2D 純像素魔法古書 UI）：
+## 魔法工坊（HD-2D 純像素魔法古書 UI）：
 ## 所有卡片、按鈕、圓章、火漆印章、紋章盾、空星槽與滑桿晶石皆取自 hud_atlas.png 最近鄰像素圖集（BLUEPRINT A2、A5），
 ## 去除平滑向量圓框與零碎補充說明文字（GAME_QUALITY 一致與克制）。
 
 signal closed
 signal settings_changed
+signal tactics_requested
 
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
 const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
@@ -107,7 +108,7 @@ func _init() -> void:
 
 
 func open(player: Player, settings_only: bool = false) -> void:
-	if is_instance_valid(_root):
+	if is_instance_valid(_root) or (player.physical_enabled and not settings_only):
 		return
 	_player = player
 	_settings_only = settings_only
@@ -131,6 +132,7 @@ func is_open() -> bool:
 func close() -> void:
 	if not is_open():
 		return
+	_root.hide()
 	_root.queue_free()
 	_root = null
 	_backdrop = null
@@ -143,7 +145,7 @@ func close() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_open():
+	if not visible or not is_open():
 		return
 	_anim_t += delta
 	if is_instance_valid(_backdrop):
@@ -166,7 +168,7 @@ func _build() -> void:
 
 	_backdrop = Control.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.draw.connect(_draw_backdrop)
+	_backdrop.draw.connect(_draw_backdrop.bind(_backdrop))
 	_root.add_child(_backdrop)
 
 	var proxy_host := Control.new()
@@ -275,7 +277,7 @@ func _build_banner_header(parent: VBoxContainer) -> void:
 	ribbon.add_child(title_row)
 	title_row.add_child(_atlas_icon_control(REGION_STAR, Vector2(19, 19)))
 	var heading := "戰鬥操作" if _player.physical_enabled else "操作設定"
-	var title := _label(title_row, heading if _settings_only else "魔術師工坊", 26, COL_GOLD_HI)
+	var title := _label(title_row, heading if _settings_only else "魔法工坊", 26, COL_GOLD_HI)
 	title.add_theme_color_override("font_outline_color", COL_RIBBON_DARK)
 	title.add_theme_constant_override("outline_size", 5)
 	title_row.add_child(_atlas_icon_control(REGION_STAR, Vector2(19, 19)))
@@ -388,16 +390,31 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 		tips.add_theme_constant_override("separation", 10)
 		row.add_child(tips)
 		_label(tips, "朝向敵人，連按普攻打出三段。", 20, COL_GOLD_HI)
-		_label(tips, "突進斬接近，迴旋斬解圍，閃避拉開距離。", 18, Color("#f2e6cf"))
+		_label(tips, "突進斬接近，迴旋斬解圍，翻滾拉開距離。", 18, Color("#f2e6cf"))
 		_label(tips, "重擊讓普通怪殘血時，靠近再按普攻處決。", 18, Color("#f2e6cf"))
 		_label(tips, "潛行繞到未起疑的敵人背後，按普攻刺殺。", 18, COL_GOLD_HI)
-		_label(tips, "森林刺客庭有手裡劍和飛鏢。回村補滿腰帶。", 18, Color("#f2e6cf"))
+		_label(tips, "從噴泉西側的井下去，過橋找銅齒輪下的暗門。", 18, Color("#f2e6cf"))
 		_label(tips, "拖曳道具瞄準，拉回取消。輕點煙幕落腳下。", 18, Color("#f2e6cf"))
 	else:
 		_build_shield_options(row)
+		if _settings_only:
+			var clue := _label(parent, "森林西岸的古石環，藏著通往魔法工坊的結界。", 20, COL_INK)
+			clue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	var controls := VBoxContainer.new()
+	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	controls.add_theme_constant_override("separation", 14)
+	row.add_child(controls)
+	if _player.physical_enabled and _settings_only:
+		var config := _footer_button(controls, "戰術配置", tactics_requested.emit)
+		config.name = "Configure"
+	var done := _footer_button(controls, "確認" if _settings_only else "闔上法典", close)
+	done.grab_focus()
+
+
+func _footer_button(parent: Control, caption: String, callback: Callable) -> Button:
 	var done := Button.new()
-	done.text = "闔上法典" if not _settings_only else "確認"
+	done.text = caption
 	done.custom_minimum_size = Vector2(168, 54)
 	done.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	done.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -415,9 +432,9 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 	done.add_theme_stylebox_override("hover", done_h)
 	done.add_theme_stylebox_override("pressed", done_p)
 	done.add_theme_stylebox_override("focus", done_n)
-	done.pressed.connect(close)
-	row.add_child(done)
-	done.grab_focus()
+	done.pressed.connect(callback)
+	parent.add_child(done)
+	return done
 
 
 func _build_shield_options(row: HBoxContainer) -> void:
@@ -841,16 +858,16 @@ func _style_preset_pills() -> void:
 
 # ---------- 實體古書外殼、羊皮紙頁與純像素元件繪製 ----------
 
-func _draw_backdrop() -> void:
-	var sz := _backdrop.size
-	_backdrop.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.035, 0.024, 0.06, 0.80))
+func _draw_backdrop(canvas: Control) -> void:
+	var sz := canvas.size
+	canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.035, 0.024, 0.06, 0.80))
 	for i in 18:
 		var phase := fposmod(_anim_t * (0.06 + float(i % 4) * 0.02) + float(i) * 0.167, 1.0)
 		var x := fposmod(sin(float(i) * 21.3) * 437.5, 1.0) * sz.x
 		var y := sz.y * (1.0 - phase)
 		var alpha := sin(phase * PI) * 0.36
 		var col := Color(0.98, 0.85, 0.52, alpha) if i % 2 == 0 else Color(0.78, 0.52, 1.0, alpha)
-		_backdrop.draw_rect(Rect2(Vector2(snappedf(x, 4.0), snappedf(y, 4.0)), Vector2(4, 4)), col)
+		canvas.draw_rect(Rect2(Vector2(snappedf(x, 4.0), snappedf(y, 4.0)), Vector2(4, 4)), col)
 
 
 func _draw_grimoire_book(c: Control) -> void:

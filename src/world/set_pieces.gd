@@ -1058,3 +1058,204 @@ static func aqueduct(length: int, icy: bool) -> Node3D:
 			Build.box(root, Vector3(0.09, 0.58, 1.09), Vector3(x + offset, 0.75, 0), brass)
 	Build.collider(root, Vector3(length, 1.0, 1.0), Vector3(0, 0.5, 0))
 	return root
+
+
+## 村井和井底共用紅布銅扣，金色折線朝下。布條綁在井架旁，避免遮住水面。
+static func _well_mark(root: Node3D, pos: Vector3) -> void:
+	var cloth := Mats.flat(Color("#a02239"))
+	var brass := Mats.metal(Color("#ffb65a"))
+	Build.box(root, Vector3(0.58, 0.84, 0.06), pos, cloth)
+	Build.box(root, Vector3(0.74, 0.08, 0.1), pos + Vector3.UP * 0.42, brass)
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(0.33, 0.09, 0.05), pos + Vector3(side * 0.113, 0.02, 0.05),
+				brass, Vector3(0, 0, side * 45))
+	Build.box(root, Vector3.ONE * 0.13, pos + Vector3(0, 0.15, 0.06), brass, Vector3(0, 0, 45))
+
+
+static func sewer_hatch() -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#383643"))
+	var brass := Mats.metal(Color("#cc925a"))
+	var lip := Mats.tri("flagstone", Color("#c1af9e"))
+	Build.box(root, Vector3(2.25, 0.1, 1.25), Vector3(0, 0, 1.3), lip)
+	Build.box(root, Vector3(1.66, 0.05, 1.02), Vector3(0, 0.055, 1.3), Mats.flat(Color("#110f20")))
+	for i in range(-3, 4):
+		Build.box(root, Vector3(0.08, 0.085, 1.0), Vector3(i * 0.22, 0.09, 1.3), iron)
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(1.78, 0.1, 0.105), Vector3(0, 0.1, 1.3 + side * 0.5), brass)
+		Build.box(root, Vector3(0.105, 0.1, 1.0), Vector3(0.83 * side, 0.1, 1.3), brass)
+	Build.box(root, Vector3(0.09, 1.42, 0.09), Vector3(-1.06, 0.71, 0.84), iron)
+	_well_mark(root, Vector3(-1.06, 1.11, 0.88))
+	Build.box(root, Vector3(0.18, 0.21, 0.18), Vector3(-1.06, 1.68, 0.84), Mats.lamp_glow())
+	Build.box(root, Vector3(0.27, 0.08, 0.27), Vector3(-1.06, 1.81, 0.84), iron)
+	Build.warm_light(root, Vector3(-1.06, 1.57, 1.09), 1.8, 4.4)
+	return root
+
+
+## 上方井道。兩道銅圈固定梯子，入口前方留出站位。
+static func well_ladder() -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#50475b"))
+	var brass := Mats.metal(Color("#d6934b"))
+	var masonry := Mats.tri("stone_wall", Color("#939aab"))
+	Build.box(root, Vector3(2.2, 6.8, 0.5), Vector3(0, 3.35, 0), Mats.flat(Color("#100f1c")))
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(0.56, 6.5, 0.95), Vector3(side * 1.36, 3.25, 0), masonry)
+		Build.box(root, Vector3(0.13, 6.3, 0.17), Vector3(side * 0.53, 3.15, 0.58), iron)
+		for h: float in [0.38, 2.4, 4.7]:
+			Build.box(root, Vector3(0.75, 0.24, 1.14), Vector3(side * 1.36, h, 0), brass)
+	for i in 16:
+		Build.box(root, Vector3(1.12, 0.105, 0.13), Vector3(0, 0.2 + i * 0.39, 0.59), brass)
+	_well_mark(root, Vector3(-1.36, 1.59, 0.49))
+	Build.box(root, Vector3(0.34, 0.42, 0.3), Vector3(1.36, 1.58, 0.64), Mats.lamp_glow())
+	Build.box(root, Vector3(0.48, 0.09, 0.44), Vector3(1.36, 1.82, 0.64), iron)
+	Build.warm_light(root, Vector3(0.48, 1.7, 1.44), 2.6, 5.2)
+	Build.collider(root, Vector3(3.28, 3, 1.36), Vector3(0, 1.5, 0))
+	return root
+
+
+## 石砌排水拱。逐層收窄，水從柵底兩道槽口落入明渠。
+static func culvert() -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#4c4547"))
+	var copper := Mats.metal(Color("#b66f3a"))
+	var stone := Mats.tri("stone_wall", Color("#a4adba"))
+	var rim := Mats.tri("brick", Color("#9a7771"))
+	var shadow := Mats.flat(Color("#080916"))
+	Build.box(root, Vector3(4.3, 3.3, 0.32), Vector3(0, 1.1, 0), shadow)
+	for i in range(-4, 5):
+		var h := 4.35 - i * i * 0.085
+		Build.box(root, Vector3(0.46, h, 0.32), Vector3(i * 0.46, h / 2 - 0.4, 0.04), shadow)
+		Build.box(root, Vector3(0.47, 0.65 if i else 0.88, 0.72), Vector3(i * 0.46, h - 0.1, 0.14), stone if i else rim)
+		Build.box(root, Vector3(0.11, h, 0.12), Vector3(i * 0.46, h / 2 - 0.4, 0.26), iron)
+	for h: float in [0.4, 1.9]:
+		Build.box(root, Vector3(4.6, 0.14, 0.16), Vector3(0, h, 0.29), copper)
+	for side: int in [-1, 1]:
+		var x := side * 2.36
+		Build.box(root, Vector3(0.62, 3.2, 0.86), Vector3(x, 1.2, 0), stone)
+		Build.collider(root, Vector3(0.62, 3.2, 0.86), Vector3(x, 1.2, 0))
+		for h: float in [0.2, 2.65]:
+			Build.box(root, Vector3(0.82, 0.36, 1.0), Vector3(x, h, 0), rim)
+		Build.box(root, Vector3(0.82, 0.42, 0.9), Vector3(side * 1.15, 0.41, 0.58), copper)
+		Build.box(root, Vector3(0.59, 0.3, 0.05), Vector3(side * 1.15, 0.41, 1.04), shadow)
+		Build.box(root, Vector3(0.54, 0.84, 0.17), Vector3(side * 1.15, 0.05, 1.12), Mats.waterfall())
+	return root
+
+
+## 方管束沿牆轉折，鐵箍與接頭留住暖光。
+static func drain_pipes(span: float) -> Node3D:
+	var root := Node3D.new()
+	var copper := Mats.metal(Color("#b57045"))
+	var dark := Mats.metal(Color("#424957"))
+	for i in 2:
+		var y := i * 0.47
+		var width := 0.36 - i * 0.13
+		Build.box(root, Vector3(span, width, width), Vector3(0, y, 0), copper)
+		for j in 5:
+			var x := (j - 2) * (span - 0.3) / 4
+			Build.box(root, Vector3(0.16, width + 0.092, width + 0.092), Vector3(x, y, 0), dark)
+	for side: int in [-1, 1]:
+		Build.box(root, Vector3(0.36, 1.6, 0.36), Vector3(side * (span / 2 - 0.18), -0.78, 0), copper)
+	return root
+
+
+## 藤蔓之下浮起的菱形結界。內外兩處用同一組圖案引導回程。
+static func ward() -> Node3D:
+	var root := Node3D.new()
+	var veil := Build.quad(root, Vector2(2.04, 2.5), Vector3(0, 1.42, 0), Mats.waygate_veil())
+	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var crystal := Mats.emissive(Color("#9fe9ff"), 1.25)
+	var gold := Mats.emissive(Color("#ffc984"), 1.05)
+	for side: int in [-1, 1]:
+		for h: int in [-1, 1]:
+			Build.box(root, Vector3(0.045, 1.73, 0.06), Vector3(side * 0.56, 1.43 + h * 0.67, 0.06),
+				crystal, Vector3(0, 0, side * h * 40))
+		for i in 3:
+			Build.box(root, Vector3(0.12, 0.12, 0.12), Vector3(side * (1.39 - absf(i - 1) * 0.13), 0.98 + i * 0.46, 0.05),
+				gold, Vector3(0, 0, 45))
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 1.2, 0.4)
+	glow.light_color = Color("#80aaff")
+	glow.omni_range = 4.6
+	glow.light_energy = 1.8
+	glow.light_volumetric_fog_energy = 0.2
+	glow.add_to_group("magic_lights")
+	root.add_child(glow)
+	return root
+
+
+## 工坊的手抄本與庭院的銅扣匣使用同一種層架。
+static func cabinet(seed_value: int, books: bool) -> Node3D:
+	var root := Node3D.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var frame := Mats.tri("planks", Color("#985839") if books else Color("#674749"))
+	var trim := Mats.metal(Color("#d29a62"))
+	var colors := ["#a54246", "#54797a", "#e6ad6b", "#73638d", "#588568"] if books else ["#51353e", "#393641", "#673a35"]
+	Build.box(root, Vector3(2.6, 3.4, 0.15), Vector3(0, 1.7, -0.3), Mats.flat(Color("#241828")))
+	Build.collider(root, Vector3(2.65, 3.4, 0.84), Vector3(0, 1.7, 0))
+	for x: float in [-1.26, 1.26]:
+		Build.box(root, Vector3(0.15, 3.56, 0.83), Vector3(x, 1.78, 0), frame)
+		for y: float in [0.27, 3.31]:
+			Build.box(root, Vector3(0.19, 0.13, 0.87), Vector3(x, y, 0), trim)
+	for i in 6:
+		var y := 0.19 + i * 0.65
+		Build.box(root, Vector3(2.7, 0.1, 0.83), Vector3(0, y, 0), frame)
+		if i == 5:
+			break
+		var count := 14 if books else 4
+		var width := 2.37 / count
+		for j in count:
+			if books and rng.randf() < 0.13:
+				continue
+			var x := -1.185 + (j + 0.5) * width
+			var height := rng.randf_range(0.31, 0.53) if books else 0.49
+			var mat := Mats.flat(Color(colors[rng.randi() % colors.size()]))
+			Build.box(root, Vector3(width - 0.018, height, 0.48), Vector3(x, y + 0.05 + height * 0.5, 0.09), mat)
+			if not books or j % 3 == 0:
+				Build.box(root, Vector3(width * 0.66, 0.06, 0.04), Vector3(x, y + 0.23, 0.34), trim)
+	return root
+
+
+## 地毯四邊是雙線織帶，中央的菱形和入口的識別呼應。
+static func runner(length: float, color: Color) -> Node3D:
+	var root := Node3D.new()
+	var trim := Mats.flat(Color("#cd9e63"))
+	Build.box(root, Vector3(3.5, 0.024, length), Vector3(0, 0.025, 0), TownPieces.paint(color))
+	for side: int in [-1, 1]:
+		for x: float in [1.4, 1.58]:
+			Build.box(root, Vector3(0.058, 0.012, length - 0.1), Vector3(x * side, 0.041, 0), trim)
+		for z: int in [-1, 1]:
+			Build.box(root, Vector3(0.08, 0.012, 1.24), Vector3(side * 0.43, 0.041, z * 0.43), trim, Vector3(0, -45 * side * z, 0))
+	return root
+
+
+## 把照亮交談區的兩組蠟燭和工作台放在同一個座標系。
+static func station(merchant: bool) -> Node3D:
+	var root := TrainingProps.court() if merchant else TrainingProps.workshop()
+	for side: int in [-1, 1]:
+		var wax := candles((90 if merchant else 19) + side)
+		wax.position = Vector3(2.81 * side, 0, -0.09) if merchant else Vector3(1.47 * side, 0, -0.06)
+		root.add_child(wax)
+	return root
+
+
+static func study_table() -> Node3D:
+	var root := TownPieces.long_table(3.4, 77)
+	var tome := TrainingProps.book()
+	tome.position = Vector3(0.33, 0.91, 0)
+	tome.rotation_degrees.y = -62
+	root.add_child(tome)
+	var wax := candles(19)
+	wax.position = Vector3(-1.17, 0.88, 0)
+	root.add_child(wax)
+	return root
+
+
+static func book_crate() -> Node3D:
+	var root := PropBuilder.crate(0.7)
+	var tome := TrainingProps.book()
+	tome.position.y = 0.73
+	tome.rotation_degrees.y = 27
+	root.add_child(tome)
+	return root

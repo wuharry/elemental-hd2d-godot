@@ -4,6 +4,7 @@ extends "res://src/world/seasonal_scene.gd"
 ## 西出口的路面節點、門柱與互動共用中心。西側碰撞邊界在 x = -38。
 const WEST_GATE := Vector2(-36.0, 2.2)
 const TAILOR_HOUSE := 1
+const WELL := Vector2(-8, 3.2)
 
 var lamps := [
 	Vector2(-6.5, -0.4), Vector2(4.3, -0.6), Vector2(11.6, -0.8),
@@ -58,6 +59,9 @@ func _init() -> void:
 	play_half = Vector2(38.0, 28.0)
 	player_start = Vector3(0.6, 0.0, -1.2)
 	interactions = {"to_altar": WEST_GATE, "go_market": Vector2(36.6, 1)}
+	interactions["go_sewer"] = WELL + Vector2(0, 1.3)
+	# 井南緊鄰池塘，回村沿池岸向東落在噴泉旁的石板路。
+	entry_directions["go_sewer"] = Vector2.RIGHT
 	river_side = 1
 	river_crossing("go_plaza", 4.0)
 	# 開場 60 秒無字環境引導：沿西行石板路旁設熄滅引路火盆、積水窪與村口蔓延的魔晶霜蝕（完全避開道路中心與四季靜態碰撞）。
@@ -135,7 +139,7 @@ func populate(w: GameWorld) -> void:
 	for i in lamps.size():
 		w.place(PropBuilder.lamp_post(i < 3), lamps[i], w.rng.randf() * 360.0)
 	w.add_child(PropBuilder.pond(ponds))
-	w.place(PropBuilder.well(), Vector2(-8.0, 3.2), 12.0)
+	w.place(PropBuilder.well(), WELL, 12.0)
 	w.place(PropBuilder.log_pile(), Vector2(10.8, 3.4), 70.0)
 	w.place(PropBuilder.campfire(), Vector2(6.2, 1.3))
 	w.place(PropBuilder.crate(0.8), Vector2(10.6, -5.2), 8.0)
@@ -226,6 +230,8 @@ func _span(w: GameWorld, a: Vector2, b: Vector2, y: float, seed_value: int) -> v
 ## 城鎮裝飾：噴泉廣場、街道、露天酒館、市集與西北角的城門。全部放在既有擺設之後。
 func _town_dressing(w: GameWorld) -> void:
 	_fountain_plaza(w)
+	_paved.append(Rect2(WELL + Vector2(-1.2, 0.7), Vector2(2.4, 1.85)))
+	w.place(SetPieces.sewer_hatch(), WELL)
 	_street(w)
 	_tavern_yard(w)
 	_castle_gate(w)

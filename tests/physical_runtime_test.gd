@@ -106,7 +106,7 @@ func _hits() -> void:
 	player.request_physical(Action.HEAVY)
 	await frames(42)
 	check(front.combat_state.health == 28 and player.physical.target_id == 0, "近戰不能穿過允許法術穿透的牆")
-	for action in [Action.RUSH, Action.DODGE]:
+	for action in [Action.RUSH, Action.ROLL]:
 		player.request_physical(action)
 		await frames(30)
 		check(player.position.z < 0.6 and front.combat_state.health == 28, "位移受牆壁阻擋 %s" % action)
@@ -130,7 +130,7 @@ func _hits() -> void:
 	player.request_physical(Action.HEAVY)
 	player.combat_state.statuses["frozen"] = 2.0
 	await frames(42)
-	check(front.combat_state.health == 28 and not player.request_physical(Action.DODGE), "冰凍中斷前搖並鎖住閃避")
+	check(front.combat_state.health == 28 and not player.request_physical(Action.ROLL), "冰凍中斷前搖並鎖住翻滾")
 	player.combat_state.reset()
 	player.combat_state.health = 0.0
 	check(not player.request_physical(Action.ATTACK), "死亡不能出招")
@@ -201,16 +201,16 @@ func _dodge() -> void:
 	await frames()
 	for dodging in [true, false]:
 		if dodging:
-			player.request_physical(Action.DODGE)
+			player.request_physical(Action.ROLL)
 		else:
 			player.physical.cancel()
 		enemy.awareness.alert = EnemyAwareness.CONFIRMED
 		enemy._attack_cd = 0.0
 		enemy.step_ai(0.016, player, 1.0, Vector2.ZERO, false)
-		check(enemy._attack_cd > 0 and player.combat_state.health == (100 if dodging else 93), "實際近戰與閃避 %s" % dodging)
+		check(enemy._attack_cd > 0 and player.combat_state.health == (100 if dodging else 93), "實際近戰與翻滾 %s" % dodging)
 		runtime._on_enemy_bolt_fired(enemy, Elements.Type.FIRE, Vector3(0, 0.75, 1.1), Vector3.FORWARD)
 		runtime._tick_projectiles(0.2)
-		check(runtime.projectiles.is_empty() and player.combat_state.health == (100 if dodging else 84), "實際飛行物與閃避 %s" % dodging)
+		check(runtime.projectiles.is_empty() and player.combat_state.health == (100 if dodging else 84), "實際飛行物與翻滾 %s" % dodging)
 
 
 func _key(code: Key, echo := false) -> void:
@@ -284,9 +284,13 @@ func _game_input() -> void:
 	check(runtime.enemies.size() == 2 and player.physical.target_id == 0, "只擊倒指定目標一次")
 	await frames(26)
 	_key(KEY_SHIFT)
-	check(player.physical.action == Action.DODGE, "Shift 閃避")
+	check(player.physical.action == Action.ROLL, "Shift 翻滾")
+	await frames(6)
+	check(not player.weapon.visible and not player.hand_sprite.visible and player.sprite.frame > 0
+		and player.sprite.hframes == Player.CharacterAnimation.ROLL_ANGLES.size(), "翻滾時收起持物並播放專用九格")
 	main._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	check(player.physical.action == PhysicalCombat.IDLE, "失焦取消位移")
+	check(player.physical.action == PhysicalCombat.IDLE and player.weapon.visible and player.hand_sprite.visible
+		and player.sprite.vframes == Player.ATLAS_ROWS, "失焦取消位移並還原紙娃娃")
 	var spin: Vector2 = buttons.get(Action.SPIN, Vector2.ZERO)
 	_touch(spin, true)
 	_touch(spin, false)
@@ -301,12 +305,12 @@ func _game_input() -> void:
 	check(player.position.x > 3.0 and player.position.x < 4.32 and not main.world.def.is_void(Vector2(player.position.x, player.position.z)), "突進在熔岩谷邊停止")
 	main._place_player(Vector2(3.0, -1.5))
 	player.aim_dir = Vector3.RIGHT
-	check(player.physical.cooldowns[Action.DODGE] > 0, "失焦與換圖保留冷卻")
+	check(player.physical.cooldowns[Action.ROLL] > 0, "失焦與換圖保留冷卻")
 	await frames(44)
 	_key(KEY_4)
-	check(player.physical.action == Action.DODGE, "冷卻後按 4 閃避")
+	check(player.physical.action == Action.ROLL, "冷卻後按 4 翻滾")
 	await frames(22)
-	check(player.position.x > 4.5 and main.world.def.on_bridge(Vector2(player.position.x, player.position.z)), "可閃避登橋")
+	check(player.position.x > 4.5 and main.world.def.on_bridge(Vector2(player.position.x, player.position.z)), "可翻滾登橋")
 	player.cast_queue(Vector3.RIGHT)
 	check(player.queue.slots == [Elements.Type.WATER] and player.outfit == outfit, "保留法師佇列與造型")
 	player.set_physical_enabled(false)

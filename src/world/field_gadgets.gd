@@ -67,7 +67,7 @@ func _footsteps(delta: float) -> void:
 	var step := Vector2(pos.x - _last.x, pos.z - _last.z).length()
 	_last = pos
 	var combat := _player.physical
-	var dashing := combat.action in [PhysicalCombat.Action.RUSH, PhysicalCombat.Action.DODGE] and step > 0.001
+	var dashing := combat.action in [PhysicalCombat.Action.RUSH, PhysicalCombat.Action.ROLL] and step > 0.001
 	if _was_dashing and not dashing and step <= 20.0 * delta:
 		_world.emit_noise(pos, "land")
 	_was_dashing = dashing

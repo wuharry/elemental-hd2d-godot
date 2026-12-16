@@ -88,6 +88,9 @@ var hand_sprite: Sprite3D
 var weapon: HeldWeapon
 var equipped_weapon: WeaponAppearance = DEFAULT_WEAPON
 var _body_mat: ShaderMaterial
+var _standing: Array[Texture2D]
+var _rolling: Array[Texture2D]
+var _showing_roll := false
 var _hand_mat: ShaderMaterial
 ## 舊測試與場景讀取用；光源的生命週期與設定由武器管理。
 var staff_light: OmniLight3D:
@@ -175,9 +178,26 @@ func equip_outfit(selection: Dictionary) -> bool:
 		return false
 	_outfit = look
 	if sprite != null:
-		_dress(sprite, maps.body)
+		_standing = maps.body
+		if physical_enabled:
+			_rolling = WARDROBE.roll_textures(look)
+		else:
+			_rolling.clear()
 		_dress(hand_sprite, maps.hand)
+		_show_roll(physical.action == Action.ROLL)
 	return true
+
+
+func _show_roll(active: bool) -> void:
+	active = active and not _rolling.is_empty()
+	_showing_roll = active
+	weapon.visible = not active
+	hand_sprite.visible = not active
+	sprite.frame = 0
+	sprite.hframes = CharacterAnimation.ROLL_ANGLES.size() if active else ATLAS_COLUMNS
+	sprite.vframes = 1 if active else ATLAS_ROWS
+	sprite.offset.x = 0 if active else -BODY_OFFSET_X
+	_dress(sprite, _rolling if active else _standing)
 
 
 ## 僅在讀取存檔、或首次選職業成功寫入後鎖定。舊檔仍可選一次。
@@ -198,6 +218,8 @@ func set_physical_enabled(enabled: bool) -> void:
 	if _orbit != null:
 		_orbit.visible = not enabled
 	if enabled:
+		if sprite != null:
+			_rolling = WARDROBE.roll_textures(_outfit)
 		_previous_weapon = equipped_weapon
 	equip_weapon(BLADE if enabled else _previous_weapon)
 	style_changed.emit()
@@ -206,6 +228,8 @@ func set_physical_enabled(enabled: bool) -> void:
 func cancel_physical() -> void:
 	physical.cancel()
 	kit.cancel()
+	if _showing_roll:
+		_refresh_sprite()
 
 
 func can_use_kit() -> bool:
@@ -221,7 +245,7 @@ func begin_item(item: int, source: String) -> bool:
 	if not can_use_kit():
 		return false
 	if item not in kit.owned:
-		notice.emit("在森林刺客庭向黑市商人購買")
+		notice.emit("村井下方，過橋找銅齒輪下的暗門")
 		return false
 	if kit.stock[item] == 0:
 		notice.emit("%s已用完，回村補充" % FieldKit.NAMES[item])
@@ -298,7 +322,7 @@ func _physics_process(delta: float) -> void:
 	var attacking := physical.action != PhysicalCombat.IDLE
 	if attacking:
 		aim_dir = physical.direction
-		if physical.action in [Action.RUSH, Action.DODGE]:
+		if physical.action in [Action.RUSH, Action.ROLL]:
 			dir = physical.direction
 			move_speed = physical.travel(delta) / delta
 		else:
@@ -306,7 +330,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = dir.x * move_speed
 	velocity.z = dir.z * move_speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
-	if attacking and physical.action in [Action.RUSH, Action.DODGE]:
+	if attacking and physical.action in [Action.RUSH, Action.ROLL]:
 		var step := dir * move_speed * delta
 		velocity.y = 0.0
 		if not physical_step_allowed.is_valid() or physical_step_allowed.call(global_position + step):
@@ -363,6 +387,13 @@ func _refresh_sprite() -> void:
 		_face_left = screen_dir.x < 0.0
 	# 背面圖格本身已鏡像（右手杖轉身後在畫面右邊），所以三個面向用同一條規則。
 	sprite.flip_h = _face_left
+	var rolling := physical.action == Action.ROLL and not _rolling.is_empty()
+	if rolling != _showing_roll:
+		_show_roll(rolling)
+	if rolling:
+		sprite.frame = CharacterAnimation.combat_column(physical)
+		_body_mat.set_shader_parameter("flip_sign", -1.0 if sprite.flip_h else 1.0)
+		return
 	var mirrored := sprite.flip_h != (facing == Facing.BACK)
 	sprite.offset.x = BODY_OFFSET_X if mirrored else -BODY_OFFSET_X
 	var column := CharacterAnimation.frame_at(_animation_time, _was_moving, walk_fps, idle_period)

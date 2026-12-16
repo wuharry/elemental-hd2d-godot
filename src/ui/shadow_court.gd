@@ -1,17 +1,18 @@
 extends "res://src/ui/portrait_menu.gd"
-## 影行者的林中據點。選取不扣款，買斷後立即裝上，回村補充。
+## 影武者的刺客庭院。選取不扣款，買斷後即可配置，回村補充。
 signal closed(applied: bool)
+signal tactics_requested
 
 const ICONS := preload("res://assets/ui/physical.png")
 const Item := FieldKit.Item
 const SIZE := Vector2(1360, 836)
 const DETAILS := ["直線傷害，止步 0.3 秒，有機會流血", "使目標持續中毒", "使目標睡著，受傷就醒", "讓目標亂走，暫停追擊"]
 const GUIDE := [
-	[0, "近身連擊", "連按普攻打出三段。突進接近，迴旋解圍，閃避拉開。"],
+	[0, "近身連擊", "連按普攻打出三段。突進接近，迴旋解圍，翻滾拉開。"],
 	[5, "重擊與處決", "重擊後普通怪殘血，靠近等普攻轉紅，再按一次。"],
 	[9, "潛行與背刺", "潛行到未察覺的怪物背後，等普攻換成背刺再按。"],
 	[7, "發條鼠與煙幕瓶", "拖曳瞄準，拉回取消。鼠聲引開怪物，煙幕遮蔽視線。"],
-	[10, "戰術腰帶", "手裡劍與飛鏢直線飛出。點換鏢鍵切換已買的鏢種。"],
+	[10, "戰術腰帶", "輪換鏢可切換鏢種，也能把指定鏢種獨立放一格。"],
 ]
 
 var _panel: Control
@@ -32,12 +33,13 @@ func open(player: Player) -> void:
 	_panel = _open_panel(player, SIZE)
 	_panel.draw.connect(_draw_room)
 	_changed = false
-	_label(_panel, "刺客庭", Rect2(0, 28, SIZE.x, 65), 42, GOLD)
+	_label(_panel, "刺客庭院", Rect2(0, 28, SIZE.x, 65), 42, GOLD)
 	_label(_panel, "黑市商人", Rect2(54, 376, 362, 56), 32, GOLD)
 	_balance = _label(_panel, "", Rect2(54, 435, 362, 55), 30, Color.WHITE)
-	_label(_panel, "戰術腰帶", Rect2(54, 507, 362, 52), 27, GOLD)
-	_label(_panel, "每種兩次，回村補滿", Rect2(54, 651, 362, 48), 23, Color("#e7d7bf"))
-	_toggle = _button(_panel, "Guide", "戰術手冊", Rect2(63, 721, 344, 72), _show_guide)
+	_label(_panel, "道具存量", Rect2(54, 507, 362, 52), 27, GOLD)
+	_label(_panel, "回村補滿", Rect2(54, 661, 362, 36), 22, Color("#e7d7bf"))
+	_toggle = _button(_panel, "Guide", "戰術手冊", Rect2(63, 721, 165, 72), _show_guide)
+	_button(_panel, "Configure", "戰術配置", Rect2(242, 721, 165, 72), tactics_requested.emit)
 	_button(_panel, "Leave", "離開", Rect2(1150, 721, 156, 72), close)
 	_stock = Control.new()
 	_stock.size = SIZE
@@ -111,7 +113,7 @@ func _purchase() -> void:
 		return
 	_changed = true
 	_select(_chosen)
-	_tip.text = "%s已裝上腰帶" % FieldKit.NAMES[_chosen]
+	_tip.text = "已買斷%s，可在戰術配置調整" % FieldKit.NAMES[_chosen]
 
 
 func _icon(c: Control, id: int, center: Vector2, tint := Color.WHITE) -> void:
@@ -129,6 +131,9 @@ func _draw_row(row: Button, item: int) -> void:
 	var font := row.get_theme_default_font()
 	row.draw_string(font, Vector2(120, 44), FieldKit.NAMES[item], HORIZONTAL_ALIGNMENT_LEFT, 440, 31, color)
 	row.draw_string(font, Vector2(120, 86), DETAILS[item - Item.STAR], HORIZONTAL_ALIGNMENT_LEFT, 535, 24, Color("#eddbd2"))
+	var limit := FieldKit.CAPACITY[item]
+	var capacity := "攜帶 %d/%d" % [kit.stock[item], limit] if item in kit.owned else "上限 %d" % limit
+	row.draw_string(font, Vector2(286, 43), capacity, HORIZONTAL_ALIGNMENT_LEFT, 260, 23, Color("#ddc8a2"))
 	var price := "已擁有" if item in kit.owned else "%d 金幣" % FieldKit.PRICES[item]
 	row.draw_string(font, Vector2(640, 65), price, HORIZONTAL_ALIGNMENT_RIGHT, 156, 26, GOLD)
 
@@ -145,9 +150,12 @@ func _draw_room() -> void:
 	var kit := _player.kit
 	for i in 4:
 		var item := kit.needle if i == 3 else i
-		var at := Vector2(109 + i * 84, 606)
+		var at := Vector2(109 + i * 84, 594)
 		c.draw_style_box(_style(DARK), Rect2(at - Vector2(40, 40), Vector2(80, 80)))
 		_icon(c, FieldKit.MARKS[item], at, Color.WHITE if item in kit.owned else Color("#685975"))
+		if item in kit.owned:
+			var amount := "%d/%d" % [kit.stock[item], FieldKit.CAPACITY[item]]
+			c.draw_string(c.get_theme_default_font(), at + Vector2(-40, 65), amount, HORIZONTAL_ALIGNMENT_CENTER, 80, 22, GOLD)
 
 
 func _draw_guide() -> void:
@@ -158,6 +166,6 @@ func _draw_guide() -> void:
 		_icon(_guide, row[0], Vector2(503, y + 46))
 		_guide.draw_string(font, Vector2(560, y + 34), row[1], HORIZONTAL_ALIGNMENT_LEFT, 738, 30, GOLD)
 		_guide.draw_string(font, Vector2(560, y + 79), row[2], HORIZONTAL_ALIGNMENT_LEFT, 740, 24, Color.WHITE)
-	var tips := "Q 發條鼠　F 煙幕瓶　Z 手裡劍　X 飛鏢　Tab 換鏢"
+	var tips := "1–4、Q、F、Z、X 自由配置　C 潛行　Tab 換鏢"
 	_guide.draw_string(font, Vector2(460, 769), "拖曳瞄準，放開投出，拉回取消。" if OS.has_feature("mobile") else tips,
 			HORIZONTAL_ALIGNMENT_CENTER, 655, 24, GOLD)

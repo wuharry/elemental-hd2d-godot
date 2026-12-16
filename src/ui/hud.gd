@@ -61,6 +61,7 @@ const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
 	"go_village": "返回村莊",
+	"go_sewer": "地下水道",
 	"go_market": "彩棚市集",
 	"go_plaza": "鐘塔廣場",
 	"go_falls": "螢光瀑谷",
@@ -70,8 +71,10 @@ const INTERACTION_LABELS := {
 	"go_cavern_entry": "前往寒崖前庭",
 	"go_dungeon": "前往地下城大廳",
 	"go_lava_mine": "前往熔岩礦坑",
-	"mage_workshop": "魔術師工坊",
-	"shadow_court": "刺客庭",
+	"go_workshop": "穿越結界",
+	"go_shadow_court": "推開暗門",
+	"mage_workshop": "魔法工作台",
+	"shadow_court": "黑市商人",
 	"wardrobe": "服飾店",
 	"rain_book": "研讀秘術書",
 	"training_turret": "試煉魔像",
@@ -141,6 +144,7 @@ func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_player.queue.changed.connect(_canvas.queue_redraw.unbind(1))
 	_player.style_changed.connect(_layout)
 	_player.kit.changed.connect(_sync_belt)
+	_player.kit.layout_changed.connect(_layout)
 	_player.loadout_changed.connect(_canvas.queue_redraw)
 	_player.notice.connect(_say)
 	_player.casting_changed.connect(_canvas.queue_redraw)
@@ -193,24 +197,34 @@ func _mage_layout(aim_c: Vector2) -> void:
 func _physical_layout(center: Vector2) -> void:
 	_widgets.append({"kind": "physical", "action": Action.ATTACK, "c": center, "r": 96.0})
 	_widgets.append({"kind": "sneak", "c": Vector2(416, center.y - 120), "r": 54.0})
-	for slot in 4:
-		var y: float = [-140, 0, -280, -420][slot]
-		_widgets.append({"kind": "item", "item": slot, "slot": slot, "c": center + Vector2(151, y), "r": 50.0})
+	var kit := _player.kit
+	var angles := [171.0, 129.0, 87.0, 213.0]
+	for slot in kit.slots.size():
+		var binding := kit.slots[slot]
+		var offset: Vector2
+		if slot < 4:
+			offset = Vector2.RIGHT.rotated(-deg_to_rad(angles[slot])) * 202.0
+		else:
+			offset = Vector2(151, [-140, 0, -280, -420][slot - 4])
+		var button := {"slot": slot, "binding": binding, "c": (center + offset).round(), "r": 55.0 if slot < 4 else 50.0}
+		if FieldKit.SKILLS.has(binding):
+			button.kind = "physical"
+			button.action = FieldKit.SKILLS[binding]
+		else:
+			button.kind = "item"
+			button.item = kit.item_for(binding)
+		_widgets.append(button)
 	_widgets.append({"kind": "cycle", "c": center + Vector2(36, -420), "r": 41.0})
 	_sync_belt()
-	var angles := [171.0, 129.0, 87.0, 213.0]
-	for i in angles.size():
-		var offset := Vector2.RIGHT.rotated(-deg_to_rad(angles[i])) * 202.0
-		_widgets.append({"kind": "physical", "action": i + 1, "c": (center + offset).round(), "r": 55.0})
 
 
 func _sync_belt() -> void:
 	var kit := _player.kit
 	for w in _widgets:
-		if w.kind == "item" and w.slot == 3:
+		if w.kind == "item" and w.binding == "dart":
 			w.item = kit.needle
 		elif w.kind == "cycle":
-			w.hidden = kit.owned.filter(func(id: int) -> bool: return id >= FieldKit.Item.POISON).size() < 2
+			w.hidden = "dart" not in kit.slots or kit.owned.filter(func(id: int) -> bool: return id >= FieldKit.Item.POISON).size() < 2
 	_canvas.queue_redraw()
 
 
@@ -697,7 +711,10 @@ func _draw_guide_dot(point: Vector3, color: Color) -> void:
 func _draw_field_button(w: Dictionary) -> void:
 	var sneak: bool = w.kind == "sneak"
 	var kit := _player.kit
-	var active: bool = _player.physical.sneaking if sneak else kit.selected == w.item
+	# 固定鏢與輪換鏢可能指向同一份庫存，只有實際按下的那格發亮。
+	var active := _player.physical.sneaking
+	if not sneak:
+		active = kit.selected == w.item and (kit.source == "item_%d" % w.slot or _touches.values().has(w))
 	var colors := [Color("#97602d"), Color("#725789"), Color("#286975"),
 		Color("#628344"), Color("#365585"), Color("#864185")]
 	var color: Color = Color("#296f71") if sneak else colors[w.item]
@@ -708,11 +725,13 @@ func _draw_field_button(w: Dictionary) -> void:
 	var locked: bool = not sneak and w.item not in kit.owned
 	if locked:
 		_draw_glyph(Glyph.LOCKED, pos + Vector2(24, 18), 2)
+	elif not sneak and w.binding == "dart" and FieldKit.KEYS[kit.needle] in kit.slots:
+		_draw_glyph(Glyph.ARROW_RIGHT, pos + Vector2(24, 17), 1.5, COL_GOLD_BRIGHT)
 	var label: String = ("潛行中" if active else "潛行") if sneak else FieldKit.NAMES[w.item]
-	if locked and w.slot == 3:
+	if locked and w.binding == "dart":
 		label = "飛鏢"
 	if not OS.has_feature("mobile"):
-		label = ("C" if sneak else ["Q", "F", "Z", "X"][w.slot]) + "  " + label
+		label = ("C" if sneak else FieldKit.BUTTONS[w.slot]) + "  " + label
 	if not sneak and not locked:
 		label += " ×%d" % kit.stock[w.item]
 	_draw_label(w.c + Vector2(0, w.r + 10), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
@@ -738,7 +757,7 @@ func _draw_physical_button(w: Dictionary) -> void:
 		_draw_label(center, "%.1f" % (ceilf(cd * 10.0) / 10.0), 25, Color.WHITE)
 	var label: String = "背刺" if ambush else PhysicalCombat.MOVES[action].name
 	if not OS.has_feature("mobile"):
-		label = ("空白" if primary else str(action)) + "  " + label
+		label = ("空白" if primary else FieldKit.BUTTONS[w.slot]) + "  " + label
 	_draw_label(center + Vector2(0, w.r + 9), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
 	if primary and combat.combo > 0 and not execute:
 		# 只在連段中點亮普攻鍵下緣的三枚金釘。
@@ -839,7 +858,7 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var rect := _snap_rect(Rect2(center - extent, extent * 2.0))
 	var down := _touches.values().has(w)
 	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
-	if (_via_shortcut or icon in ["wardrobe", "shadow_court"] or icon.begins_with("unlock_")) and OS.has_feature("pc"):
+	if (_via_shortcut or icon in ["wardrobe", "shadow_court", "mage_workshop", "go_workshop", "go_shadow_court", "go_sewer"] or icon.begins_with("unlock_")) and OS.has_feature("pc"):
 		var key := center + Vector2(72, 0)
 		_draw_pixel_plaque(Rect2(key - Vector2(22, 22), Vector2(44, 44)), REGION_PLAQUE_HI, 1.0)
 		_draw_label(key, "E", 23, COL_GOLD_BRIGHT)

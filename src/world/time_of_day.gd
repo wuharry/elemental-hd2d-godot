@@ -111,6 +111,46 @@ const PRESETS := {
 			"night": {"sun_color": Color("#92b2f8"), "sun_energy": 1.7},
 		},
 		# 室內：四個時段只改天窗那道光，其餘固定。
+		"workshop": {
+			"*": {
+				"sun_yaw": 182.0, "sun_pitch": -65.0, "sky_top": Color("#223c5b"), "sky_horizon": Color("#345c57"),
+				"ambient_color": Color("#809cc1"), "ambient_energy": 1.25,
+				"fog_color": Color("#283c51"), "fog_density": 0.002,
+				"vol_density": 0.009, "vol_albedo": Color("#c3ebe0"),
+				"lamps": 0.88, "night": 0.2, "glow": 0.64, "saturation": 1.04,
+			},
+			"morning": {"sun_color": Color("#ffdbb0"), "sun_energy": 2.65},
+			"day": {"sun_color": Color("#fff6cf"), "sun_energy": 3.3},
+			"dusk": {"sun_color": Color("#ffae72"), "sun_energy": 2.1},
+			"night": {"sun_color": Color("#9eceff"), "sun_energy": 1.3, "ambient_energy": 0.92, "night": 1.0},
+		},
+		"shadow_court": {
+			"*": {
+				"sun_yaw": 179.0, "sun_pitch": -67.0, "sky_top": Color("#080916"), "sky_horizon": Color("#15172b"),
+				"ambient_color": Color("#636e99"), "ambient_energy": 1.02,
+				"fog_color": Color("#191934"), "fog_density": 0.002,
+				"vol_density": 0.007, "vol_albedo": Color("#c2bcd9"),
+				"lamps": 0.94, "night": 0.0, "glow": 0.65, "saturation": 1.06,
+			},
+			"morning": {"sun_color": Color("#e1b69c"), "sun_energy": 2.35},
+			"day": {"sun_color": Color("#bcdfff"), "sun_energy": 3.05},
+			"dusk": {"sun_color": Color("#ffac83"), "sun_energy": 2.1},
+			"night": {"sun_color": Color("#8a9fec"), "sun_energy": 1.4, "ambient_energy": 0.84},
+		},
+		"sewer": {
+			"*": {
+				"sun_yaw": 180.0, "sun_pitch": -70.0,
+				"sky_top": Color("#07111d"), "sky_horizon": Color("#142534"),
+				"ambient_color": Color("#526795"), "ambient_energy": 1.15,
+				"fog_color": Color("#1a3045"), "fog_density": 0.002,
+				"vol_density": 0.009, "vol_albedo": Color("#a3c8ee"),
+				"lamps": 1.0, "glow": 0.76, "saturation": 1.1, "night": 0.0,
+			},
+			"morning": {"sun_color": Color("#fbe4c4"), "sun_energy": 2.1},
+			"day": {"sun_color": Color("#cdefff"), "sun_energy": 3.2},
+			"dusk": {"sun_color": Color("#ffb381"), "sun_energy": 1.8},
+			"night": {"sun_color": Color("#85b3ff"), "sun_energy": 1.1, "ambient_energy": 0.9},
+		},
 		"dungeon": {
 			"*": {
 				"sun_yaw": 180.0, "sun_pitch": -62.0,

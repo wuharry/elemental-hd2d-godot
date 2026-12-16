@@ -260,21 +260,17 @@ func _sync_combat_style() -> void:
 	melee.setup(self)
 	if _station:
 		_station.free()
+		_station = null
 		_book = null
-	if not _def.interactions.has("mage_workshop"):
+	var action := "go_" + Scenes.hideout(player.physical_enabled)
+	if not _def.interactions.has(action):
 		return
 	_station = Node3D.new()
 	add_child(_station)
-	var at: Vector2 = _def.interactions.mage_workshop
-	if player.physical_enabled:
-		var court := TrainingProps.court()
-		court.position = Vector3(at.x, 0, at.y - 1.5)
-		_station.add_child(court)
-		return
-	var bench := TrainingProps.workshop()
-	bench.position = Vector3(at.x - 1.3, 0, at.y - 1.3)
-	_station.add_child(bench)
-	if _def.interactions.has("rain_book"):
+	var gate := preload("res://src/world/hidden_entrance.gd").new()
+	_station.add_child(gate)
+	gate.setup(player, _def.interactions[action])
+	if not player.physical_enabled and _def.interactions.has("rain_book"):
 		var lectern := TrainingProps.lectern()
 		var p: Vector2 = _def.interactions.rain_book
 		lectern.position = Vector3(p.x, 0, p.y - 0.65)
