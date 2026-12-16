@@ -949,3 +949,113 @@ static func clock_valley() -> Node3D:
 		if i % 3 == 0:
 			Build.box(root, Vector3(1.94, 0.12, 0.55), Vector3((i - 4) * 1.88, 7.4 + h, 6.22), moss)
 	return root
+
+## 染坊把根窟的燈花做成銅片燈。相同的花瓣輪廓一路延伸到山口。
+static func seed_lantern(size: float = 1.0, bloom := false) -> Node3D:
+	var root := Node3D.new()
+	var cup := Mats.metal(Color("#b37241"))
+	var light := Mats.emissive(Color("#ffbb53"), 2.1)
+	var tip := Mats.emissive(Color("#ffe4a2"), 1.55)
+	Build.box(root, Vector3(0.34, 0.48, 0.34) * size, Vector3.ZERO, light, Vector3(0, 45, 0))
+	Build.box(root, Vector3(0.22, 0.25, 0.22) * size, Vector3(0, -0.26, 0) * size, tip)
+	Build.box(root, Vector3(0.27, 0.15, 0.27) * size, Vector3(0, 0.3, 0) * size, cup)
+	for i in 6:
+		var arm := Node3D.new()
+		arm.rotation.y = TAU * i / 6
+		root.add_child(arm)
+		var outer := cloth(Color("#d94e57") if i % 2 else Color("#f2855a"), 0.025) if bloom else null
+		var petal: Material = outer if bloom else cup
+		Build.box(arm, Vector3(0.18, 0.09, 0.36) * size, Vector3(0, 0.19, 0.23) * size, petal, Vector3(27, 0, 0))
+		if bloom:
+			Build.box(arm, Vector3(0.23, 0.13, 0.36) * size, Vector3(0, 0.1, 0.49) * size, petal)
+			Build.box(arm, Vector3(0.13, 0.11, 0.23) * size, Vector3(0, 0.15, 0.74) * size, cloth(Color("#ffd896")), Vector3(-28, 0, 0))
+			Build.box(arm, Vector3(0.025, 0.42, 0.025) * size, Vector3(0, -0.15, 0.41) * size, cup)
+			Build.box(arm, Vector3.ONE * 0.07 * size, Vector3(0, -0.38, 0.41) * size, tip)
+		else:
+			Build.box(arm, Vector3(0.035, 0.46, 0.045) * size, Vector3(0, -0.07, 0.26) * size, cup, Vector3(20, 0, 0))
+	# 照到橋面與樹皮，避免夜間只剩漂浮的亮點。小花蕊只在附近染色。
+	var reach := 5.6 if bloom else 7.8
+	Build.warm_light(root, Vector3(0, -0.43 * size, 0), (1.45 if bloom else 2.65) * size, reach * size)
+	return root
+
+
+static func seed_post(height := 2.6) -> Node3D:
+	var root := Node3D.new()
+	Build.box(root, Vector3(0.42, 0.42, 0.42), Vector3(0, 0.21, 0), Mats.tri("stone_wall"))
+	Build.box(root, Vector3(0.15, height, 0.15), Vector3(0, height * 0.5, 0), _wood(WOOD_DARK))
+	Build.box(root, Vector3(0.14, 0.14, 1.15), Vector3(0, height, 0.34), _wood())
+	Build.box(root, Vector3(0.045, 0.22, 0.045), Vector3(0, height - 0.13, 0.71), Mats.metal(GOLD))
+	var lamp := seed_lantern()
+	lamp.position = Vector3(0, height - 0.57, 0.71)
+	root.add_child(lamp)
+	Build.collider(root, Vector3(0.34, height, 0.34), Vector3(0, height * 0.5, 0))
+	return root
+
+
+## 長布上留出菱形防染紋。整幅共用風動材質，末端裁成不同長度的穗子。
+static func dye_rack(pattern: int, snow: bool) -> Node3D:
+	var root := Node3D.new()
+	var dyes := [Color("#2052a1"), Color("#c03857"), Color("#11a197"), Color("#692c78"), Color("#ee8237")]
+	for x: float in [-2.35, 2.35]:
+		Build.box(root, Vector3(0.13, 3.45, 0.13), Vector3(x, 1.725, 0), _wood(WOOD_DARK))
+		Build.box(root, Vector3(0.24, 0.2, 0.24), Vector3(x, 3.37, 0), Mats.metal(GOLD))
+	Build.box(root, Vector3(5.1, 0.11, 0.16), Vector3(0, 3.17, 0), _wood())
+	if snow:
+		Build.box(root, Vector3(5.1, 0.06, 0.16), Vector3(0, 3.255, 0), Mats.tri("snow"))
+	var trim := cloth(CREAM)
+	for i in 5:
+		var x := (i - 2) * 0.88
+		var dye: Color = dyes[(i + pattern) % 5]
+		var h := 1.75 + 0.19 * ((i * 5 + pattern) % 4)
+		Build.box(root, Vector3(0.79, h, 0.055), Vector3(x, 3.18 - h * 0.5, 0.08), cloth(dye))
+		Build.box(root, Vector3(0.79, 0.09, 0.068), Vector3(x, 3.36 - h, 0.08), trim)
+		Build.box(root, Vector3(0.38, 0.38, 0.066), Vector3(x, 2.56, 0.08), trim, Vector3(0, 0, 45))
+		Build.box(root, Vector3(0.23, 0.23, 0.075), Vector3(x, 2.56, 0.08), cloth(dye), Vector3(0, 0, 45))
+		for j in 5:
+			Build.box(root, Vector3(0.115, 0.13, 0.05), Vector3(x + (j - 2) * 0.155, 3.13 - h, 0.08), cloth(dye.darkened(0.2)))
+	Build.collider(root, Vector3(4.8, 2.7, 0.23), Vector3(0, 1.35, 0))
+	return root
+
+
+## 水車與風輪共用木軸，沿當地 Y 軸運轉。轉輪自行合批，不把整座工坊一起帶動。
+static func mill_rotor(wind: bool, radius: float) -> Node3D:
+	var root := Node3D.new()
+	var rotor := Node3D.new()
+	rotor.set_script(preload("res://src/world/spin.gd"))
+	rotor.set("speed", 0.48 if wind else -0.34)
+	rotor.rotation_degrees.x = 90
+	root.add_child(rotor)
+	var bronze := Mats.metal(Color("#db9647"))
+	var timber := _wood(Color("#854937"))
+	var spokes := 5 if wind else 16
+	var step := TAU / spokes
+	for i in spokes:
+		var arm := Node3D.new()
+		arm.rotation.y = step * i
+		rotor.add_child(arm)
+		if wind:
+			Build.box(arm, Vector3(radius, 0.15, 0.115), Vector3(radius * 0.5, 0, 0), timber)
+			# 五支彎羽，迎風側銅條、背風側靛藍帆片、乳白尾羽。
+			for j in 7:
+				var t := j / 6.0
+				var x := radius * (0.24 + t * 0.66)
+				var width := radius * (0.10 + 0.14 * sin(PI * t))
+				var z := 0.06 + width * 0.5 + t * t * radius * 0.12
+				var sail := paint(Color("#fff1c8") if j >= 5 else (Color("#e85e37") if j == 4 else Color("#158698")))
+				Build.box(arm, Vector3(radius * 0.122, 0.08, width), Vector3(x, 0, z), sail, Vector3(-14, 0, 0))
+				Build.box(arm, Vector3(radius * 0.122, 0.12, 0.065), Vector3(x, 0.04, z - width * 0.5), bronze)
+		else:
+			var chord := 2.0 * radius * tan(step * 0.5)
+			for side: float in [-1, 1]:
+				var y := 0.42 * side
+				Build.box(arm, Vector3(0.23, 0.15, chord), Vector3(radius, y, 0), timber)
+				Build.box(arm, Vector3(0.06, 0.18, chord * 0.99), Vector3(radius - 0.055, y, 0), bronze)
+				if i % 2 == 0:
+					Build.box(arm, Vector3(radius, 0.15, 0.15), Vector3(radius * 0.5, y, 0), timber)
+				Build.box(arm, Vector3(0.105, 0.21, 0.105), Vector3(radius, y, 0), bronze)
+			Build.box(arm, Vector3(0.54, 1.06, 0.085), Vector3(radius, 0, 0), _wood())
+	Build.box(rotor, Vector3(0.8, 1.2, 0.8), Vector3.ZERO, timber, Vector3(0, 45, 0))
+	Build.box(rotor, Vector3(0.52, 1.33, 0.52), Vector3.ZERO, bronze)
+	Build.box(rotor, Vector3(0.26, 1.39, 0.26), Vector3.ZERO, Mats.emissive(Color("#ffb843"), 1.65), Vector3(0, 45, 0))
+	rotor.add_to_group("mill_rotors")
+	return root

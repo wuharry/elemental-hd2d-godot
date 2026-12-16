@@ -1259,3 +1259,117 @@ static func book_crate() -> Node3D:
 	tome.rotation_degrees.y = 27
 	root.add_child(tome)
 	return root
+
+## 水車的木軸橫跨染渠，輪架的腳落在渠內，木槳浸入水面。
+static func dye_mill() -> Node3D:
+	var root := Node3D.new()
+	var wood := Mats.tri("planks", Color("#72412d"))
+	var iron := Mats.metal(Color("#af7140"))
+	var stone := Mats.tri("brick", Color("#968484"))
+	for side: float in [-1, 1]:
+		var x := side * 2.55
+		Build.box(root, Vector3(0.85, 1.48, 1.55), Vector3(x, -0.1, 0), stone)
+		Build.box(root, Vector3(0.48, 3.6, 0.58), Vector3(x, 2.38, -0.96), wood)
+		Build.box(root, Vector3(0.62, 0.28, 0.69), Vector3(x, 3.7, -0.96), iron)
+		Build.box(root, Vector3(1.05, 0.23, 1.06), Vector3(x, 4.24, -0.96), wood)
+		var lamp := TownPieces.seed_lantern(0.84)
+		lamp.position = Vector3(x, 3.52, -0.19)
+		root.add_child(lamp)
+		Build.box(root, Vector3(0.06, 0.5, 0.06), Vector3(x, 3.97, -0.19), iron)
+	Build.box(root, Vector3(5.8, 0.44, 0.35), Vector3(0, 1.82, -0.94), wood)
+	Build.box(root, Vector3(0.38, 0.38, 1.55), Vector3(0, 1.82, -0.4), iron)
+	var wheel := TownPieces.mill_rotor(false, 2.08)
+	wheel.position.y = 1.82
+	root.add_child(wheel)
+	return root
+
+
+## 風峽裡從谷底升起的斷岩。外層短岩架讓岸邊到水面有可見落差。
+static func basalt_needle(key: int, height: float, width: float, snow := false) -> Node3D:
+	var root := Node3D.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = key * 1723
+	var rock := Mats.tri("stone_wall", Color("#616183"), 0.9, 1.5)
+	var face := Mats.tri("stone_wall", Color("#8b7080"), 0.9, 1.4)
+	var cover := Mats.tri("snow") if snow else Mats.tri("grass_ground", Color("#86b7ae"))
+	for i in 9:
+		var a := i * TAU / 8.0
+		var h := height if i == 0 else height * rng.randf_range(0.4, 0.94)
+		var xz := Vector3.ZERO if i == 0 else Vector3(cos(a), 0, sin(a)) * width * 0.38
+		var size := width * (0.8 if i == 0 else rng.randf_range(0.29, 0.49))
+		Build.box(root, Vector3(size, h, size), xz + Vector3.UP * h * 0.5, rock if i % 3 else face)
+		Build.box(root, Vector3(size + 0.05, 0.12, size + 0.05), xz + Vector3.UP * h, cover)
+	Build.collider(root, Vector3(width, height, width), Vector3.UP * height * 0.5)
+	return root
+
+
+static func wind_tower(radius: float) -> Node3D:
+	var root := Node3D.new()
+	var dark := Mats.tri("planks", Color("#563444"))
+	var brass := Mats.metal(Color("#df944b"))
+	var h := radius + 0.75
+	for side: float in [-1, 1]:
+		Build.box(root, Vector3(0.32, h + 0.3, 0.38), Vector3(0.52 * side, h * 0.5, 0), dark, Vector3(0, 0, side * 12))
+		Build.box(root, Vector3(0.62, 0.55, 0.68), Vector3(side * 0.76, 0.23, 0), brass)
+	for i in 3:
+		Build.box(root, Vector3(1.84 - 0.42 * i, 0.18, 0.44), Vector3(0, 0.65 + i * h * 0.32, 0), brass)
+	Build.box(root, Vector3(0.36, 0.36, 1.54), Vector3(0, h, 0.24), dark)
+	var wheel := TownPieces.mill_rotor(true, radius)
+	wheel.position = Vector3(0, h, 0.87)
+	root.add_child(wheel)
+	return root
+
+
+## 根窟的巨根從石岸斜長到水道上方。花托的六瓣就是染坊燈罩的原形。
+static func lantern_root(side: int, size: float, key: int) -> Node3D:
+	var root := Node3D.new()
+	var bark := Mats.tri("bark", Color("#57405b"))
+	var ridge := Mats.tri("bark", Color("#976364"))
+	var moss := Mats.foliage(Color("#5bbfa9"), 0.014)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = key * 1211
+	for i in 10:
+		var t := i / 9.0
+		var w := (1.56 - t * 1.18) * size
+		var p := Vector3(side * 4.3 * t * t, 5.65 * (1.0 - pow(1.0 - t, 2)), 0.32 * sin(PI * t)) * size
+		var tilt := Vector3(0, 0, -side * 85.0 * t)
+		Build.box(root, Vector3(w, size * 1.42, w), p, bark, tilt)
+		Build.box(root, Vector3(w * 0.28, size * 1.28, 0.14), p + Vector3(0, 0, w * 0.5), ridge, tilt)
+		if i >= 5:
+			Build.box(root, Vector3(w * 0.84, size * 1.22, w * 0.93), p + Vector3(0, w * 0.34, 0), moss, tilt)
+		if i in [5, 7, 9]:
+			var length := [1.25, 2.35, 1.76][(i - 5) >> 1] as float
+			var stem := Vector3(p.x, p.y - length * size * 0.5, p.z + w * 0.37)
+			Build.box(root, Vector3(0.055, length * size, 0.055), stem, ridge)
+			var blossom := TownPieces.seed_lantern((1.45 if i == 7 else 0.83) * size, true)
+			blossom.position = stem - Vector3.UP * (length * 0.5 + 0.2) * size
+			root.add_child(blossom)
+		if i > 4:
+			for strand in 3:
+				var drop := rng.randf_range(0.38, 1.7) * size
+				var off := Vector3(rng.randf_range(-0.42, 0.42), -drop * 0.5, rng.randf_range(-0.32, 0.12))
+				Build.box(root, Vector3(0.09, drop, 0.08), p + off, moss)
+	for i in 7:
+		var a := i * TAU / 7
+		var foot := Vector3(cos(a), 0.18, sin(a)) * size
+		Build.box(root, Vector3(1.6, 0.46, 0.52) * size, foot, bark, Vector3(0, -rad_to_deg(a), -18))
+	Build.collider(root, Vector3(1.45, 3.0, 1.45) * size, Vector3.UP * size * 1.5)
+	return root
+
+
+## 壁面的花門。最內側保留深色門洞，人在門口仍能看見兩側的花燈。
+static func root_door() -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("brick", Color("#806783"))
+	var copper := Mats.metal(Color("#c78154"))
+	Build.box(root, Vector3(3.1, 3.25, 0.15), Vector3(0, 1.55, 0), Mats.flat(Color("#140e23")))
+	for side: float in [-1, 1]:
+		Build.box(root, Vector3(0.52, 3.3, 0.6), Vector3(side * 1.58, 1.62, 0.12), stone)
+		Build.box(root, Vector3(0.66, 0.21, 0.69), Vector3(side * 1.58, 2.72, 0.12), copper)
+		Build.collider(root, Vector3(0.52, 3.3, 0.6), Vector3(side * 1.58, 1.62, 0.12))
+		var lamp := TownPieces.seed_lantern(0.84, true)
+		lamp.position = Vector3(side * 1.58, 2.08, 0.55)
+		root.add_child(lamp)
+	Build.box(root, Vector3(4.1, 0.55, 0.75), Vector3(0, 3.23, 0.06), stone)
+	Build.box(root, Vector3(2.7, 0.22, 0.82), Vector3(0, 3.6, 0.06), copper)
+	return root

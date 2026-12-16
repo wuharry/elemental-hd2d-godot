@@ -94,6 +94,26 @@ func _run() -> void:
 	_check((merged.material_override as ShaderMaterial).get_shader_parameter("batched") == true, "Batched foliage enables its vertex metadata path")
 	_check(merged.extra_cull_margin >= 0.06, "Foliage bounds include maximum wind displacement")
 	trees.free()
+	for wind: bool in [false, true]:
+		_check_rotor(wind)
 	Mats.reset()
 	print("mesh batching: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed else 0)
+
+
+func _check_rotor(wind: bool) -> void:
+	var frame := SetPieces.wind_tower(2.58) if wind else SetPieces.dye_mill()
+	root.add_child(frame)
+	var rotor := get_first_node_in_group("mill_rotors") as Node3D
+	_check(rotor != null and frame.is_ancestor_of(rotor), "Mill owns a separate moving wheel")
+	if rotor:
+		var counts := Batcher.batch(rotor, 16.0, true)
+		_check(counts.sources > counts.batches and counts.batches > 0, "Wheel meshes batch around the axle")
+		Batcher.batch(frame, 64.0, true)
+		var hub := rotor.global_position
+		var tip := rotor.to_global(Vector3.RIGHT)
+		rotor.call("_process", 0.5)
+		var moved := rotor.to_global(Vector3.RIGHT)
+		_check(rotor.global_position.is_equal_approx(hub) and moved.distance_to(tip) > 0.1
+			and is_equal_approx(moved.z, tip.z), "Wheel spins in the vertical plane around a fixed hub")
+	frame.free()

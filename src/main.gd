@@ -421,6 +421,8 @@ func _batch_world() -> void:
 		return
 	if world.shortcut:
 		world.shortcut.batch_parts()
+	for rotor: Node3D in get_tree().get_nodes_in_group("mill_rotors"):
+		MeshBatcher.batch(rotor, 16.0, true)
 	var counts := MeshBatcher.batch(world, 64.0, true)
 	print("mesh batching: %d primitives -> %d batches" % [counts["sources"], counts["batches"]])
 
