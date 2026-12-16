@@ -55,11 +55,11 @@ photorealistic, painterly soft brushwork, smooth gradients, round towers, cylind
 - 房屋使用 `TownPieces.townhouse()` 建立設定。既有 `HouseBuilder` 讀取 `plaster` 來套用灰泥與木骨架。用 `TownPieces.awning`、`shop_sign`、`ivy` 和 `market_stall` 變化店面。老虎窗和外挑樓層仍是參考方向。
 - 市集沿東西驛道展開，廣場以鐘樓、噴泉與櫻樹辨識位置。瀑谷用雙橋、青色螢菇和殘柱串起森林與廣場。路線見 [冒險場景](ADVENTURE_PROGRESSION.md)。
 - `SceneDef.river_crossing()` 共用橋面、互動中心與水域。過橋後沿相同軸線落在岸上，街口則沿用主線的退入距離。路口保留前景視野。
-- 村莊、市集、廣場和瀑谷共用 `src/world/seasonal_scene.gd`。各區保留原有的夏季配色和路面材質。換季時樹幹和碰撞位置固定，橋面中央仍見木板，瀑谷保留土路與流水。
+- 村莊、市集、廣場、瀑谷和森林共用 `src/world/seasonal_scene.gd`。各區保留原有的夏季配色和路面材質。換季時樹幹和碰撞位置固定，橋面中央仍見木板，瀑谷和森林保留土路與流水。
 
 ## 驗收
 
 1. 執行 [藍圖](../BLUEPRINT.md) 的風格、過圖、碰撞與水反測試。
 2. 用 `tools/capture.sh` 拍村莊、市集、廣場及瀑谷的四時段。看清楚主角、店面、鐘面、橋岸與出口，再回看參考圖。
 3. 在遊戲按 E 或觸控互動鍵，從村莊東口進市集，經廣場回村，再從廣場西口穿過瀑谷到森林。
-4. 在三區分別用 G 循環或 F9–F12 直切四季，過橋回村確認季節延續。在雨天切到冬季，確認雨滴改為雪花。用 `bash tools/capture.sh --scene=falls --season=winter --weather=rain --nohud --shots=dusk --tag=falls_snowstorm` 檢查雪中的橋面與瀑布。
+4. 在五區分別用 G 循環或 F9–F12 直切四季，過橋或由森林傳送回村確認季節延續。在雨天切到冬季，確認雨滴改為雪花。用 `bash tools/capture.sh --scene=falls --season=winter --weather=rain --nohud --shots=dusk --tag=falls_snowstorm` 檢查雪中的橋面與瀑布。

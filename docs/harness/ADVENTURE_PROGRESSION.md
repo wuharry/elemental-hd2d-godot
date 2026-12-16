@@ -116,9 +116,13 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 | 彩棚市集 `market` | 50 × 36 m | 條紋棚、南橋 |
 | 河岸鐘塔廣場 `plaza` | 48 × 36 m | 北岸兩座橋、鐘樓、西口青旗 |
 | 螢光瀑谷 `falls` | 50 × 34 m | 東口鋪磚、木橋、吊橋、通往森林的北口 |
-| 森林河谷 `forest` | 88 × 50 m | 東岸南行至螢菇木拱 |
+| 森林河谷 `forest` | 88 × 50 m | 東岸南行至螢菇、青旗和側邊掛燈的木門 |
 
 橋上按互動鍵，抵達對岸後在橋中心線上往內退到離岸 1.2 m 的位置。一般木拱門沿用 2.65 m。
+
+森林與村莊、河岸三區共用四季。兩端傳送門的花叢隨季節開花、轉紅或積雪。瀑谷北口與森林南口沿土路排入約 10 m 的螢光菇和低灌木，門楣中央留空，側邊掛燈，讓鏡頭看得到落點。森林東端延續霜林古道的秋葉和初雪，冬季再由積雪覆蓋整片森林。
+
+從森林進瀑谷時，`entry_directions["go_forest"]` 讓角色沿北口土路往南 2.65 m，避開瀑布西崖的視線死角。入口對照用 `bash tools/capture.sh --scene=forest --season=winter --pos=12.92,21.18 --shots=day,dusk --tag=forest_gate_in --nohud`，再換成 `--scene=falls --pos=-13,-12.95 --tag=falls_gate_center`。回村門的春景用 `--scene=forest --pos=7,-8.5 --season=spring` 對照 `--scene=village --pos=-34.7,2.1 --season=spring`。執行 `tests/river_seasons_test.gd` 確認往返時延續天氣與季節、原地換季時保留訓練進度。
 
 ## 5. 驗收標準
 
