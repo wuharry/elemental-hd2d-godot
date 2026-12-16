@@ -37,6 +37,7 @@ var knowledge: SpellKnowledge
 var targets: Array[TrainingTarget] = []
 var enemies: Array[ElementalEnemy] = []
 var alerts: EncounterAlerts
+var melee: PhysicalRuntime
 var projectiles: Array[Dictionary] = []
 var zones: Array[Dictionary] = []
 var structures: Array[Dictionary] = []
@@ -105,6 +106,8 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 		_build_turret()
 	_setup_env_props()
 	_setup_encounters()
+	player.style_changed.connect(_sync_combat_style)
+	_sync_combat_style()
 	_build_shield()
 	_build_player_wet_fx()
 
@@ -258,6 +261,16 @@ func _setup_env_props() -> void:
 						cart_body = ch
 				env_objects.append({"kind": "mine_cart", "node": cart, "body": cart_body, "pos": cart.position,
 					"radius": 1.15, "vel": Vector3.ZERO, "slide_rem": 0.0, "hit_ids": [], "slide_ctx": {}, "interacted": false})
+
+
+func _sync_combat_style() -> void:
+	if player.physical_enabled and melee == null:
+		melee = PhysicalRuntime.new()
+		add_child(melee)
+		melee.setup(self)
+	elif not player.physical_enabled and melee != null:
+		melee.free()
+		melee = null
 
 
 func _setup_encounters() -> void:
@@ -933,7 +946,7 @@ func _tick_projectiles(delta: float) -> void:
 		var hit := _trace(start, finish, exclude)
 		if not hit.is_empty():
 			var collider: Object = hit["collider"]
-			if collider == player and bolt["hostile"]:
+			if collider == player and bolt["hostile"] and not player.physical.evading():
 				var spell: Dictionary = bolt["context"]["spell"]
 				var result := player.combat_state.apply(spell["elements"], spell["damage"])
 				if result.get("blocked", false):

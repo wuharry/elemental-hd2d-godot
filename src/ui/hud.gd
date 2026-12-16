@@ -16,6 +16,8 @@ const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
 const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
 const HUD_ATLAS: Texture2D = preload("res://assets/ui/hud_atlas.png")
 const AWARENESS_MARKS: Texture2D = preload("res://assets/ui/awareness.png")
+const PHYSICAL_ICONS: Texture2D = preload("res://assets/ui/physical.png")
+const Action := PhysicalCombat.Action
 const GLYPH_TILE := 19
 
 enum Glyph {
@@ -121,6 +123,7 @@ func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_canvas.draw.connect(_draw_hud)
 	add_child(_canvas)
 	_player.queue.changed.connect(_canvas.queue_redraw.unbind(1))
+	_player.style_changed.connect(_layout)
 	_player.loadout_changed.connect(_canvas.queue_redraw)
 	_player.notice.connect(_say)
 	_player.casting_changed.connect(_canvas.queue_redraw)
@@ -142,6 +145,22 @@ func _layout() -> void:
 	_player.aim_input = Vector2.ZERO
 	var move_c := Vector2(230, size.y - 230)
 	var aim_c := Vector2(size.x - 320, size.y - 270)
+	if _player.physical_enabled:
+		_physical_layout(size - Vector2(236, 250))
+	else:
+		_mage_layout(aim_c)
+	_widgets.append({"kind": "settings", "c": Vector2(58, 58), "r": 28.0})
+	if _dev_time != null:
+		_add_environment_widgets(size)
+	# 搖桿的擴大命中區要排在實際按鍵之後，避免吃掉融合鍵靠內側的點按。
+	_widgets.append({"kind": "move", "c": move_c, "r": 135.0, "v": Vector2.ZERO})
+	if not _player.physical_enabled:
+		_widgets.append({"kind": "aim", "c": aim_c, "r": 125.0, "v": Vector2.ZERO})
+	_update_interact_widget()
+	_canvas.queue_redraw()
+
+
+func _mage_layout(aim_c: Vector2) -> void:
 	var angles := [125.0, 160.0, 195.0, 230.0]
 	for i in _player.loadout.size():
 		var a := deg_to_rad(angles[i])
@@ -151,14 +170,14 @@ func _layout() -> void:
 	_widgets.append({"kind": "fuse", "c": aim_c + Vector2(cos(fa), -sin(fa)) * 215.0, "r": 58.0})
 	for i in 3:
 		_widgets.append({"kind": "quick", "c": aim_c + Vector2((i - 1) * 118.0, -352.0 + absf(i - 1) * 22.0), "r": 40.0, "slot": i})
-	_widgets.append({"kind": "settings", "c": Vector2(58, 58), "r": 28.0})
-	if _dev_time != null:
-		_add_environment_widgets(size)
-	# 搖桿的擴大命中區要排在實際按鍵之後，避免吃掉融合鍵靠內側的點按。
-	_widgets.append({"kind": "move", "c": move_c, "r": 135.0, "v": Vector2.ZERO})
-	_widgets.append({"kind": "aim", "c": aim_c, "r": 125.0, "v": Vector2.ZERO})
-	_update_interact_widget()
-	_canvas.queue_redraw()
+
+
+func _physical_layout(center: Vector2) -> void:
+	_widgets.append({"kind": "physical", "action": Action.ATTACK, "c": center, "r": 96.0})
+	var angles := [171.0, 129.0, 87.0, 213.0]
+	for i in angles.size():
+		var offset := Vector2.RIGHT.rotated(-deg_to_rad(angles[i])) * 202.0
+		_widgets.append({"kind": "physical", "action": i + 1, "c": (center + offset).round(), "r": 55.0})
 
 
 func _add_environment_widgets(size: Vector2) -> void:
@@ -250,6 +269,9 @@ func _press(index: int, pos: Vector2) -> void:
 			w["t0"] = Time.get_ticks_msec()
 			w["moved"] = false
 			_touches[index] = w
+			if w["kind"] == "physical":
+				# 手指按下時記住提示的敵人，放開時不可換人或改成處決。
+				w.confirmation = _player.physical.prompt_id() if w.action == Action.ATTACK else 0
 			if w["kind"] == "element" and _altar_element < 0:
 				_player.begin_element_hold("touch_%d" % index, w["slot"])
 			_drag(index, pos)
@@ -273,7 +295,7 @@ func _drag(index: int, pos: Vector2) -> void:
 	if not _touches.has(index):
 		return
 	var w: Dictionary = _touches[index]
-	if w["kind"] == "element" and not _contains_point(w, pos):
+	if w["kind"] in ["element", "physical"] and not _contains_point(w, pos):
 		_player.finish_element_hold("touch_%d" % index, true)
 		_touches.erase(index)
 		return
@@ -304,6 +326,8 @@ func _release(index: int, pos: Vector2) -> void:
 		return
 	var held := (Time.get_ticks_msec() - int(w["t0"])) / 1000.0
 	match w["kind"]:
+		"physical":
+			_player.request_physical(w.action, w.confirmation)
 		"move":
 			w["v"] = Vector2.ZERO
 			_player.move_input = Vector2.ZERO
@@ -371,6 +395,8 @@ func _draw_hud() -> void:
 		if w.get("hidden", false):
 			continue
 		match w["kind"]:
+			"physical":
+				_draw_physical_button(w)
 			"move":
 				_draw_stick(w, 0.0)
 			"aim":
@@ -543,6 +569,46 @@ func _draw_medallion_face(w: Dictionary, col: Color, glowing: bool = false, bras
 			REGION_MEDALLION_GLOW,
 			Color(glow_col.r, glow_col.g, glow_col.b, 0.62 + pulse * 0.28)
 		)
+
+
+func _draw_physical_icon(center: Vector2, action: int, zoom: float, tint := Color.WHITE) -> void:
+	var size := Vector2.ONE * GLYPH_TILE * zoom
+	_canvas.draw_texture_rect_region(PHYSICAL_ICONS, Rect2((center - size * 0.5).round(), size),
+		Rect2(action * GLYPH_TILE, 0, GLYPH_TILE, GLYPH_TILE), tint)
+
+
+func _draw_physical_button(w: Dictionary) -> void:
+	var combat := _player.physical
+	var primary: bool = w.action == Action.ATTACK
+	var execute := primary and combat.prompt_id() != 0
+	var action: int = Action.EXECUTE if execute else w.action
+	var center: Vector2 = w.c
+	var colors := [Color("#95613c"), Color("#35758d"), Color("#724c93"), Color("#a94d31"),
+		Color("#497899"), Color("#cf3043")]
+	var cd := combat.cooldowns[action]
+	var active := execute or combat.action == action
+	_draw_medallion_face(w, colors[action] if cd <= 0 else Color("#423c52"), active)
+	var dim := Color(0.45, 0.45, 0.5, 0.7) if cd > 0 else Color.WHITE
+	var shift := Vector2.DOWN * 2 if _touches.values().has(w) else Vector2.ZERO
+	_draw_physical_icon(center + shift, action, 6.0 if primary else 3.0, dim)
+	if cd > 0.0:
+		_draw_label(center, "%.1f" % (ceilf(cd * 10.0) / 10.0), 25, Color.WHITE)
+	var label: String = PhysicalCombat.MOVES[action].name
+	if not OS.has_feature("mobile"):
+		label = ("空白" if primary else str(action)) + "  " + label
+	_draw_label(center + Vector2(0, w.r + 9), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
+	if primary and combat.combo > 0 and not execute:
+		# 只在連段中點亮普攻鍵下緣的三枚金釘。
+		for i in 3:
+			var pos := center + Vector2((i - 1) * 21, 62)
+			_canvas.draw_rect(Rect2(pos - Vector2(7, 7), Vector2(14, 14)), Color("#3b1b29"))
+			var color := COL_GOLD_BRIGHT if i < combat.combo else Color("#815039")
+			_canvas.draw_rect(Rect2(pos - Vector2(5, 5), Vector2(10, 10)), color)
+	elif execute:
+		var count := ceili(combat.window_left / PhysicalCombat.WINDOW * 24)
+		for i in count:
+			var point: Vector2 = center + Vector2.UP.rotated(i * TAU / 24.0) * (w.r - 14.0)
+			_canvas.draw_rect(Rect2(point.round() - Vector2(3, 3), Vector2(6, 6)), COL_GOLD_BRIGHT)
 
 
 func _draw_fusion(w: Dictionary) -> void:
@@ -811,7 +877,11 @@ func _draw_overhead_plates() -> void:
 		var status := _status_label(cs)
 		var damaged := cs.health < cs.max_health or cs.shield_remaining > 0.0
 		var has_bar := damaged or not status.is_empty()
-		if enemy.notice_time > 0.0 and not cs.is_immobilized():
+		if _player.physical.target_id == enemy.get_instance_id():
+			var ready := _player.physical.prompt_id() != 0
+			var tint := Color.WHITE if ready else Color(1.0, 0.75, 0.75, 0.65)
+			_draw_physical_icon(point + Vector2(0, -62 if not status.is_empty() else -35), Action.EXECUTE, 3, tint)
+		elif enemy.notice_time > 0.0 and not cs.is_immobilized():
 			_draw_awareness(enemy, point, has_bar, vis)
 		if not has_bar:
 			continue

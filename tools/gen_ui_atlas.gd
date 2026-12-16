@@ -319,7 +319,9 @@ func _init() -> void:
 	_draw_diamond_socket(atlas, Vector2i(132, 92))
 	_draw_slider_grabber(atlas, Vector2i(160, 92))
 
-	var err := _awareness_marks().save_png("res://assets/ui/awareness.png")
+	var err := _physical_marks().save_png("res://assets/ui/physical.png")
+	if err == OK:
+		err = _awareness_marks().save_png("res://assets/ui/awareness.png")
 	if err == OK:
 		err = _fitting_room().save_png("res://assets/ui/fitting_room.png")
 	if err == OK:
@@ -676,4 +678,35 @@ func _awareness_marks() -> Image:
 		".whhh", "whhhrr", "whhrrr", "whhrrr", ".hrrrs", ".hrrr", ".hrrr", ".hrrs",
 		"..rr", "..rs", "", ".whrr", ".hrrs", "..rs",
 	], {"w": GOLD_WHITE, "h": RUBY_HI, "r": Color("#ff5136"), "s": RUBY_DARK})
+	return image
+
+
+## 依 PhysicalCombat.Action 順序。沿用 HUD 的銀邊、鍛金、紅寶石與青色切面。
+func _physical_marks() -> Image:
+	var image := Image.create_empty(6 * TILE, TILE, false, Image.FORMAT_RGBA8)
+	var palette := {"w": GOLD_WHITE, "g": GOLD, "y": GOLD_HI, "b": GOLD_DARK,
+		"c": CYAN_HI, "t": CYAN, "v": Color("#b992fc"), "p": Color("#7655a4"),
+		"s": SILVER, "d": SILVER_DARK, "r": RUBY, "h": RUBY_HI}
+	var marks := [
+		["............www", "..........wwwws", ".........wwwssd", "........wwcssd",
+			".......wwcssd", "......wwcssd", "..y..wwcssd", "..gywwcssd",
+			"...gycssd", "....yryd", "...gbyyg", "..gb...yg", ".yg.....g", "yg", "g"],
+		[".....c......www", "......tc..wwwws", ".......ctwwssd", "........csstd",
+			".....wwccstd", ".cccccttstd", "....tttcy....c", "....tcc.cg..ct",
+			"..cccc...yctt", ".ctt...cctt", "tt..cctt", "..ctt", ".t"],
+		[".......ccccc", ".....ccvvvc..c", "...ccvvpp...cc", "..cvpp....ccvc", ".cvp.....cvvvvc",
+			".cp..v....ppppp", "cv...wv......vc", "cv....wwv....vc", "cp.....wwv..vc",
+			"ppppp...wv..vc", ".vvvvc.....vc", "..vvc....pvc", "..vc..ppvcc", "..c..vvcc", "....ccc"],
+		[".y............y", "..g...www....g", "...b..wyw...b", "......wyw", ".r....wyw....r",
+			"..h...wyw...h", "..rh..wyw..hr", "...ry.wyw.yr", "....gywywyg", "..gggyhhhyggg",
+			".....ghrhg", "......grg", "......gyg", ".......y", ".......g"],
+		[".........cc", "........cwww", "........cttc", ".........tt", "......cc..",
+			"..cccwwwcc", ".ctttccttcc", "....ccct..ct", "...cccctt..t", "ccctt..ct",
+			"tt...cctt", "...cctt", ".cct", "ct"],
+		[".......y", "......ywy", ".....yhwhy", "..r..ghwhg..r", "..hr.ghwhg.rh", "...hr.hwh.rh",
+			"....hrhwhrh", ".....gywyg", ".yyyywyrywyyyy", "...gghhwhhgg", "....ghhwhhg",
+			"....rhgyghr", "...rh..g..hr", "..r....y....r", ".......g"],
+	]
+	for i in marks.size():
+		_blit_glyph(image, i * TILE, 0, marks[i], palette)
 	return image

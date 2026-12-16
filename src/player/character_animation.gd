@@ -92,3 +92,35 @@ static func frame_at(seconds: float, walking: bool, walk_fps: float, blink_perio
 	if seconds >= blink_period and fmod(seconds, blink_period) < 0.12:
 		return BLINK_FRAME
 	return IDLE_CYCLE[int(fmod(seconds, BREATH_PERIOD) / BREATH_PERIOD * IDLE_CYCLE.size())]
+
+
+## 共用衣物與握點。收腳、踏出、回身用同一組六格步態，不改寫快取骨架。
+static func combat_column(combat: PhysicalCombat) -> int:
+	if combat.action == PhysicalCombat.Action.DODGE:
+		return WALK_START + mini(5, int(combat.elapsed * 24.0))
+	var hit: float = PhysicalCombat.MOVES[combat.action].hit
+	if combat.elapsed < hit * 0.65:
+		return WALK_START + 5
+	if combat.elapsed < hit:
+		return WALK_START + 4
+	return WALK_START + mini(3, int((combat.elapsed - hit) * 15.0))
+
+
+static func blade_angle(combat: PhysicalCombat) -> float:
+	if combat.action == PhysicalCombat.IDLE:
+		return 0.0
+	if combat.action == PhysicalCombat.Action.DODGE:
+		return sin(combat.elapsed / 0.30 * PI) * 1.22
+	var move: Dictionary = PhysicalCombat.MOVES[combat.action]
+	var windup := smoothstep(0.0, move.hit * 0.6, combat.elapsed)
+	var strike := smoothstep(move.hit * 0.62, move.hit + 0.045, combat.elapsed)
+	var recover := smoothstep(move.hit + 0.045, move.total, combat.elapsed)
+	var reverse := combat.combo == 2
+	var start := -1.55 if reverse else 0.75
+	var finish := 0.88 if reverse else -1.97
+	if combat.action == PhysicalCombat.Action.SPIN:
+		return lerpf(start * windup, -TAU, strike)
+	if combat.action == PhysicalCombat.Action.HEAVY:
+		start = 1.55
+		finish = -2.18
+	return lerpf(start * windup, finish, strike) * (1.0 - recover)

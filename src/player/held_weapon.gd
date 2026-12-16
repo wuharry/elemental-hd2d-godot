@@ -56,6 +56,7 @@ func _init() -> void:
 
 func equip(value: Visual) -> void:
 	visual = value
+	_shader_mat.set_shader_parameter("swing_angle", 0.0)
 	sprite.texture = visual.texture if visual != null else null
 	sprite.visible = sprite.texture != null
 	emitter.visible = sprite.visible and visual.light_energy > 0.0
@@ -91,3 +92,9 @@ func pose(frame: Rig.Pose, mirrored: bool, pixel_size: float, stretch: float,
 	emitter.position = Vector3(tip_px.x * sign_x, tip_px.y * stretch, 0.0).rotated(
 		Vector3.UP, yaw) * pixel_size - position
 	emitter.light_energy = maxf(0.0, visual.light_energy + sin(time * 3.0) * visual.light_pulse)
+
+
+func swing(angle: float, mirrored: bool, frame: Rig.Pose) -> void:
+	var grip := (frame.main_hand - Rig.FEET) * Vector2(-1 if mirrored else 1, -1)
+	_shader_mat.set_shader_parameter("swing_pivot", grip * sprite.pixel_size)
+	_shader_mat.set_shader_parameter("swing_angle", -angle if mirrored else angle)

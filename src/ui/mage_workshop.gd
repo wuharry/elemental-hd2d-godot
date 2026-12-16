@@ -274,7 +274,8 @@ func _build_banner_header(parent: VBoxContainer) -> void:
 	title_row.add_theme_constant_override("separation", 14)
 	ribbon.add_child(title_row)
 	title_row.add_child(_atlas_icon_control(REGION_STAR, Vector2(19, 19)))
-	var title := _label(title_row, "操作設定" if _settings_only else "魔術師工坊", 26, COL_GOLD_HI)
+	var heading := "戰鬥操作" if _player.physical_enabled else "操作設定"
+	var title := _label(title_row, heading if _settings_only else "魔術師工坊", 26, COL_GOLD_HI)
 	title.add_theme_color_override("font_outline_color", COL_RIBBON_DARK)
 	title.add_theme_constant_override("outline_size", 5)
 	title_row.add_child(_atlas_icon_control(REGION_STAR, Vector2(19, 19)))
@@ -382,6 +383,41 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 	row.add_theme_constant_override("separation", 18)
 	tray.add_child(row)
 
+	if _player.physical_enabled and _settings_only:
+		var tips := VBoxContainer.new()
+		tips.add_theme_constant_override("separation", 10)
+		row.add_child(tips)
+		_label(tips, "朝向敵人，連按普攻打出三段。", 20, COL_GOLD_HI)
+		_label(tips, "突進斬接近，迴旋斬解圍，閃避拉開距離。", 18, Color("#f2e6cf"))
+		_label(tips, "重擊讓普通怪殘血時，靠近再按普攻處決。", 18, Color("#f2e6cf"))
+	else:
+		_build_shield_options(row)
+
+	var done := Button.new()
+	done.text = "闔上法典" if not _settings_only else "確認"
+	done.custom_minimum_size = Vector2(168, 54)
+	done.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	done.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	done.add_theme_font_size_override("font_size", 20)
+	done.add_theme_color_override("font_color", COL_GOLD_HI)
+	done.add_theme_color_override("font_hover_color", Color.WHITE)
+	done.add_theme_color_override("font_pressed_color", COL_GOLD_HI)
+	done.add_theme_color_override("font_focus_color", COL_GOLD_HI)
+	done.add_theme_color_override("font_outline_color", COL_RIBBON_DARK)
+	done.add_theme_constant_override("outline_size", 4)
+	var done_n := _nine_patch_style(REGION_RIBBON, 16, 8)
+	var done_h := _nine_patch_style(REGION_RIBBON_HI, 16, 8)
+	var done_p := _nine_patch_style(REGION_PLAQUE_DARK, 16, 8)
+	done.add_theme_stylebox_override("normal", done_n)
+	done.add_theme_stylebox_override("hover", done_h)
+	done.add_theme_stylebox_override("pressed", done_p)
+	done.add_theme_stylebox_override("focus", done_n)
+	done.pressed.connect(close)
+	row.add_child(done)
+	done.grab_focus()
+
+
+func _build_shield_options(row: HBoxContainer) -> void:
 	row.add_child(_atlas_icon_control(REGION_SHIELD, Vector2(38, 38)))
 
 	var shield_col := VBoxContainer.new()
@@ -443,29 +479,6 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 		_style_preset_pills()
 		settings_changed.emit())
 	shield_col.add_child(_hold_slider)
-
-	var done := Button.new()
-	done.text = "闔上法典" if not _settings_only else "確認"
-	done.custom_minimum_size = Vector2(168, 54)
-	done.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	done.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	done.add_theme_font_size_override("font_size", 20)
-	done.add_theme_color_override("font_color", COL_GOLD_HI)
-	done.add_theme_color_override("font_hover_color", Color.WHITE)
-	done.add_theme_color_override("font_pressed_color", COL_GOLD_HI)
-	done.add_theme_color_override("font_focus_color", COL_GOLD_HI)
-	done.add_theme_color_override("font_outline_color", COL_RIBBON_DARK)
-	done.add_theme_constant_override("outline_size", 4)
-	var done_n := _nine_patch_style(REGION_RIBBON, 16, 8)
-	var done_h := _nine_patch_style(REGION_RIBBON_HI, 16, 8)
-	var done_p := _nine_patch_style(REGION_PLAQUE_DARK, 16, 8)
-	done.add_theme_stylebox_override("normal", done_n)
-	done.add_theme_stylebox_override("hover", done_h)
-	done.add_theme_stylebox_override("pressed", done_p)
-	done.add_theme_stylebox_override("focus", done_n)
-	done.pressed.connect(close)
-	row.add_child(done)
-	done.grab_focus()
 
 
 # ---------- 狀態刷新 ----------

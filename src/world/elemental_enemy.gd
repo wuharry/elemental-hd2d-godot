@@ -14,6 +14,7 @@ signal noticed(enemy: ElementalEnemy, point: Vector2, confirmed: bool)
 const State := EnemyAwareness.State
 
 var awareness: EnemyAwareness
+var rank := "normal"
 var notice_time := 0.0
 var _stalled := 0.0
 var _blocked := false
@@ -54,6 +55,7 @@ var _ranged := false
 
 func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef, spec: Dictionary = {}) -> void:
 	kind = enemy_kind
+	rank = spec.get("rank", "normal")
 	terrain = scene_def
 	home = Vector3(spawn_xz.x, 0.0, spawn_xz.y)
 	position = home
@@ -320,7 +322,8 @@ func step_ai(delta: float, player: Player, now: float, visible: Vector2, fog: bo
 		_attack_cd = 1.65
 		var dmg := 10.0 if kind == "stone_golem" else 7.0
 		var elems: Array[int] = [_attack_element]
-		player.combat_state.apply(elems, dmg)
+		if not player.physical.evading():
+			player.combat_state.apply(elems, dmg)
 		_body.position.z = 0.14
 
 
@@ -396,23 +399,48 @@ func _update_charge_glow(active: bool) -> void:
 	_charge_core.material_override = Mats.altar_energy(col, energy)
 
 
+func _unprotected() -> bool:
+	return active() and rank == "normal" and not combat_state.has_stone_armor() \
+		and not combat_state.has_status("petrified")
+
+
+func can_setup_execution() -> bool:
+	var after: float = combat_state.health - PhysicalCombat.MOVES[PhysicalCombat.Action.HEAVY].damage
+	return _unprotected() and after > 0 and after <= combat_state.max_health * PhysicalCombat.EXECUTE_RATIO
+
+
+func can_execute() -> bool:
+	return _unprotected() and combat_state.health <= combat_state.max_health * PhysicalCombat.EXECUTE_RATIO
+
+
+func take_physical(damage: float, incoming: Vector3) -> void:
+	if not active():
+		return
+	var dealt := combat_state.apply_physical(damage)
+	_respond_to_hit(dealt, incoming)
+
+
 func take_spell(elements: Array[int], damage: float, incoming := Vector3.ZERO) -> Dictionary:
 	if _dead or _falling or combat_state.health <= 0.0:
 		return {}
 	var result := combat_state.apply(elements, damage)
-	if result.damage > 0.0:
-		# 只回頭查看入射方向一公尺處，不洩漏施法者位置。
-		var impact := Vector2(global_position.x, global_position.z)
-		investigate(impact - Vector2(incoming.x, incoming.z).normalized(), _clock)
-	_hit_flash = 1.0
 	if combat_state.has_status("paralyzed") or String(result.get("reaction", "")).contains("petrified") \
 			or String(result.get("reaction", "")).contains("frozen"):
 		_charging = 0.0
 		_update_charge_glow(false)
+	_respond_to_hit(result.damage, incoming)
+	return result
+
+
+func _respond_to_hit(damage: float, incoming: Vector3) -> void:
+	if damage > 0.0:
+		# 只回頭查看入射方向一公尺處，不洩漏玩家位置。
+		var impact := Vector2(global_position.x, global_position.z)
+		investigate(impact - Vector2(incoming.x, incoming.z).normalized(), _clock)
+	_hit_flash = 1.0
 	_refresh_visual()
 	if combat_state.health <= 0.0:
 		_die(false)
-	return result
 
 
 ## 法術推擊或冰凍滑行：若被推入裂谷／深淵空洞（is_void），觸發地形擊落秒殺！

@@ -205,6 +205,11 @@ func _animate_status_fx() -> void:
 			_poison_bubbles[i].position = Vector3(cos(a) * 0.34, 0.35 + p * 1.35, sin(a) * 0.30)
 
 
+func take_physical(damage: float) -> void:
+	if combat_state.apply_physical(damage) > 0.0:
+		_reset_after = 0.35
+
+
 func take_spell(elements: Array[int], damage: float) -> Dictionary:
 	if combat_state.health <= 0:
 		return {}

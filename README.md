@@ -6,6 +6,7 @@
 godot --path .          # 玩家模式，WASD 移動、1–4 加元素、F 融合、空白鍵施放、E 互動
 godot --path . -- --dev # Debug 版開啟天象鈕及開發快捷鍵，本次進度不存檔
 godot --path . -- --dev --scene=forest --season=autumn --weather=rain
+godot --path . -- --dev --physical --scene=forest --pos=23.3,-3.1
 ```
 
 平常從村莊開始，走到出口點互動鍵或按 E 換區。光影、雨雪和《降雨》照常生效。自然日夜、隨機天氣和自動換季仍在規劃中。
@@ -13,6 +14,8 @@ godot --path . -- --dev --scene=forest --season=autumn --weather=rain
 從出生點往左上走，噴泉北側有間掛金色短袍招牌的「月梭服飾店」。門前按 E 或點「服飾店」，即可換髮型、頭飾和衣物。左右轉身、試走看背影，按「套用」保存，按「取消」或 Esc 保留原造型。
 
 森林東口的潮汐軟泥會互相示警。金色問號代表起疑，紅色驚嘆號代表確認。放霧後繞開最後被看見的位置，觀察牠們搜索、返回。熔岩礦坑北橋則可遇到會呼叫後備的哨兵。詳見[五階視距和群體行為](docs/design/enemy_awareness.md)。
+
+用上方最後一行試玩[物理職業](docs/design/physical_class.md)。面向軟泥連按空白鍵三次，接 3 重擊。靠近有標記的殘血普通怪，等普攻鍵轉紅後再按一次空白鍵處決。1 突進斬、2 迴旋斬、4 或 Shift 閃避。一般啟動仍為法師，職業選單另做。
 
 DEV 按 V 可查看視野、警戒與最後目擊點。用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
 

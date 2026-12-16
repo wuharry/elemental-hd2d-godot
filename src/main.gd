@@ -2,6 +2,7 @@ extends Node3D
 ## 組裝根：把世界、光影、角色、鏡頭、HUD 接起來。這裡不放玩法或美術細節。
 ## 預設為玩家模式。僅在 Debug 版的 --dev 或 --capture 下接受以下參數（寫在 -- 後面）。
 ##   --dev       開放天象抽屜、F1–F12、T／G／R，V 切換怪物感知圖層，不讀寫玩家存檔
+##   --physical  搭配 --dev 或 --capture 試玩物理職業
 ##   --capture   依序拍四個時段到 test_output/，拍完自動關閉
 ##   --nohud     不顯示 HUD（拍乾淨的場景圖用）
 ##   --time=dusk 指定開場時段（morning／day／dusk／night）
@@ -63,7 +64,9 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.position = def.player_start
+	player.set_physical_enabled(args.has("--physical"))
 	add_child(player)
+	player.style_changed.connect(_cancel_input)
 	player.spell_cast.connect(_on_spell_cast)
 	var use_profile := not _dev_mode and not args.has("--capture") and not OS.get_cmdline_args().has("--script")
 	if use_profile:
@@ -165,6 +168,8 @@ func _update_interaction() -> void:
 
 
 func _nearest_altar() -> int:
+	if player.physical_enabled:
+		return -1
 	var at := Vector2(player.position.x, player.position.z)
 	var nearest := -1
 	var distance_limit := ALTAR_RADIUS * ALTAR_RADIUS
@@ -344,6 +349,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or key.echo or _gate_charging:
 		return
+	if player.physical_enabled:
+		var action := _physical_key(key.physical_keycode)
+		if action >= 0:
+			if key.pressed:
+				var confirm := player.physical.prompt_id() if action == PhysicalCombat.Action.ATTACK else 0
+				player.request_physical(action, confirm)
+			return
+		if key.physical_keycode in [KEY_Z, KEY_X, KEY_C, KEY_F]:
+			return
 	if key.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		var slot := int(key.physical_keycode - KEY_1)
 		var source := "key_%d" % slot
@@ -376,6 +390,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_:
 			if _dev_mode:
 				_handle_dev_key(key.physical_keycode)
+
+
+func _physical_key(code: Key) -> int:
+	match code:
+		KEY_SPACE: return PhysicalCombat.Action.ATTACK
+		KEY_1: return PhysicalCombat.Action.RUSH
+		KEY_2: return PhysicalCombat.Action.SPIN
+		KEY_3: return PhysicalCombat.Action.HEAVY
+		KEY_4, KEY_SHIFT: return PhysicalCombat.Action.DODGE
+	return -1
 
 
 func _handle_dev_key(code: Key) -> void:
@@ -443,6 +467,7 @@ func _close_wardrobe(applied: bool) -> void:
 
 
 func _cancel_input() -> void:
+	player.physical.cancel()
 	_keyboard_holds.clear()
 	player.cancel_element_holds()
 	player.move_input = Vector2.ZERO
@@ -484,7 +509,7 @@ func _read_options(args: PackedStringArray) -> Dictionary:
 		if arg in ["--altar-preview", "--loadout-menu"]:
 			options["altar_preview"] = true
 			continue
-		if arg in ["--dev", "--capture", "--nohud", "--no-batching", "--no-reveal"]:
+		if arg in ["--dev", "--capture", "--physical", "--nohud", "--no-batching", "--no-reveal"]:
 			continue
 		var pair := arg.split("=", true, 1)
 		if pair.size() != 2:

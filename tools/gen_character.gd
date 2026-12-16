@@ -306,6 +306,8 @@ func _init() -> void:
 			quit(1)
 			return
 	var err := _generate_wardrobe()
+	if err == OK:
+		err = _generate_blade()
 	if err != OK:
 		printerr("Wardrobe: ", error_string(err))
 		quit(1)
@@ -759,3 +761,25 @@ static func _generate_wardrobe() -> Error:
 		for id in PaperDoll.SLOTS[slot]:
 			library.swatches[slot + "_" + id] = _swatch(slot, id)
 	return ResourceSaver.save(library, PaperDoll.PATH)
+
+
+## 物理職業的琥珀短刃。沿用 B 版色票和掌心，三張貼圖一起存進外觀資源。
+static func _generate_blade() -> Error:
+	var rows := [
+		".i", ".imi", ".imyi", ".immyi", "..immyi", "..immygi",
+		"...immyi", "...immygi", "...immygi", "....immygi",
+		"....immygi", "....immygi", ".....immygi", ".....immygi",
+		"....i.imygi..i", "....iyimgi..iyi", "....igyoiyymgi",
+		".....igmtyggi", "......iyogi", ".......igi", ".......idi",
+		".......ibi", ".......idi", ".......ibi", ".......idi",
+		"......iygi", "......igyi", ".......ii",
+	]
+	var maps := _blank()
+	_stamp_maps(maps.albedo, maps.normal, maps.material, rows, Vector2i(12, 16),
+		false, "blade", 0, {})
+	var blade := WeaponVisual.new()
+	blade.grip_pixel = CharacterAnimation.GRIP
+	blade.texture = ImageTexture.create_from_image(maps.albedo)
+	blade.normal_texture = ImageTexture.create_from_image(maps.normal)
+	blade.material_texture = ImageTexture.create_from_image(_apply_rim_mask(maps.material, maps.albedo, {}))
+	return ResourceSaver.save(blade, "res://assets/weapons/amber_blade.res", ResourceSaver.FLAG_COMPRESS)

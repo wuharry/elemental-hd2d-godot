@@ -17,6 +17,8 @@ uniform vec3 bounce_color : source_color = vec3(1.0, 0.72, 0.41);
 uniform float bounce_energy = 0.0;
 uniform float bounce_dir_x = -0.82;
 uniform float wet_amount = 0.0;
+uniform vec2 swing_pivot = vec2(0.0);
+uniform float swing_angle = 0.0;
 
 varying vec3 v_right;
 varying vec3 v_up;
@@ -24,6 +26,12 @@ varying vec3 v_forward;
 varying float v_rim_mask;
 
 void vertex() {
+	// Rotate the held layer around the animated palm before billboard projection.
+	if (swing_angle != 0.0) {
+		float s = sin(swing_angle);
+		float c = cos(swing_angle);
+		VERTEX.xy = swing_pivot + mat2(vec2(c, s), vec2(-s, c)) * (VERTEX.xy - swing_pivot);
+	}
 	vec3 node_scale = vec3(
 		length(MODEL_MATRIX[0].xyz),
 		length(MODEL_MATRIX[1].xyz),
@@ -58,6 +66,11 @@ void fragment() {
 
 	vec3 n_local = texture(normal_tex, UV).rgb * 2.0 - 1.0;
 	n_local.x *= flip_sign;
+	if (swing_angle != 0.0) {
+		float s = sin(swing_angle);
+		float c = cos(swing_angle);
+		n_local.xy = mat2(vec2(c, s), vec2(-s, c)) * n_local.xy;
+	}
 	n_local.xy *= normal_strength;
 	n_local = normalize(n_local);
 	NORMAL = normalize(v_right * n_local.x + v_up * n_local.y + v_forward * n_local.z);

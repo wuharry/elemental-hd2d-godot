@@ -25,6 +25,8 @@ func _init() -> void:
 			var density := _spark(frame) if kind == Kind.SPARK else _field(kind, float(frame) / float(FRAMES - 1))
 			_write(atlas, density, frame * CELL, kind * CELL)
 	var err := atlas.save_png(OUT)
+	if err == OK:
+		err = _physical_atlas().save_png("res://assets/fx/physical.png")
 	if err != OK:
 		printerr("無法寫入 ", OUT, "：", error_string(err))
 	quit(0 if err == OK else 1)
@@ -156,3 +158,66 @@ func _write(atlas: Image, density: PackedFloat32Array, ox: int, oy: int) -> void
 				band = 0
 			if band > 0:
 				atlas.set_pixel(ox + px, oy + py, Color(band / 4.0, band / 4.0, band / 4.0, 1.0))
+
+
+# 以世界 XZ 平面、角色面向 +Z 製作。每公尺 32 格，亮刃先到，尾端逐格收窄。
+const SLASH_SIZE := 144
+const Action := PhysicalCombat.Action
+const TRAILS := ["#ffd975", "#73f0fd", "#ca9bff", "#ff9247", "#99dbf9", "#ff5363"]
+
+
+func _physical_atlas() -> Image:
+	var atlas := Image.create_empty(SLASH_SIZE * FRAMES, SLASH_SIZE * TRAILS.size(), false, Image.FORMAT_RGBA8)
+	for kind in TRAILS.size():
+		var color := Color(TRAILS[kind])
+		for frame in FRAMES:
+			var t := float(frame + 1) / FRAMES
+			var center := Vector2i(frame, kind) * SLASH_SIZE + Vector2i.ONE * (SLASH_SIZE / 2)
+			match kind:
+				Action.ATTACK:
+					_crescent(atlas, center, color, t, 49.0, 1.16, 0.0)
+				Action.SPIN:
+					for offset in [0.0, PI]:
+						_crescent(atlas, center, color, t, 64.0, 1.9, offset)
+				Action.DODGE, Action.RUSH:
+					for i in [-2, -1, 1, 2]:
+						var z := -43.0 + 20.0 * absf(i) if kind == Action.DODGE else 32.0
+						var tip := Vector2(i * 9, z + t * 20.0)
+						_streak(atlas, center, color, tip, Vector2(i * 4, -53), t)
+					if kind == Action.RUSH:
+						_crescent(atlas, center, color, t, 51.0, 0.87, 0.0)
+				Action.HEAVY:
+					var tip := Vector2(0, 52)
+					_streak(atlas, center, color, tip, Vector2(0, -48), t, 6)
+					for i in [-1, 1]:
+						_streak(atlas, center, color, tip + Vector2(i * 21, 8) * t, Vector2(i * 18, -14), t)
+						_streak(atlas, center, color, tip, Vector2(i * 14, -32), t)
+				Action.EXECUTE:
+					for i in [-1, 1]:
+						_streak(atlas, center, color, Vector2(i * 27, 27), Vector2(-i * 54, -54), t, 5)
+	return atlas
+
+
+func _crescent(img: Image, center: Vector2i, color: Color, t: float, radius: float, half_angle: float, offset: float) -> void:
+	var start := -half_angle + maxf(0.0, t - 0.40) * 2.9 * half_angle
+	var finish := -half_angle + minf(1.0, t * 2.2) * 2.0 * half_angle
+	for i in 301:
+		var u := i / 300.0
+		var a := lerpf(start, finish, u)
+		var ray := Vector2(sin(a + offset), cos(a + offset))
+		var edge := radius + sin(u * PI) * 3.0 - absf(a) * 2.0
+		var thick := int(sin(u * PI) * 5.8 * (1.0 - t * 0.55))
+		for j in thick + 1:
+			img.set_pixelv(center + Vector2i((ray * (edge - j)).round()), Color("#fff8de") if j < 2 else color)
+		if u > 0.16 and u < 0.75:
+			img.set_pixelv(center + Vector2i((ray * (edge - 9.0)).round()), color.darkened(0.24))
+
+
+func _streak(img: Image, center: Vector2i, color: Color, tip: Vector2, tail: Vector2, t: float, width := 3) -> void:
+	var side := tail.orthogonal().normalized()
+	for i in 100:
+		var u := i / 100.0
+		var p := tip + tail * lerpf(u, 0.2, t * t)
+		var w := int(width * sin(u * PI) * (1.1 - t * 0.8))
+		for d in range(-w, w + 1):
+			img.set_pixelv(center + Vector2i((p + side * d).round()), Color("#fff8de") if abs(d) < w * 0.48 else color)

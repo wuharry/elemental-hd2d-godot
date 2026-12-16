@@ -77,11 +77,14 @@ cd /Users/harvey/repo/elemental-hd2d-godot
 godot --headless --path . --script res://tools/gen_textures.gd    # 重產世界貼圖
 godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
 godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
-godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子的像素序列幀
+godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子與近戰刀光序列幀
+godot --headless --path . --script res://tools/gen_ui_atlas.gd    # 重產 HUD 與物理招式圖示
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
+godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、閃避與處決條件
+godot --headless --fixed-fps 60 --path . --script res://tests/physical_runtime_test.gd # 另加 -- --dev --physical 驗試玩入口
 godot --headless --path . --script res://tests/enemy_awareness_test.gd # 視距分階、感知與搜索記憶
 godot --headless --fixed-fps 60 --path . --script res://tests/encounter_test.gd # 遮擋、霧、巡邏、通報與援軍。加 -- --dev 驗 V 鍵
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫

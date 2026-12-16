@@ -8,6 +8,11 @@ signal spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3)
 signal loadout_changed
 signal notice(text: String)
 signal casting_changed
+signal style_changed
+signal physical_impact
+
+const Action := PhysicalCombat.Action
+const BLADE := preload("res://assets/weapons/amber_blade.res")
 
 const SPEED := 5.2
 const CharacterAnimation := preload("res://src/player/character_animation.gd")
@@ -39,6 +44,11 @@ var queue := ElementQueue.new()
 var loadout := Elements.LOADOUT.duplicate()
 var knowledge := SpellKnowledge.new()
 var combat_state := CombatState.new()
+var physical := PhysicalCombat.new()
+var physical_enabled := false
+var physical_step_allowed: Callable
+var _orbit: Node3D
+var _previous_weapon: WeaponAppearance
 var armed_shortcut := -1
 var shield_hold_seconds := 1.5:
 	set(value):
@@ -119,9 +129,10 @@ func _ready() -> void:
 	fill.light_specular = 0.0
 	fill.position = Vector3(0.6, 1.6, 2.0)
 	add_child(fill)
-	var orbit := preload("res://src/player/element_orbit.gd").new(queue)
-	orbit.scale = Vector3.ONE * VISUAL_SCALE
-	add_child(orbit)
+	_orbit = preload("res://src/player/element_orbit.gd").new(queue)
+	_orbit.scale = Vector3.ONE * VISUAL_SCALE
+	_orbit.visible = not physical_enabled
+	add_child(_orbit)
 	_refresh_sprite()
 
 
@@ -166,6 +177,36 @@ func equip_outfit(selection: Dictionary) -> bool:
 	return true
 
 
+## 供職業選單接入。僅替換戰鬥操作和持物，保留紙娃娃與法師的配裝、佇列及熟練。
+func set_physical_enabled(enabled: bool) -> void:
+	if physical_enabled == enabled:
+		return
+	physical_enabled = enabled
+	physical.cancel()
+	cancel_element_holds()
+	cancel_cast_selection()
+	if _orbit != null:
+		_orbit.visible = not enabled
+	if enabled:
+		_previous_weapon = equipped_weapon
+	equip_weapon(BLADE if enabled else _previous_weapon)
+	style_changed.emit()
+
+
+func request_physical(action: int, confirmation := 0) -> bool:
+	if not physical_enabled or combat_state.health <= 0.0:
+		return false
+	if combat_state.is_immobilized():
+		if combat_state.has_status("petrified"):
+			combat_state.struggle_petrify()
+		return false
+	var input := _movement_input()
+	var forward := aim_dir
+	if input.length() > 0.15:
+		forward = Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
+	return physical.begin(action, forward, confirmation)
+
+
 func replace_element(slot: int, element: int) -> void:
 	if slot < 0 or slot >= loadout.size() or not Elements.SELECTABLE.has(element) or loadout.has(element):
 		return
@@ -174,10 +215,21 @@ func replace_element(slot: int, element: int) -> void:
 	loadout_changed.emit()
 
 
+func _movement_input() -> Vector2:
+	if accept_keyboard:
+		var kb := Vector2(
+			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+		if kb != Vector2.ZERO:
+			return kb.normalized()
+	return move_input
+
+
 func _physics_process(delta: float) -> void:
 	_t += delta
 	combat_state.tick(delta)
 	if combat_state.health <= 0.0:
+		physical.cancel()
 		cancel_element_holds()
 		velocity = Vector3.ZERO
 		if training_mode:
@@ -189,28 +241,41 @@ func _physics_process(delta: float) -> void:
 		return
 	_revive_time = 0.0
 	_tick_element_holds(delta)
-	var input := move_input
-	if accept_keyboard:
-		var kb := Vector2(
-			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-		if kb != Vector2.ZERO:
-			input = kb.normalized()
+	var input := _movement_input()
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	var move_speed := SPEED
 	if combat_state.is_immobilized():
+		physical.cancel()
 		move_speed = 0.0
 	else:
 		if combat_state.shield_element == Elements.Type.EARTH and combat_state.shield_remaining > 0.0 and combat_state.shield_hp > 0.0:
 			move_speed *= 0.5
 		if combat_state.has_status("slow") or combat_state.has_status("mud"):
 			move_speed *= 0.5
+	var attacking := physical_enabled and physical.action != PhysicalCombat.IDLE
+	if attacking:
+		aim_dir = physical.direction
+		if physical.action in [Action.RUSH, Action.DODGE]:
+			dir = physical.direction
+			move_speed = physical.travel(delta) / delta
+		else:
+			move_speed *= 0.35 if physical.action == Action.ATTACK else 0.12
 	velocity.x = dir.x * move_speed
 	velocity.z = dir.z * move_speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
-	move_and_slide()
+	if attacking and physical.action in [Action.RUSH, Action.DODGE]:
+		var step := dir * move_speed * delta
+		velocity.y = 0.0
+		if not physical_step_allowed.is_valid() or physical_step_allowed.call(global_position + step):
+			move_and_collide(step)
+	else:
+		move_and_slide()
 
-	if aim_input.length() > 0.2:
+	if physical_enabled and physical.advance(delta):
+		physical_impact.emit()
+	if attacking:
+		aim_dir = physical.direction
+	elif aim_input.length() > 0.2:
 		aim_dir = Vector3(aim_input.x, 0, aim_input.y).rotated(Vector3.UP, camera_yaw).normalized()
 	elif input.length() > 0.1:
 		aim_dir = dir.normalized()
@@ -246,6 +311,8 @@ func _refresh_sprite() -> void:
 	var mirrored := sprite.flip_h != (facing == Facing.BACK)
 	sprite.offset.x = BODY_OFFSET_X if mirrored else -BODY_OFFSET_X
 	var column := CharacterAnimation.frame_at(_animation_time, _was_moving, walk_fps, idle_period)
+	if physical_enabled and physical.action != PhysicalCombat.IDLE:
+		column = CharacterAnimation.combat_column(physical)
 	sprite.frame_coords = Vector2i(column, facing)
 	var pose := CharacterAnimation.pose(facing, column)
 	hand_sprite.flip_h = sprite.flip_h
@@ -272,6 +339,8 @@ func _refresh_sprite() -> void:
 			mat.set_shader_parameter("bounce_color", bounce_col)
 			mat.set_shader_parameter("wet_amount", wet)
 	weapon.pose(pose, mirrored, PIXEL, _stretch, camera_yaw, camera_ray * LAYER_DEPTH, _t)
+	if physical_enabled:
+		weapon.swing(CharacterAnimation.blade_angle(physical), mirrored, pose)
 
 
 func _apply_pitch_compensation() -> void:
@@ -298,7 +367,7 @@ func equip_weapon(appearance: WeaponAppearance) -> void:
 
 ## 把目前佇列放出去（清空佇列）。direction 是水平世界方向。
 func cast_queue(direction: Vector3) -> void:
-	if combat_state.health <= 0.0:
+	if physical_enabled or combat_state.health <= 0.0:
 		return
 	var spell: Dictionary
 	if armed_shortcut >= 0:
@@ -321,6 +390,8 @@ func cast_queue(direction: Vector3) -> void:
 
 
 func arm_shortcut(slot: int) -> bool:
+	if physical_enabled:
+		return false
 	if knowledge.shortcut_spell(slot).is_empty():
 		notice.emit("快捷槽尚未封印法術")
 		return false
@@ -335,12 +406,12 @@ func cancel_cast_selection() -> void:
 
 
 func has_prepared_spell() -> bool:
-	return not queue.is_empty() or armed_shortcut >= 0
+	return not physical_enabled and (not queue.is_empty() or armed_shortcut >= 0)
 
 
 ## 觸控與鍵盤共用長按計時；成功開盾的那次放開不能再加入元素。
 func begin_element_hold(source: String, slot: int) -> bool:
-	if combat_state.health <= 0.0 or slot < 0 or slot >= loadout.size() or _element_holds.has(source):
+	if physical_enabled or combat_state.health <= 0.0 or slot < 0 or slot >= loadout.size() or _element_holds.has(source):
 		return false
 	if combat_state.has_status("petrified"):
 		combat_state.struggle_petrify()

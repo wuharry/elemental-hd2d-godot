@@ -220,6 +220,36 @@ func tick(delta: float) -> void:
 		changed.emit()
 
 
+func has_stone_armor() -> bool:
+	return shield_element == Elements.Type.EARTH and shield_remaining > 0.0 and shield_hp > 0.0
+
+
+## 物理傷害不帶元素，不會觸發重土碎冰、融甲或替法術增加熟練。
+func apply_physical(damage: float) -> float:
+	if health <= 0.0 or not is_finite(damage) or damage <= 0.0:
+		return 0.0
+	var dealt := _take_damage(damage, PackedStringArray())
+	changed.emit()
+	return dealt
+
+
+func _take_damage(raw_damage: float, reactions: PackedStringArray) -> float:
+	# 石化陶殼提供 60% 減傷（雙面刃硬控）。
+	if has_status("petrified") and not reactions.has("crust_shattered"):
+		raw_damage *= 0.40
+
+	# 石甲在場時減免 80% 傷害並扣除護盾血量；護盾血量歸零即提前碎甲。
+	if has_stone_armor() and raw_damage > 0.0:
+		var absorbed := raw_damage * (1.0 - float(PROTOTYPE_BALANCE["stone_armor_damage_ratio"]))
+		raw_damage *= float(PROTOTYPE_BALANCE["stone_armor_damage_ratio"])
+		if damage_stone_armor(absorbed, false):
+			reactions.append("armor_broken")
+
+	var actual_damage := minf(maxf(health, 0.0), raw_damage)
+	health = maxf(0.0, health - actual_damage)
+	return actual_damage
+
+
 ## 傷害依顆數分攤；一顆融合元素仍是一顆，不還原成兩份原料。
 func apply(elements: Array[int], damage: float) -> Dictionary:
 	var result := {"damage": 0.0, "blocked": false, "reaction": "", "healed": 0.0}
@@ -231,7 +261,6 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 			result["reaction"] = "invalid"
 			return result
 
-	var stone_armor_active := shield_element == Elements.Type.EARTH and shield_remaining > 0.0 and shield_hp > 0.0
 	var active: Dictionary = {}
 	var active_count := 0
 	for element: int in elements:
@@ -261,10 +290,9 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 	var portion := damage / float(elements.size())
 
 	# 石甲弱點：遇水迅速消融護甲血量，破甲瞬間坍塌成「泥濘」（rules.md 第 4 節）。
-	if stone_armor_active and has_water:
+	if has_stone_armor() and has_water:
 		var water_erosion := maxf(24.0, portion * float(active[Elements.Type.WATER]) * 2.4)
 		if damage_stone_armor(water_erosion, true):
-			stone_armor_active = false
 			had_mud = true
 			reactions.append("armor_melted")
 
@@ -343,19 +371,7 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 		raw_damage += portion * int(active[Elements.Type.LIGHTNING]) * (float(PROTOTYPE_BALANCE["wet_lightning_multiplier"]) - 1.0)
 		reactions.append("electrified")
 
-	# 石化陶殼提供 60% 減傷（雙面刃硬控）。
-	if has_status("petrified") and not reactions.has("crust_shattered"):
-		raw_damage *= 0.40
-
-	# 石甲在場時減免 80% 傷害並扣除護盾血量；護盾血量歸零即提前碎甲。
-	if stone_armor_active and raw_damage > 0.0:
-		var absorbed := raw_damage * (1.0 - float(PROTOTYPE_BALANCE["stone_armor_damage_ratio"]))
-		raw_damage *= float(PROTOTYPE_BALANCE["stone_armor_damage_ratio"])
-		if damage_stone_armor(absorbed, false):
-			reactions.append("armor_broken")
-
-	var actual_damage := minf(maxf(health, 0.0), raw_damage)
-	health = maxf(0.0, health - actual_damage)
+	var actual_damage := _take_damage(raw_damage, reactions)
 	var actual_healing := minf(maxf(0.0, max_health - health), portion * float(life_count))
 	health += actual_healing
 	if actual_healing > 0.0:
