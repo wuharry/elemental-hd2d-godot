@@ -759,10 +759,33 @@ static func castle_gate() -> Node3D:
 	return root
 
 
+## 回村門兩端共用一對花叢，沿兩側退開，留出傳送門和祭壇的視線。
+static func waygate_shrubs(w: GameWorld, gate: Vector2, inward: Vector2) -> void:
+	var spring := w.def.season == "spring"
+	var axis := inward.orthogonal()
+	for side: float in [-1, 1]:
+		var foot := gate + axis * side * 2.1
+		w.place(TreeBuilder.bush(71, 1.0, Color.WHITE if spring else leaf_tint,
+			"leaves_blossom" if spring else leaf_tex, leaf_snow), foot)
+		w.place(TreeBuilder.bush(72, 0.62, leaf_tint, leaf_tex, leaf_snow), foot + inward * 0.82)
+
+
+## 兩側沿同一條土路排列，靠近木拱的螢菇最密，離開約十公尺後融入樹林。
+static func falls_trail(w: GameWorld, action: String) -> void:
+	street_gate(w, action, 0.0, Color("#419b9b"), true)
+	var gate: Vector2 = w.def.interactions[action]
+	var inward := Vector2.UP if gate.y > 0 else Vector2.DOWN
+	for i in 3:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var point := gate + inward * (3.6 + i * 3.2) + Vector2(side * 2.2, 0)
+		w.place(SetPieces.mushrooms(34 + i, true), point)
+		w.place(TreeBuilder.bush(54 + i, 0.95, leaf_tint, leaf_tex, leaf_snow), point + Vector2(side * 0.9, 0.6))
+
+
 ## 進出同一段路用相同木拱、燈籠和旗色。
-static func street_gate(w: GameWorld, action: String, yaw: float, color := Color("#d55738")) -> void:
+static func street_gate(w: GameWorld, action: String, yaw: float, color := Color("#d55738"), split_beam := false) -> void:
 	var point: Vector2 = w.def.interactions[action]
-	w.place(SetPieces.timber_arch(3.8), point, yaw)
+	w.place(SetPieces.timber_arch(3.8, w.def.season == "winter", split_beam), point, yaw)
 	var axis := Vector2.RIGHT.rotated(-deg_to_rad(yaw))
 	var forward := Vector2.DOWN.rotated(-deg_to_rad(yaw))
 	var inward := -forward if point.dot(forward) > 0 else forward

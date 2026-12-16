@@ -1,5 +1,5 @@
 extends SceneDef
-## 村莊和河岸環線共用季節。地形、橋面、樹位與碰撞沿用各區原本的配置。
+## 村莊、河岸環線和森林共用季節。地形、橋面、樹位與碰撞沿用各區原本的配置。
 
 const AUTUMN_TINTS := [Color("#ffdad0"), Color("#ffe8c0"), Color("#fff0b0"), Color("#f0c098")]
 const BLOSSOM_TINTS := [Color("#ffffff"), Color("#ffeef4"), Color("#ffdce8")]
@@ -14,6 +14,7 @@ func apply_season(season_name: String) -> void:
 	super.apply_season(season_name)
 	# Scenes.make 每次切季都從場景的夏季設定建立新實例。各區依各自的面積維持種植密度。
 	var path_texture: String = ground["path"]
+	var path_roughness: float = ground.get("path_roughness", 0.78)
 	var grass_scale := grass_count / 68000.0
 	var flower_scale := flower_count / 11000.0
 	match season:
@@ -87,6 +88,7 @@ func apply_season(season_name: String) -> void:
 				"tree_tint_b": Color("#6a8f86"), "snow": true,
 			}
 			ambient = {"dust": false, "fireflies": false, "clouds": true, "birds": 3, "snow": true}
+	ground["path_roughness"] = path_roughness
 
 
 func populate(_world: GameWorld) -> void:

@@ -379,12 +379,17 @@ static func element_altar(element: int) -> Node3D:
 	return root
 
 
-static func fallen_log(length: float) -> Node3D:
+static func fallen_log(length: float, snow: bool = false) -> Node3D:
 	var root := Node3D.new()
 	var bark := Mats.tri("bark")
 	Build.box(root, Vector3(length, 0.6, 0.6), Vector3(0, 0.3, 0), bark)
 	Build.box(root, Vector3(0.06, 0.44, 0.44), Vector3(length * 0.5, 0.3, 0), Mats.flat(Color("#c9a26b")))
-	Build.box(root, Vector3(length * 0.5, 0.1, 0.5), Vector3(-length * 0.15, 0.62, 0), Mats.foliage(Color("#d8e8b0"), 0.0))
+	if snow:
+		var frost := Mats.tri("snow")
+		Build.box(root, Vector3(length * 0.9, 0.1, 0.62), Vector3(0, 0.65, 0), frost)
+		Build.box(root, Vector3(length * 0.42, 0.06, 0.48), Vector3(-length * 0.15, 0.73, 0), frost)
+	else:
+		Build.box(root, Vector3(length * 0.5, 0.1, 0.5), Vector3(-length * 0.15, 0.62, 0), Mats.foliage(Color("#d8e8b0"), 0.0))
 	Build.box(root, Vector3(0.2, 0.2, 0.7), Vector3(length * 0.2, 0.45, 0.3), bark, Vector3(20, 0, 0))
 	Build.collider(root, Vector3(length, 1.2, 0.6), Vector3(0, 0.6, 0))
 	return root
@@ -563,7 +568,7 @@ static func wall_moss(moss_seed: int, width: float) -> Node3D:
 # ---------------------------------------------------------------------------
 
 ## 木拱掛燈：兩根木柱、橫梁與斜撐，梁下掛一盞暖燈。路從中間穿過（沿 local Z 走）。
-static func timber_arch(width: float = 3.4) -> Node3D:
+static func timber_arch(width: float = 3.4, snow: bool = false, split_beam: bool = false) -> Node3D:
 	var root := Node3D.new()
 	var dark := Mats.tri("planks", Color("#6b4a2e"))
 	var wood := Mats.tri("planks", Color("#9a7650"))
@@ -573,12 +578,20 @@ static func timber_arch(width: float = 3.4) -> Node3D:
 		Build.box(root, Vector3(0.26, 3.2, 0.26), Vector3(x, 1.6, 0), dark)
 		Build.box(root, Vector3(1.0, 0.16, 0.16), Vector3(x - side * 0.4, 2.75, 0), dark, Vector3(0, 0, side * 42.0))
 		Build.collider(root, Vector3(0.4, 3.0, 0.4), Vector3(x, 1.5, 0))
-	Build.box(root, Vector3(width + 1.0, 0.26, 0.3), Vector3(0, 3.2, 0), wood)
-	Build.box(root, Vector3(width + 0.4, 0.14, 0.5), Vector3(0, 3.4, 0), Mats.tri("roof", SceneDef.ROOF_BROWN))
-	Build.box(root, Vector3(0.04, 0.4, 0.04), Vector3(0, 2.86, 0), Mats.flat(IRON))
-	Build.box(root, Vector3(0.26, 0.3, 0.26), Vector3(0, 2.52, 0), Mats.lamp_glow())
-	Build.box(root, Vector3(0.34, 0.06, 0.34), Vector3(0, 2.7, 0), Mats.flat(IRON))
-	Build.warm_light(root, Vector3(0, 2.4, 0.3), 3.0, 9.0)
+	# 瀑谷兩端留出中央視線，掛燈移到側樑，進森林時不會遮住角色。
+	var length := 1.45 if split_beam else width + 1.0
+	var offset := (width + 1.0 - length) * 0.5
+	for i in (2 if split_beam else 1):
+		var x := offset if i == 1 else -offset
+		Build.box(root, Vector3(length, 0.26, 0.3), Vector3(x, 3.2, 0), wood)
+		Build.box(root, Vector3(length - 0.6, 0.14, 0.5), Vector3(x, 3.4, 0), Mats.tri("roof", SceneDef.ROOF_BROWN))
+		if snow:
+			Build.box(root, Vector3(length - 0.54, 0.11, 0.55), Vector3(x, 3.525, 0), Mats.tri("snow"))
+	var lamp_x := -offset + 0.42 if split_beam else 0.0
+	Build.box(root, Vector3(0.04, 0.4, 0.04), Vector3(lamp_x, 2.86, 0), Mats.flat(IRON))
+	Build.box(root, Vector3(0.26, 0.3, 0.26), Vector3(lamp_x, 2.52, 0), Mats.lamp_glow())
+	Build.box(root, Vector3(0.34, 0.06, 0.34), Vector3(lamp_x, 2.7, 0), Mats.flat(IRON))
+	Build.warm_light(root, Vector3(lamp_x, 2.4, 0.3), 3.0, 9.0)
 	return root
 
 
@@ -770,27 +783,28 @@ static func rune_gate(width: float = 3.8, height: float = 4.6) -> Node3D:
 
 
 ## 覆苔藤蔓雙石柱列（LONG GONE／ref1 風格）：兩根石柱配殘缺橫梁與垂落方塊藤蔓。沿 local X 展開。
-static func vine_colonnade(col_seed: int, span: float = 4.2, height: float = 4.4) -> Node3D:
+static func vine_colonnade(col_seed: int, span: float = 4.2, height: float = 4.4, snow: bool = false) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = col_seed * 6133 + 17
 	var root := Node3D.new()
 	var stone := Mats.tri("stone_wall", Color("#9fa29c"), 0.95, 1.4)
 	var brick := Mats.tri("brick", Color("#b2aea8"), 0.95, 1.3)
-	var moss := Mats.foliage(Color("#9ec478"), 0.012)
-	var vine_dark := Mats.foliage(Color("#6f9e58"), 0.018)
+	var moss := Mats.foliage(Color("#c2d6e0"), 0.012, "leaves_winter") if snow else Mats.foliage(Color("#9ec478"), 0.012)
+	var vine_dark := Mats.foliage(Color("#91a4b4"), 0.018, "leaves_winter") if snow else Mats.foliage(Color("#6f9e58"), 0.018)
+	var cover: Material = Mats.tri("snow") if snow else moss
 	for side: float in [-1.0, 1.0]:
 		var x := side * span * 0.5
 		var ph := height if side < 0 else height * rng.randf_range(0.76, 0.94)
 		Build.box(root, Vector3(1.36, 0.36, 1.36), Vector3(x, 0.18, 0), stone)
 		Build.box(root, Vector3(0.92, ph - 0.7, 0.92), Vector3(x, 0.36 + (ph - 0.7) * 0.5, 0), brick)
 		Build.box(root, Vector3(1.28, 0.34, 1.28), Vector3(x, ph - 0.17, 0), stone)
-		Build.box(root, Vector3(1.34, 0.14, 1.34), Vector3(x, ph + 0.06, 0), moss)
+		Build.box(root, Vector3(1.34, 0.14, 1.34), Vector3(x, ph + 0.06, 0), cover)
 		Build.collider(root, Vector3(1.3, 3.6, 1.3), Vector3(x, 1.8, 0))
 	# 殘斷橫梁與垂掛藤蔓條
 	var lintel_w := span * 0.72
 	var lintel_x := -span * 0.5 + lintel_w * 0.5 - 0.3
 	Build.box(root, Vector3(lintel_w, 0.58, 0.96), Vector3(lintel_x, height + 0.28, 0), stone)
-	Build.box(root, Vector3(lintel_w + 0.1, 0.16, 1.02), Vector3(lintel_x, height + 0.64, 0), moss)
+	Build.box(root, Vector3(lintel_w + 0.1, 0.16, 1.02), Vector3(lintel_x, height + 0.64, 0), cover)
 	for i in 7:
 		var vx := -span * 0.5 - 0.2 + i * (lintel_w / 6.5)
 		var vh := snappedf(rng.randf_range(0.75, 2.25), 0.125)
