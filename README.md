@@ -3,11 +3,14 @@
 手機橫向、斜俯視的元素組招動作冒險。Godot 4.7、GDScript、Forward+。
 
 ```bash
-godot --path .          # 開始玩（WASD 移動、1–4 加元素、F 融合、空白鍵施放、F1–F4 切時段、G/F9–F12 切四季、R 切換晴雨）
-godot --path . -- --scene=village --season=autumn --weather=rain  # 指定場景、季節與天氣
+godot --path .          # 玩家模式，WASD 移動、1–4 加元素、F 融合、空白鍵施放、E 互動
+godot --path . -- --dev # Debug 版開啟天象鈕及開發快捷鍵，本次進度不存檔
+godot --path . -- --dev --scene=forest --season=autumn --weather=rain
 ```
 
-F5–F8 分別切換村莊、森林河谷、雪原吊橋、地下城大廳。這些是畫面與操作原型，尚未加入敵人或正式傷害系統。
+平常從村莊開始，走到出口點互動鍵或按 E 換區。光影、雨雪和《降雨》照常生效。自然日夜、隨機天氣和自動換季仍在規劃中。
+
+DEV 可用 T 或 F1–F4 切時段、G 或 F9–F12 切季節、R 切晴雨。F5–F8 分別前往村莊、森林、雪原和地下城。Release 忽略開發參數。截圖用 `tools/capture.sh`，要拍天象鈕再加 `--dev`。
 
 首次下載後先用 Godot 4.7.2 開啟 `project.godot`，或執行 `godot --headless --path . --editor --import --quit` 匯入素材。角色與世界貼圖由 `tools/gen_character.gd`、`tools/gen_textures.gd` 產生，修改造型時重跑產生器。
 
@@ -16,4 +19,5 @@ F5–F8 分別切換村莊、森林河谷、雪原吊橋、地下城大廳。這
 - 規則與架構：[docs/BLUEPRINT.md](docs/BLUEPRINT.md)
 - 進度與下一步：[docs/HANDOFF.md](docs/HANDOFF.md)
 - 玩法規則：[docs/design/rules.md](docs/design/rules.md)
+- [開發順序與玩法草案](docs/design/adventure_roadmap.md)涵蓋世界時鐘、紙娃娃、警戒、物理職業與立體地圖。
 - 目前畫面：[docs/screenshots/](docs/screenshots/)

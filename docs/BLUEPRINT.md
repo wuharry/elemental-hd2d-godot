@@ -57,6 +57,7 @@ src/combat/elements.gd、element_queue.gd：純邏輯（RefCounted，不碰節�
 
 - 場景用程式組出來，不是手寫 `.tscn`。原因：agent 手寫 `.tscn` 容易把 `ext_resource`／UID 弄壞。要讓 Harvey 在編輯器調整的參數，用 `@export` 放在腳本上。
 - 依賴方向只能往下：`main` → `world`／`player`／`ui` → `combat`。`combat` 不准認識任何節點。
+- 預設進玩家模式。手動天象控制、跳圖和指定開場只在 Debug 版由 `main` 啟用。互動驗收加 `--dev`，自動截圖加 `--capture`。Release 忽略這些參數。環境效果、法術與過圖照常運作。詳見[開發與玩家功能分界](design/adventure_roadmap.md)。
 - 新增物件的流程：在對應 Builder 加一個函式 → 在對應 `*_scene.gd` 的資料或 `populate()` 加一筆 → 跑截圖驗收。
 - 場景清單在 `Scenes.LIST`，共用地形／路徑定義在 `SceneDef`。場景光影差異仍只放在 `TimeOfDay.PRESETS.scene_overrides`，不在場景檔各寫一套。
 - 合併網格必須保留原始像素座標、材質、風動中心、陰影模式、碰撞和動畫。`--no-batching` 可拍原始網格作比較。樹冠遮擋使用 `foliage_reveal.gdshaderinc` 的像素格鏤空，不用半透明，且不改陰影輪廓。
@@ -80,6 +81,7 @@ godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法�
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
+godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
 godot --headless --path . --script res://tests/player_animation_test.gd # 四方向、瞄準、動畫
 godot --headless --path . --script res://tests/character_layers_test.gd # 逐格接縫與角色／武器拆層
 godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身的元素小靈
@@ -94,11 +96,14 @@ godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後
 godot --headless --path . --script res://tests/adventure_route_test.gd # 村莊一路互動走到熔岩礦坑再折返
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd # 村莊四季、雨天濕地與角色 3D 光照
+godot --headless --path . --script res://tests/season_weather_lighting_test.gd -- --dev # 驗收快捷鍵與截圖鎖定
+godot --headless --path . --script res://tests/river_seasons_test.gd -- --dev # 跨區換季時檢查天象鈕同步
 bash tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
 godot --path . --script res://tools/benchmark.gd                # 固定路線效能基準（視窗要在前景；BENCH_LABEL／BENCH_COMPARE／BENCH_OFF 見檔頭）
 tools/capture.sh                                                  # 開視窗拍四個時段到 test_output/（可加 --scene=、--season=、--weather=、--nohud、--pos=x,z、--shots=day,night、--tag=名稱）
 godot --headless --path . --script res://tools/contact_sheet.gd   # 場景 × 時段總表 test_output/contact_sheet.png（先用 --tag=<場景> 拍齊）
 godot --path .                                                    # 實際遊玩
+godot --path . -- --dev                                          # 手動驗收，不讀寫玩家存檔
 ```
 
 - 截圖必須開視窗跑；`--headless` 沒有畫面，不能證明視覺正確。
