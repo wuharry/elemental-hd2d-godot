@@ -50,6 +50,7 @@ func _run() -> void:
 	root.add_child(main)
 	await physics_frame
 	var tod: TimeOfDay = main.time_of_day
+	var dev := OS.is_debug_build() and OS.get_cmdline_user_args().has("--dev")
 	main.player.accept_keyboard = false
 	main.player.queue.add(Elements.Type.WATER)
 	main.set_season("spring")
@@ -70,13 +71,19 @@ func _run() -> void:
 		for i in 4:
 			var season: String = SceneDef.SEASONS[(SceneDef.SEASONS.find(incoming) + i) % 4]
 			if i > 0:
-				main.hud.emit_signal("season_requested", season)
+				if dev:
+					main.hud.emit_signal("season_requested", season)
+				else:
+					main.set_season(season)
 			await process_frame
 			var def: SceneDef = main.world.def
 			var label := id + " " + season
 			var village := Scenes.make("village", season)
-			_check(def.supports_seasons and def.season == season and main.hud.get("_season") == season
-				and main.hud.get("_supports_seasons"), label + " HUD 同步")
+			_check(def.supports_seasons and def.season == season and main.current_season == season,
+				label + " 場景與世界季節同步")
+			if dev:
+				_check(main.hud.get("_season") == season and main.hud.get("_supports_seasons"),
+					label + " DEV 天象鈕同步")
 			_check(def.ground["base"] == village.ground["base"] and def.grass_atlas == village.grass_atlas
 				and def.flower_atlas == village.flower_atlas and def.ambient == village.ambient, label + " 植被與天氣同步")
 			_check(def.ground["path"] == ("dirt" if id in ["falls", "forest"] else "cobble"), label + " 保留道路材質")

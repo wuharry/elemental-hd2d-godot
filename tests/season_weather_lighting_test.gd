@@ -290,18 +290,19 @@ func _check_runtime_weather_season_and_character_shader() -> void:
 	_check(is_equal_approx(tod.rain_wetness, 1.0) and is_equal_approx(tod.rain_intensity, 1.0),
 		"返回室外村莊自動恢復雨天濕地與降雨")
 
-	# 驗證快捷鍵 R（晴雨）與 F11／F12（秋冬季節）切換且保留玩家位置與元素佇列。
+	# 玩家模式不接受手動換季或放晴。DEV 仍可操作，兩者都保留位置與佇列。
+	var dev := OS.is_debug_build() and OS.get_cmdline_user_args().has("--dev")
 	player.position = Vector3(3.2, 0.0, -1.5)
 	player.queue.add(Elements.Type.WATER)
 	player.queue.add(Elements.Type.FIRE)
 	await _tap_key(KEY_F11)
-	_check(main.get("current_season") == "autumn" and main.world.def.season == "autumn"
+	var expected_season := "autumn" if dev else "summer"
+	_check(main.get("current_season") == expected_season and main.world.def.season == expected_season
 		and player.position.is_equal_approx(Vector3(3.2, 0.0, -1.5))
 		and player.queue.slots == [Elements.Type.WATER, Elements.Type.FIRE],
-		"按 F11 切換為秋季村莊並保留玩家位置與元素佇列")
+		"按 F11 僅 DEV 切換為秋季，保留玩家位置與元素佇列")
 	await _tap_key(KEY_R)
-	_check(tod.weather == "clear" and is_zero_approx(tod.rain_wetness) or tod.weather == "clear",
-		"按 R 鍵可切換回晴天")
+	_check(tod.weather == ("clear" if dev else "rain"), "按 R 鍵僅 DEV 切回晴天")
 	var season_widgets := 0
 	var weather_widgets := 0
 	for w: Dictionary in hud.get("_widgets"):
@@ -309,7 +310,8 @@ func _check_runtime_weather_season_and_character_shader() -> void:
 			season_widgets += 1
 		elif w["kind"] == "weather":
 			weather_widgets += 1
-	_check(season_widgets == 4 and weather_widgets == 1, "村莊 HUD 提供四季與晴雨按鈕")
+	_check(season_widgets == (4 if dev else 0) and weather_widgets == (1 if dev else 0),
+		"僅 DEV 在換區後提供四季與晴雨按鈕")
 
 	# 截圖不能被背景快捷鍵切場、改季節／天氣或加入元素污染。
 	main.call("_lock_capture_input")

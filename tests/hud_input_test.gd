@@ -1,6 +1,7 @@
 extends SceneTree
 ## 操作路徑測試：載入真正的 main 場景，送出觸控事件，檢查佇列、施法與移動的結果。
 ## 用法：godot --headless --path . --script res://tests/hud_input_test.gd
+## 加上 -- --dev 另驗開發工具。
 ## 只驗證「按了會發生對的事」；手感與畫面要實機看。
 
 var _failed := 0
@@ -115,11 +116,65 @@ func _widget(hud: Node, kind: String, nth: int = 0) -> Dictionary:
 	return {}
 
 
+func _check_environment_controls(main: Node, hud: Node) -> void:
+	var dev := OS.is_debug_build() and OS.get_cmdline_user_args().has("--dev")
+	var tod: TimeOfDay = main.time_of_day
+	var corner := Vector2(root.get_visible_rect().size.x - 58.0, 58.0)
+	_check(not _widget(hud, "settings").is_empty(), "玩家設定入口保留")
+	if not dev:
+		await _tap(corner)
+		for kind in ["env_toggle", "time", "season", "weather"]:
+			_check(_widget(hud, kind).is_empty(), "玩家模式不建立驗收按鈕 " + kind)
+		hud.season_requested.emit("winter")
+		hud.weather_toggled.emit()
+		_check(main.current_season == "summer" and tod.weather == "clear", "玩家模式未接通驗收訊號")
+		for code: Key in [KEY_F1, KEY_F3, KEY_F4, KEY_F6, KEY_F7, KEY_F8,
+				KEY_F9, KEY_F11, KEY_F12, KEY_T, KEY_G, KEY_R]:
+			await _tap_key(code)
+			_check(main.world.def.id == "village" and tod.current == "day"
+				and main.current_season == "summer" and tod.weather == "clear",
+				"玩家模式忽略 " + OS.get_keycode_string(code))
+		# F2、F5、F10 的目的地正好是預設值，先改成其他狀態再驗。
+		main.switch_scene("dungeon")
+		main.set_season("autumn")
+		tod.set_time("night", true)
+		await _tap_key(KEY_F2)
+		_check(tod.current == "night", "玩家模式忽略切回白天的 F2")
+		await _tap_key(KEY_F5)
+		_check(main.world.def.id == "dungeon", "玩家模式忽略回村的 F5")
+		await _tap_key(KEY_F10)
+		_check(main.current_season == "autumn", "玩家模式忽略切回夏季的 F10")
+		return
+	var toggle := _widget(hud, "env_toggle")
+	_check(not toggle.is_empty() and bool(_widget(hud, "time").get("hidden", false)), "DEV 天象鈕預設收合")
+	if toggle.is_empty():
+		return
+	await _tap(corner)
+	_check(not bool(_widget(hud, "time").get("hidden", true)), "DEV 天象鈕展開")
+	await _tap(_widget(hud, "time", 3)["c"])
+	await _tap(_widget(hud, "season", 3)["c"])
+	await _tap(_widget(hud, "weather")["c"])
+	_check(tod.current == "night" and main.current_season == "winter" and tod.is_snowing(),
+		"DEV 點選夜晚、冬天與降水後下雪")
+	await _tap(corner)
+	_check(bool(_widget(hud, "time").get("hidden", false)), "DEV 天象鈕收合")
+	await _tap_key(KEY_F6)
+	await _tap_key(KEY_T)
+	await _tap_key(KEY_G)
+	await _tap_key(KEY_R)
+	_check(main.world.def.id == "forest" and tod.current == "morning"
+		and main.current_season == "spring" and tod.weather == "clear", "DEV 鍵盤跳圖和環境循環")
+
+
 func _run() -> void:
 	var main: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await _frames(5)
 	var hud: Node = main.get("hud")
+	if hud == null:
+		printerr("FAIL: 玩家 HUD 未建立")
+		quit(1)
+		return
 	var player: Player = main.get("player")
 	player.cast.connect(func(_e: Array[int], _o: Vector3, _d: Vector3) -> void: _casts += 1)
 
@@ -336,14 +391,7 @@ func _run() -> void:
 	await _tap_key(KEY_4)
 	_check(player.queue.slots == [Elements.Type.EARTH, Elements.Type.ARCANE], "返回村莊後觸控第三格與鍵盤 4 都能加入換上的元素")
 
-	# 右上天象鈕預設收起 9 顆驗收鍵；點擊展開後再點擊可收合（GAME_QUALITY 克制原則）。
-	var first_time_btn := _widget(hud, "time", 0)
-	var env_toggle := _widget(hud, "env_toggle")
-	_check(not env_toggle.is_empty() and bool(first_time_btn.get("hidden", false)), "右上驗收環境鍵預設收合於天象鈕內")
-	await _tap(env_toggle["c"])
-	_check(not bool(_widget(hud, "time", 0).get("hidden", true)), "點天象鈕展開時段／季節／天氣抽屜")
-	await _tap(_widget(hud, "env_toggle")["c"])
-	_check(bool(_widget(hud, "time", 0).get("hidden", false)), "再點天象鈕收合環境抽屜")
+	await _check_environment_controls(main, hud)
 
 	print("%d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

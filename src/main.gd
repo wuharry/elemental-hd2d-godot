@@ -1,12 +1,13 @@
 extends Node3D
 ## 組裝根：把世界、光影、角色、鏡頭、HUD 接起來。這裡不放玩法或美術細節。
-## 啟動參數（寫在 -- 後面）：
+## 預設為玩家模式。僅在 Debug 版的 --dev 或 --capture 下接受以下參數（寫在 -- 後面）。
+##   --dev       開放天象抽屜、F1–F12、T／G／R，不讀寫玩家存檔
 ##   --capture   依序拍四個時段到 test_output/，拍完自動關閉
 ##   --nohud     不顯示 HUD（拍乾淨的場景圖用）
 ##   --time=dusk 指定開場時段（morning／day／dusk／night）
 ##   --pos=x,z   指定角色起點（檢查村莊其他角落用）
 ##   --shots=day,night  搭配 --capture，只拍指定時段；檔名加上 --tag=名稱 區分
-##   --scene=forest  場景：village／forest／snow／dungeon；F5–F8 也能切換
+##   --scene=forest  指定 Scenes.LIST 內的場景
 ##   --season=autumn 村莊、河岸和森林季節：spring／summer／autumn／winter；G 循環、F9–F12 直切
 ##   --weather=rain  天氣：clear／rain；R 切換晴雨
 ##   --altar-preview  搭配 --capture，拍攝靠近土祭壇時的提示
@@ -25,6 +26,7 @@ var player: Player
 var rig: CameraRig
 var hud: Node
 var _options: Dictionary
+var _dev_mode := false
 var _nearby_action := ""
 var _gate_charging := false
 var current_season := "summer"
@@ -38,6 +40,10 @@ var _persist_profile := false
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	# 截圖可指定佈景，預設拍玩家畫面。Release 一律忽略開發參數。
+	if not OS.is_debug_build() or not (args.has("--dev") or args.has("--capture")):
+		args.clear()
+	_dev_mode = args.has("--dev")
 	_options = _read_options(args)
 	if _options.is_empty():
 		get_tree().quit(2)
@@ -57,8 +63,8 @@ func _ready() -> void:
 	player.position = def.player_start
 	add_child(player)
 	player.spell_cast.connect(_on_spell_cast)
-	_persist_profile = not args.has("--capture") and not OS.get_cmdline_args().has("--script")
-	if _persist_profile:
+	var use_profile := not _dev_mode and not args.has("--capture") and not OS.get_cmdline_args().has("--script")
+	if use_profile:
 		_persist_profile = MageProfile.restore(player)
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
@@ -80,13 +86,14 @@ func _ready() -> void:
 	if not args.has("--nohud") and ResourceLoader.exists("res://src/ui/hud.gd"):
 		hud = (load("res://src/ui/hud.gd") as Script).new()
 		add_child(hud)
-		hud.call("setup", player, rig, time_of_day)
+		hud.call("setup", player, rig, time_of_day if _dev_mode else null)
 		hud.interaction_requested.connect(interact)
 		hud.element_replacement_requested.connect(_replace_at_altar)
-		hud.season_requested.connect(set_season)
-		hud.weather_toggled.connect(toggle_weather)
+		if _dev_mode:
+			hud.season_requested.connect(set_season)
+			hud.weather_toggled.connect(toggle_weather)
 		hud.settings_requested.connect(_open_workshop.bind(true))
-		if not _persist_profile and not args.has("--capture") and not OS.get_cmdline_args().has("--script"):
+		if use_profile and not _persist_profile:
 			player.notice.emit("存檔無法讀取，已保留原檔；本次不覆寫")
 
 	workshop = preload("res://src/ui/mage_workshop.gd").new()
@@ -298,7 +305,7 @@ func toggle_weather() -> void:
 
 
 func _sync_hud_environment() -> void:
-	if hud != null:
+	if _dev_mode and hud != null:
 		hud.call("set_environment_state", world.def.supports_seasons, current_season, world.def.outer_ground)
 
 
@@ -312,7 +319,7 @@ func _update_window_title() -> void:
 
 
 func _batch_world() -> void:
-	if OS.get_cmdline_user_args().has("--no-batching"):
+	if not _options["batching"]:
 		return
 	var counts := MeshBatcher.batch(world, 64.0, true)
 	print("mesh batching: %d primitives -> %d batches" % [counts["sources"], counts["batches"]])
@@ -342,6 +349,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key.pressed:
 		return
 	match key.physical_keycode:
+		KEY_E: interact()
+		KEY_Z: player.arm_shortcut(0)
+		KEY_X: player.arm_shortcut(1)
+		KEY_C: player.arm_shortcut(2)
+		KEY_F: player.queue.fuse_last_two()
+		KEY_SPACE: player.cast_queue(player.aim_dir)
+		KEY_ESCAPE:
+			_save_profile()
+			get_tree().quit()
+		_:
+			if _dev_mode:
+				_handle_dev_key(key.physical_keycode)
+
+
+func _handle_dev_key(code: Key) -> void:
+	match code:
 		KEY_F1: time_of_day.set_time("morning")
 		KEY_F2: time_of_day.set_time("day")
 		KEY_F3: time_of_day.set_time("dusk")
@@ -357,15 +380,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T: time_of_day.next_time()
 		KEY_G: next_season()
 		KEY_R: toggle_weather()
-		KEY_E: interact()
-		KEY_Z: player.arm_shortcut(0)
-		KEY_X: player.arm_shortcut(1)
-		KEY_C: player.arm_shortcut(2)
-		KEY_F: player.queue.fuse_last_two()
-		KEY_SPACE: player.cast_queue(player.aim_dir)
-		KEY_ESCAPE:
-			_save_profile()
-			get_tree().quit()
 
 
 func _on_spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
@@ -435,13 +449,14 @@ func _notification(what: int) -> void:
 
 func _read_options(args: PackedStringArray) -> Dictionary:
 	var options := {"scene": "village", "season": "summer", "weather": "clear", "time": "day", "shots": TimeOfDay.ORDER.duplicate(), "tag": ""}
+	options["batching"] = not args.has("--no-batching")
 	var safe_tag := RegEx.new()
 	safe_tag.compile("^[A-Za-z0-9_-]+$")
 	for arg in args:
 		if arg in ["--altar-preview", "--loadout-menu"]:
 			options["altar_preview"] = true
 			continue
-		if arg in ["--capture", "--nohud", "--no-batching", "--no-reveal"]:
+		if arg in ["--dev", "--capture", "--nohud", "--no-batching", "--no-reveal"]:
 			continue
 		var pair := arg.split("=", true, 1)
 		if pair.size() != 2:

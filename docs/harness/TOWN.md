@@ -62,4 +62,4 @@ photorealistic, painterly soft brushwork, smooth gradients, round towers, cylind
 1. 執行 [藍圖](../BLUEPRINT.md) 的風格、過圖、碰撞與水反測試。
 2. 用 `tools/capture.sh` 拍村莊、市集、廣場及瀑谷的四時段。看清楚主角、店面、鐘面、橋岸與出口，再回看參考圖。
 3. 在遊戲按 E 或觸控互動鍵，從村莊東口進市集，經廣場回村，再從廣場西口穿過瀑谷到森林。
-4. 在五區分別用 G 循環或 F9–F12 直切四季，過橋或由森林傳送回村確認季節延續。在雨天切到冬季，確認雨滴改為雪花。用 `bash tools/capture.sh --scene=falls --season=winter --weather=rain --nohud --shots=dusk --tag=falls_snowstorm` 檢查雪中的橋面與瀑布。
+4. 以 `godot --path . -- --dev` 啟動，在五區分別用 G 循環或 F9–F12 直切四季，過橋或由森林傳送回村確認季節延續。在雨天切到冬季，確認雨滴改為雪花。用 `bash tools/capture.sh --scene=falls --season=winter --weather=rain --nohud --shots=dusk --tag=falls_snowstorm` 檢查雪中的橋面與瀑布。

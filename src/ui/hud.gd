@@ -79,7 +79,7 @@ const COL_GOLD_DARK := Color("#7d5422")
 
 var _player: Player
 var _rig: CameraRig
-var _tod: TimeOfDay
+var _dev_time: TimeOfDay
 var _canvas: Control
 var _font: Font
 
@@ -95,7 +95,7 @@ var _supports_seasons := true
 var _season := "summer"
 var _outdoor := true
 var _anim_t := 0.0
-## 預設收起右上 9 顆驗收環境鍵，維持畫面克制；點右上天象鈕可展開調試。
+## 只在 DEV 模式建立驗收環境鍵。
 var _env_drawer_open := false
 
 const SEASON_COLORS := {
@@ -106,10 +106,10 @@ const SEASON_COLORS := {
 }
 
 
-func setup(player: Player, rig: CameraRig, tod: TimeOfDay) -> void:
+func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_player = player
 	_rig = rig
-	_tod = tod
+	_dev_time = dev_time
 	_font = ThemeDB.fallback_font
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -122,8 +122,9 @@ func setup(player: Player, rig: CameraRig, tod: TimeOfDay) -> void:
 	_player.notice.connect(_say)
 	_player.casting_changed.connect(_canvas.queue_redraw)
 	_player.knowledge.changed.connect(_canvas.queue_redraw)
-	_tod.changed.connect(_canvas.queue_redraw.unbind(1))
-	_tod.weather_changed.connect(_canvas.queue_redraw.unbind(1))
+	if _dev_time != null:
+		_dev_time.changed.connect(_canvas.queue_redraw.unbind(1))
+		_dev_time.weather_changed.connect(_canvas.queue_redraw.unbind(1))
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -148,6 +149,16 @@ func _layout() -> void:
 	for i in 3:
 		_widgets.append({"kind": "quick", "c": aim_c + Vector2((i - 1) * 118.0, -352.0 + absf(i - 1) * 22.0), "r": 40.0, "slot": i})
 	_widgets.append({"kind": "settings", "c": Vector2(58, 58), "r": 28.0})
+	if _dev_time != null:
+		_add_environment_widgets(size)
+	# 搖桿的擴大命中區要排在實際按鍵之後，避免吃掉融合鍵靠內側的點按。
+	_widgets.append({"kind": "move", "c": move_c, "r": 135.0, "v": Vector2.ZERO})
+	_widgets.append({"kind": "aim", "c": aim_c, "r": 125.0, "v": Vector2.ZERO})
+	_update_interact_widget()
+	_canvas.queue_redraw()
+
+
+func _add_environment_widgets(size: Vector2) -> void:
 	_widgets.append({"kind": "env_toggle", "c": Vector2(size.x - 58.0, 58.0), "r": 28.0})
 	var hide_env := not _env_drawer_open
 	for i in TimeOfDay.ORDER.size():
@@ -157,11 +168,6 @@ func _layout() -> void:
 	if _supports_seasons:
 		for i in SceneDef.SEASONS.size():
 			_widgets.append({"kind": "season", "c": Vector2(size.x - 122.0 - (3 - i) * 60.0, 122.0), "r": 25.0, "season": SceneDef.SEASONS[i], "hidden": hide_env})
-	# 搖桿的擴大命中區要排在實際按鍵之後，避免吃掉融合鍵靠內側的點按。
-	_widgets.append({"kind": "move", "c": move_c, "r": 135.0, "v": Vector2.ZERO})
-	_widgets.append({"kind": "aim", "c": aim_c, "r": 125.0, "v": Vector2.ZERO})
-	_update_interact_widget()
-	_canvas.queue_redraw()
 
 
 func set_environment_state(supports_seasons: bool, season_name: String, outdoor: bool) -> void:
@@ -327,7 +333,7 @@ func _release(index: int, pos: Vector2) -> void:
 			_env_drawer_open = not _env_drawer_open
 			_layout()
 		"time":
-			_tod.set_time(w["time"])
+			_dev_time.set_time(w["time"])
 		"season":
 			season_requested.emit(w["season"])
 		"weather":
@@ -377,16 +383,16 @@ func _draw_hud() -> void:
 			"env_toggle":
 				_draw_env_toggle(w)
 			"time":
-				var on: bool = _tod.current == w["time"]
+				var on: bool = _dev_time.current == w["time"]
 				_draw_button(w, Color("#e8b95c") if on else Color("#4b4059"), TimeOfDay.LABELS[w["time"]], 20, on)
 			"season":
 				var s: String = w["season"]
 				var on: bool = _season == s
 				_draw_button(w, SEASON_COLORS[s] if on else Color("#453d54"), SceneDef.SEASON_LABELS[s], 19, on)
 			"weather":
-				var rain_on: bool = _tod.weather == "rain"
-				var weather_color := Color("#8fb6d6") if _tod.is_snowing() else Color("#5fb0f6")
-				_draw_button(w, weather_color if rain_on else Color("#453d54"), _tod.weather_label(), 19, rain_on)
+				var rain_on: bool = _dev_time.weather == "rain"
+				var weather_color := Color("#8fb6d6") if _dev_time.is_snowing() else Color("#5fb0f6")
+				_draw_button(w, weather_color if rain_on else Color("#453d54"), _dev_time.weather_label(), 19, rain_on)
 			"interact":
 				_draw_tablet(w, _interaction, INTERACTION_LABELS[_interaction])
 	if _toast_time > 0.0:

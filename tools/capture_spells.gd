@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --fixed-fps 60 --path . --script res://tools/capture_spells.gd -- --scene=market --time=dusk --nohud
+## godot --fixed-fps 60 --path . --script res://tools/capture_spells.gd -- --dev --scene=market --time=dusk --nohud
 ## 加 --write-movie test_output/town_spells.avi 可錄製連續施法。
 ## 固定時間步，使用真正的元素佇列、施放流程與遊戲鏡頭。
 
