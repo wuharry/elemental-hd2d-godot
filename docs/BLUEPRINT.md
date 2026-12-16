@@ -99,8 +99,8 @@ godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫�
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
-godot --headless --path . --script res://tests/river_route_test.gd # 十三區出口與地圖邊界，含開通後的四個端點
-godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
+godot --headless --path . --script res://tests/river_route_test.gd # 十六區出口、橋心與地圖邊界，含開通後的四個端點
+godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區、水巷、風峽與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
 godot --headless --path . --script res://tests/style_test.gd      # 場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
 godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後幾何與材質資料
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換

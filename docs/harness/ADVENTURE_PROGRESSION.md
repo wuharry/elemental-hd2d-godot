@@ -124,6 +124,16 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 
 從森林進瀑谷時，`entry_directions["go_forest"]` 讓角色沿北口土路往南 2.65 m，避開瀑布西崖的視線死角。入口對照用 `bash tools/capture.sh --scene=forest --season=winter --pos=12.92,21.18 --shots=day,dusk --tag=forest_gate_in --nohud`，再換成 `--scene=falls --pos=-13,-12.95 --tag=falls_gate_center`。回村門的春景用 `--scene=forest --pos=7,-8.5 --season=spring` 對照 `--scene=village --pos=-34.7,2.1 --season=spring`。執行 `tests/river_seasons_test.gd` 確認往返時延續天氣與季節、原地換季時保留訓練進度。
 
+### 染坊環線
+
+| 場景 | 活動範圍 | 過渡與地標 |
+| --- | --- | --- |
+| 風染水巷 `dye_quay` | 44 × 30 m | 市集門外先看見菱紋布。中橋對著水車，南邊卸貨橋可繞回。東口岩柱上露出第一座風輪。 |
+| 銅羽風峽 `wind_gorge` | 46 × 30 m | 西岸保留曬布架。中央風輪立在兩橋之間，水面落在橋下 5.1 m。東岸看得見跨過花門的垂根。 |
+| 垂燈根窟 `root_hollow` | 34 × 26 m | 西口藍晶、橋面天光、東北角銅齒輪與排水管。石橋兩側都能繞池。東牆上半只投影，避免斜視角擋住角色。 |
+
+水巷和風峽跟村莊同步四季與天氣，根窟使用室內天光。改動根窟時，另拍 `--pos=-13,0` 和 `--pos=10.5,-9`，檢查前景垂根與東牆會不會蓋住回程中的角色。拍刺客庭院的總表圖要加 `--physical` 才能進入。
+
 ## 5. 驗收標準
 
 1. `style_test.gd`、`adventure_route_test.gd`、`water_reflection_test.gd`、`season_weather_lighting_test.gd`、`hud_input_test.gd`、`mesh_batch_test.gd`、`run_tests.gd` 全數 `0 FAIL`。
