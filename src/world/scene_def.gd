@@ -22,6 +22,8 @@ var world_size := 96.0
 var player_start := Vector3.ZERO
 ## 玩家可站立並觸發互動的位置（XZ，公尺），也供場景擺件與傳送落點共用。
 var interactions: Dictionary = {}
+## 狹窄入口可指定沿路往場內的方向，其他入口預設朝出生點。
+var entry_directions: Dictionary[String, Vector2] = {}
 ## 元素 ID → 祭壇前的可互動站位（XZ）。
 var element_altars: Dictionary[int, Vector2] = {}
 ## 訓練場資料；由 SpellRuntime 建立有狀態的木樁與控制台。

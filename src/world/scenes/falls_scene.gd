@@ -10,6 +10,8 @@ func _init() -> void:
 	play_half = Vector2(25, 17)
 	player_start = Vector3(3.0, 0, -0.3)
 	interactions = {"go_forest": Vector2(-13, -15.6), "go_plaza": Vector2(23.6, 1)}
+	# 沿林道正中進入，避免斜向出生點走入瀑布西崖的鏡頭死角。
+	entry_directions["go_forest"] = Vector2.DOWN
 	bridges = [Rect2(-4, -2, 8, 4), Rect2(-4, 9, 8, 2)]
 	paths = [
 		{"pts": [Vector2(-13, -24), Vector2(-13, -7), Vector2(-9, 0), Vector2(6, 0), Vector2(16, 1), Vector2(32, 1)], "width": 2.6},
@@ -28,7 +30,7 @@ func is_void(p: Vector2) -> bool:
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	var snowy := season == "winter"
-	TownPieces.street_gate(w, "go_forest", 0, Color("#419b9b"))
+	TownPieces.falls_trail(w, "go_forest")
 	TownPieces.street_gate(w, "go_plaza", 90, Color("#419b9b"))
 	w.add_child(SetPieces.water_fill(CHANNEL, -0.4, Vector2(0, 0.65)))
 	w.place(SetPieces.waterfall(6, 6.8, ground["base"]), Vector2(0, -11.65), 0, -0.42)
@@ -58,7 +60,8 @@ func populate(w: GameWorld) -> void:
 				continue
 			season_tree(w, p, 1.2, Color("#aaddbd"), i % 2 == 0)
 			w.place(SetPieces.mushrooms(64 + i, true), p + Vector2(0.8, 0.5))
-	for p in [Vector2(-8, -5), Vector2(-8, 5), Vector2(14, 6), Vector2(8, -11), Vector2(-16, -10), Vector2(17, 11), Vector2(-18, 13)]:
+	# 西北岸的樹靠近水邊，讓開北口落點到鏡頭之間的視線。
+	for p in [Vector2(-6.15, -4.8), Vector2(-8, 5), Vector2(14, 6), Vector2(8, -11), Vector2(-16, -10), Vector2(17, 11), Vector2(-18, 13)]:
 		season_tree(w, p, 1.25, Color("#b7e1ae"))
 		butterfly_home(w, p, 1.0)
 	for i in 12:
