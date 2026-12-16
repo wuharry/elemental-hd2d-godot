@@ -102,8 +102,18 @@ func _run() -> void:
 	await _arrival_checks(main, "sewer", "go_village")
 	await _use(main, "go_village")
 	await _arrival_checks(main, "village", "go_sewer")
-	# 兩座橋與林地捷徑都要能雙向往返。
-	var loop := ["village", "market", "plaza", "village", "plaza", "falls", "forest", "falls", "plaza", "market", "village"]
+	# 法師雙向往返，影武者從石井反向穿過根窟回到市集。
+	await _walk_loop(main, [
+		"village", "market", "plaza", "village", "plaza", "falls", "forest", "falls", "plaza", "market",
+		"dye_quay", "wind_gorge", "root_hollow", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "village",
+	])
+	main.player.set_physical_enabled(true)
+	await _walk_loop(main, ["village", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "village"])
+	print("adventure route: %d passed, %d failed" % [_passed, _failed])
+	quit(1 if _failed > 0 else 0)
+
+
+func _walk_loop(main: Node, loop: Array) -> void:
 	for i in range(1, loop.size()):
 		var action: String = "go_" + loop[i]
 		if not main.world.def.interactions.has(action):
@@ -112,5 +122,3 @@ func _run() -> void:
 		await _use(main, action)
 		_check(main._nearest_interaction() == "", "抵達 %s 已離開互動範圍" % loop[i])
 		await _arrival_checks(main, loop[i], "go_" + loop[i - 1])
-	print("adventure route: %d passed, %d failed" % [_passed, _failed])
-	quit(1 if _failed > 0 else 0)

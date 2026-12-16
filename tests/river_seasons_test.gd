@@ -1,5 +1,5 @@
 extends SceneTree
-## 沿村莊、市集、廣場、瀑谷、森林實際換區，經祭壇回村。逐季檢查天氣、碰撞及訓練狀態。
+## 從市集繞進風峽再折返，經廣場、瀑谷、森林與祭壇回村。逐季檢查天氣、碰撞及訓練狀態。
 ## godot --headless --path . --script res://tests/river_seasons_test.gd
 
 var main: Node
@@ -56,7 +56,7 @@ func _run() -> void:
 	main.set_season("spring")
 	tod.set_time("dusk", true)
 	tod.set_weather("rain", true)
-	for id: String in ["market", "plaza", "falls", "forest"]:
+	for id: String in ["market", "dye_quay", "wind_gorge", "dye_quay", "market", "plaza", "falls", "forest"]:
 		var incoming: String = main.current_season
 		if not await _cross(id):
 			break
@@ -86,7 +86,7 @@ func _run() -> void:
 					label + " DEV 天象鈕同步")
 			_check(def.ground["base"] == village.ground["base"] and def.grass_atlas == village.grass_atlas
 				and def.flower_atlas == village.flower_atlas and def.ambient == village.ambient, label + " 植被與天氣同步")
-			_check(def.ground["path"] == ("dirt" if id in ["falls", "forest"] else "cobble"), label + " 保留道路材質")
+			_check(def.ground["path"] == ("dirt" if id in ["falls", "forest", "wind_gorge"] else "cobble"), label + " 保留道路材質")
 			if id == "forest":
 				_check(def.ground["path_roughness"] == 1.0 and def.bridges.size() == 2, label + " 森林雙橋與土路")
 				_check(runtime == main.spell_runtime and runtime.turret_mode == Elements.Type.FIRE

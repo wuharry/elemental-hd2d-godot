@@ -1,5 +1,5 @@
 extends SceneTree
-## 每半公尺用主角碰撞形狀掃描十三區。鎖住與開通後的捷徑都須走得到。
+## 每半公尺用主角碰撞形狀掃描所有區域。鎖住與開通後的捷徑都須走得到。
 var failures := 0
 
 
@@ -40,6 +40,8 @@ func _check_routes(def: SceneDef, player: Player) -> void:
 		if action.begins_with("go_") or action.begins_with("unlock_") or action in ["to_altar", "to_village", "mage_workshop", "shadow_court"]:
 			pending[action] = def.interactions[action]
 	var start := Vector2(def.player_start.x, def.player_start.z)
+	for bridge: Rect2 in def.bridges:
+		pending[str(bridge)] = bridge.get_center()
 	var seen := {Vector2i.ZERO: true}
 	var todo: Array[Vector2i] = [Vector2i.ZERO]
 	var index := 0
