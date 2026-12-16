@@ -32,7 +32,7 @@
 
 ### 進度與分區
 
-- [WorldRoutes](../../src/world/world_routes.gd) 保存 `sluice` 和 `lift`。開通當下寫入玩家的 [MageProfile](../../src/player/mage_profile.gd) 第 3 版。第 1、2 版載入時預設兩條皆關閉，第 2 版外觀繼續沿用。DEV、截圖及腳本不讀寫正式進度。
+- [WorldRoutes](../../src/world/world_routes.gd) 保存 `sluice` 和 `lift`。開通當下寫入玩家的 [MageProfile](../../src/player/mage_profile.gd) 第 4 版。第 3 版已開通的路線隨職業選擇保留。第 1、2 版載入時預設兩條皆關閉，第 2 版外觀繼續沿用。DEV、截圖及腳本不讀寫正式進度。
 - 換季、跨區、重開遊戲都保留開通狀態。臨時元素效果與捷徑分離。各區自由行走平面仍為 `y = 0`，井道、谷地、階梯與過場表現高度。井口與崖邊保留防墜碰撞。
 - [環境演出](../../src/world/shortcut_machine.gd)在廣場與地下城各播兩聲鐘。地下的音高與音量較低。關閉音效仍可看銅鏈、閘輪與菱形燈。
 

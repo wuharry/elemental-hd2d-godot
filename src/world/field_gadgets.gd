@@ -9,6 +9,10 @@ const GLASS := preload("res://assets/audio/impactGlass_medium_000.ogg")
 const PUFF := preload("res://assets/audio/cloth2.ogg")
 const STEPS := [preload("res://assets/audio/footstep01.ogg"), preload("res://assets/audio/footstep04.ogg")]
 const THROW_TIME := 0.34
+const STAR_DAMAGE := 12.0
+const BLEED_CHANCE := 0.15
+const HIT_RADIUS := 0.52
+const IMPACT := preload("res://assets/audio/impactPunch_medium_000.ogg")
 
 var _world: SpellRuntime
 var _player: Player
@@ -86,12 +90,18 @@ func _footsteps(delta: float) -> void:
 ## 發條鼠可拖曳瞄準，輕點往面向投出。煙幕瓶預設在腳下，拖曳可投向指定位置。
 func _landing() -> Vector3:
 	var offset := _kit.aim
-	if offset.is_zero_approx() and _kit.selected == Item.MOUSE:
+	if offset.is_zero_approx() and _kit.selected != Item.SMOKE:
 		offset = _player.aim_dir
 	var start := _player.global_position + Vector3.UP * 0.75
 	var end := start + offset.limit_length(1.0) * FieldKit.REACH
 	if not offset.is_zero_approx():
-		var hit := _world._trace(start, end, _world._perception_exclusions())
+		var excluded := _world._perception_exclusions()
+		# 直線道具沿途才判定命中，預覽不要被木樁或石化敵人提前截短。
+		if _kit.selected >= Item.STAR:
+			for actor in _world._combat_actors():
+				if actor is TrainingTarget or actor.combat_state.has_status("petrified"):
+					excluded.append(actor.get_rid())
+		var hit := _world._trace(start, end, excluded)
 		if not hit.is_empty():
 			var distance := maxf(0.0, start.distance_to(hit.position) - 0.36)
 			end = start + offset.normalized() * distance
@@ -101,9 +111,9 @@ func _landing() -> Vector3:
 		return Vector3.INF
 	if terrain.is_void(p) and not terrain.on_bridge(p):
 		return Vector3.INF
-	if _kit.selected == Item.MOUSE and end.distance_to(start) < 0.55:
+	if _kit.selected != Item.SMOKE and end.distance_to(start) < 0.55:
 		return Vector3.INF
-	return Vector3(p.x, 0.04, p.y)
+	return Vector3(p.x, 0.75 if _kit.selected >= Item.STAR else 0.04, p.y)
 
 
 func _throw() -> void:
@@ -116,7 +126,7 @@ func _throw() -> void:
 	var sprite := Sprite3D.new()
 	sprite.texture = ICONS
 	sprite.region_enabled = true
-	sprite.region_rect = Rect2((7 + item) * 19, 0, 19, 19)
+	sprite.region_rect = Rect2(FieldKit.MARKS[item] * 19, 0, 19, 19)
 	sprite.pixel_size = 1.0 / 32.0
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -124,6 +134,14 @@ func _throw() -> void:
 	add_child(sprite)
 	var start := _player.global_position + Vector3.UP * 0.95
 	var duration := 0.12 if start.distance_to(end) < 1.0 else THROW_TIME
+	if item >= Item.STAR:
+		start.y = end.y
+		duration = start.distance_to(end) / 13.0
+		_player.physical.sneaking = false
+		if _player.physical.ambush:
+			_player.physical.clear_window()
+		_play(_item_sound, CLICK, -14.0, 1.4)
+	sprite.global_position = start
 	_throws.append({"item": item, "sprite": sprite, "age": 0.0, "landed": false, "duration": duration, "start": start, "end": end})
 
 
@@ -133,6 +151,17 @@ func _tick_throw(i: int, delta: float) -> void:
 	var end: Vector3 = item.end
 	item.age += delta
 	var t: float = item.age / item.duration
+	if item.item >= Item.STAR:
+		var next: Vector3 = item.start.lerp(end, minf(t, 1.0))
+		var target := _first_target(sprite.global_position, next)
+		sprite.global_position = next
+		if target:
+			_hit(target, item.item, item.start.direction_to(end))
+		elif t < 1.0:
+			return
+		sprite.queue_free()
+		_throws.remove_at(i)
+		return
 	if t < 1.0:
 		var arc := 1.05 if item.duration == THROW_TIME else 0.12
 		sprite.global_position = item.start.lerp(end, t) + Vector3.UP * (0.25 * t + 4.0 * t * (1.0 - t) * arc)
@@ -158,3 +187,43 @@ func _tick_throw(i: int, delta: float) -> void:
 		return
 	sprite.queue_free()
 	_throws.remove_at(i)
+
+
+# 沿本物理幀實際飛過的線段掃描，終點已被場景牆截斷。只結算第一個接觸的目標。
+func _first_target(a: Vector3, b: Vector3) -> Node3D:
+	var nearest: Node3D
+	var distance := INF
+	for actor in _world._combat_actors():
+		if actor is ElementalEnemy and not actor.active():
+			continue
+		var at := actor.global_position
+		at.y = a.y
+		var point := Geometry3D.get_closest_point_to_segment(at, a, b)
+		if point.distance_to(at) <= HIT_RADIUS and a.distance_squared_to(at) < distance:
+			nearest = actor
+			distance = a.distance_squared_to(at)
+	return nearest
+
+
+func _hit(target: Node3D, item: int, direction: Vector3) -> void:
+	var state: CombatState = target.combat_state
+	var at := target.global_position + Vector3.UP * 0.74
+	match item:
+		Item.STAR:
+			state.statuses["halted"] = 0.3
+			if randf() < BLEED_CHANCE:
+				state.statuses["bleeding"] = 3.0
+			if target is ElementalEnemy:
+				target.take_physical(STAR_DAMAGE, direction)
+			else:
+				target.take_physical(STAR_DAMAGE)
+		Item.POISON:
+			state.statuses["poisoned"] = CombatState.PROTOTYPE_BALANCE.poisoned_seconds
+		Item.SLEEP:
+			state.statuses.erase("confused")
+			state.statuses["sleep"] = 4.0
+		Item.CONFUSE:
+			state.statuses.erase("sleep")
+			state.statuses["confused"] = 3.0
+	_play(_item_sound, IMPACT, -12.0, 1.3)
+	_world.fx.decal(SpellFx.Shape.RING, at, 0.38, 9, 12, Color("#ffdf90"), Color(1, 0.8, 0.5, 0))

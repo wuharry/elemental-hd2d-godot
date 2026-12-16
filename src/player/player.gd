@@ -48,6 +48,7 @@ var combat_state := CombatState.new()
 var physical := PhysicalCombat.new()
 var kit := FieldKit.new()
 var physical_enabled := false
+var job_locked := false
 var physical_step_allowed: Callable
 var _orbit: Node3D
 var _previous_weapon: WeaponAppearance
@@ -179,9 +180,16 @@ func equip_outfit(selection: Dictionary) -> bool:
 	return true
 
 
-## 供職業選單接入。僅替換戰鬥操作和持物，保留紙娃娃與法師的配裝、佇列及熟練。
+## 僅在讀取存檔、或首次選職業成功寫入後鎖定。舊檔仍可選一次。
+func restore_job(physical_job: bool, confirmed: bool) -> void:
+	job_locked = false
+	set_physical_enabled(physical_job)
+	job_locked = confirmed
+
+
+## DEV 和截圖用。正式存檔已確認的職業不能切換。
 func set_physical_enabled(enabled: bool) -> void:
-	if physical_enabled == enabled:
+	if job_locked or physical_enabled == enabled:
 		return
 	physical_enabled = enabled
 	cancel_physical()
@@ -212,14 +220,19 @@ func toggle_sneak() -> void:
 func begin_item(item: int, source: String) -> bool:
 	if not can_use_kit():
 		return false
-	if item in [FieldKit.Item.MOUSE, FieldKit.Item.SMOKE] and kit.stock[item] == 0:
+	if item not in kit.owned:
+		notice.emit("在森林刺客庭向黑市商人購買")
+		return false
+	if kit.stock[item] == 0:
 		notice.emit("%s已用完，回村補充" % FieldKit.NAMES[item])
 		return false
 	return kit.begin(item, source)
 
 
 func request_physical(action: int, confirmation := 0) -> bool:
-	if not physical_enabled or combat_state.health <= 0.0:
+	if not physical_enabled and (action != Action.HEAVY or has_prepared_spell() or confirmation != 0):
+		return false
+	if combat_state.health <= 0.0:
 		return false
 	if combat_state.is_immobilized():
 		if combat_state.has_status("petrified"):
@@ -236,7 +249,7 @@ func request_physical(action: int, confirmation := 0) -> bool:
 
 
 func replace_element(slot: int, element: int) -> void:
-	if slot < 0 or slot >= loadout.size() or not Elements.SELECTABLE.has(element) or loadout.has(element):
+	if physical_enabled or slot < 0 or slot >= loadout.size() or not Elements.SELECTABLE.has(element) or loadout.has(element):
 		return
 	cancel_element_holds()
 	loadout[slot] = element
@@ -282,7 +295,7 @@ func _physics_process(delta: float) -> void:
 			move_speed *= 0.5
 	if physical.sneaking:
 		move_speed *= PhysicalCombat.SNEAK_SPEED
-	var attacking := physical_enabled and physical.action != PhysicalCombat.IDLE
+	var attacking := physical.action != PhysicalCombat.IDLE
 	if attacking:
 		aim_dir = physical.direction
 		if physical.action in [Action.RUSH, Action.DODGE]:
@@ -301,7 +314,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		move_and_slide()
 
-	if physical_enabled and physical.advance(delta):
+	if physical.advance(delta):
 		physical_impact.emit()
 	if attacking:
 		aim_dir = physical.direction
@@ -353,7 +366,7 @@ func _refresh_sprite() -> void:
 	var mirrored := sprite.flip_h != (facing == Facing.BACK)
 	sprite.offset.x = BODY_OFFSET_X if mirrored else -BODY_OFFSET_X
 	var column := CharacterAnimation.frame_at(_animation_time, _was_moving, walk_fps, idle_period)
-	if physical_enabled and physical.action != PhysicalCombat.IDLE:
+	if physical.action != PhysicalCombat.IDLE:
 		column = CharacterAnimation.combat_column(physical)
 	sprite.frame_coords = Vector2i(column, facing)
 	var pose := CharacterAnimation.pose(facing, column)
@@ -381,8 +394,8 @@ func _refresh_sprite() -> void:
 			mat.set_shader_parameter("bounce_color", bounce_col)
 			mat.set_shader_parameter("wet_amount", wet)
 	weapon.pose(pose, mirrored, PIXEL, _stretch, camera_yaw, camera_ray * LAYER_DEPTH, _t)
-	if physical_enabled:
-		weapon.swing(-1.28 if physical.sneaking else CharacterAnimation.blade_angle(physical), mirrored, pose)
+	# 重擊中斷時也要把法杖轉回握點。
+	weapon.swing(-1.28 if physical.sneaking else CharacterAnimation.blade_angle(physical), mirrored, pose)
 
 
 func _apply_pitch_compensation() -> void:
@@ -407,9 +420,19 @@ func equip_weapon(appearance: WeaponAppearance) -> void:
 		_refresh_sprite()
 
 
+## 法師空手動佇列且未選快捷時，以既有重擊代替施法。
+func mage_primary() -> void:
+	if physical_enabled:
+		return
+	if has_prepared_spell():
+		cast_queue(aim_dir)
+	else:
+		request_physical(Action.HEAVY)
+
+
 ## 把目前佇列放出去（清空佇列）。direction 是水平世界方向。
 func cast_queue(direction: Vector3) -> void:
-	if physical_enabled or combat_state.health <= 0.0:
+	if physical_enabled or physical.action != PhysicalCombat.IDLE or combat_state.health <= 0.0:
 		return
 	var spell: Dictionary
 	if armed_shortcut >= 0:

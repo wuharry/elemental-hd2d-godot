@@ -310,7 +310,7 @@ func _game_input() -> void:
 	player.cast_queue(Vector3.RIGHT)
 	check(player.queue.slots == [Elements.Type.WATER] and player.outfit == outfit, "保留法師佇列與造型")
 	player.set_physical_enabled(false)
-	check(player.equipped_weapon == original and player.has_prepared_spell() and main.spell_runtime.melee == null, "切回法師還原持物和施法")
+	check(player.equipped_weapon == original and player.has_prepared_spell() and main.spell_runtime.melee._gadgets == null, "切回法師還原持物和施法")
 	_key(KEY_2)
 	check(player.queue.slots == [Elements.Type.WATER, Elements.Type.FIRE], "還原鍵盤元素操作")
 	main.free()

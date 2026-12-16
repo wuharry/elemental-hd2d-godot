@@ -1,6 +1,6 @@
 class_name PhysicalRuntime
 extends Node3D
-## 只在使用物理職業時建立，與法師共用遭遇、訓練標的、地形與鏡頭回饋。
+## 兩職業共用近戰判定與鏡頭回饋，刺殺、處決和道具僅供影行者使用。
 const Action := PhysicalCombat.Action
 const TRAILS := preload("res://assets/fx/physical.png")
 const SWING := preload("res://assets/audio/swing.wav")
@@ -9,7 +9,7 @@ const LIGHT := preload("res://assets/audio/impactPunch_medium_000.ogg")
 const HEAVY := preload("res://assets/audio/impactPunch_heavy_000.ogg")
 const ARMOR := preload("res://assets/audio/impactPlate_medium_001.ogg")
 
-var _gadgets := FieldGadgets.new()
+var _gadgets: FieldGadgets
 var _world: SpellRuntime
 var _player: Player
 var _combat: PhysicalCombat
@@ -23,8 +23,10 @@ func setup(world: SpellRuntime) -> void:
 	_world = world
 	_player = world.player
 	_combat = _player.physical
-	add_child(_gadgets)
-	_gadgets.setup(world)
+	if _player.physical_enabled:
+		_gadgets = FieldGadgets.new()
+		add_child(_gadgets)
+		_gadgets.setup(world)
 	_player.physical_impact.connect(_strike)
 	_player.physical_step_allowed = _can_step
 	_trail.texture = TRAILS
@@ -54,6 +56,8 @@ func _physics_process(delta: float) -> void:
 		if _trail.visible:
 			_trail.frame_coords = Vector2i(int(_age * 8.0 / 0.24), _trail.frame_coords.y)
 			_trail.modulate.a = clampf((0.24 - _age) / 0.09, 0.0, 1.0)
+	if not _player.physical_enabled:
+		return
 	if _combat.sneaking and _combat.window_left <= 0.0:
 		_find_ambush()
 		return
@@ -131,6 +135,8 @@ func _victims() -> Array[Node3D]:
 
 func _strike() -> void:
 	var action := _combat.action
+	if not _player.physical_enabled and action != Action.HEAVY:
+		return
 	var origin := _player.global_position
 	var strong := action in [Action.HEAVY, Action.EXECUTE] or _combat.combo == 3
 	var ambush := _combat.ambush
@@ -162,9 +168,9 @@ func _strike() -> void:
 			if ambush:
 				damage = actor.ambush_damage()
 			actor.take_physical(damage, _combat.direction, ambush)
-			if action == Action.HEAVY and actor.can_execute():
+			if _player.physical_enabled and action == Action.HEAVY and actor.can_execute():
 				_combat.offer_execution(actor.get_instance_id())
-			elif not _combat.hint_shown and _combat.cooldowns[Action.HEAVY] == 0.0 and actor.can_setup_execution():
+			elif _player.physical_enabled and not _combat.hint_shown and _combat.cooldowns[Action.HEAVY] == 0.0 and actor.can_setup_execution():
 				_combat.hint_shown = true
 				_player.notice.emit("用重擊壓低血量，再按普攻處決")
 		else:

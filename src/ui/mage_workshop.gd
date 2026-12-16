@@ -391,7 +391,7 @@ func _build_brass_footer(parent: VBoxContainer) -> void:
 		_label(tips, "突進斬接近，迴旋斬解圍，閃避拉開距離。", 18, Color("#f2e6cf"))
 		_label(tips, "重擊讓普通怪殘血時，靠近再按普攻處決。", 18, Color("#f2e6cf"))
 		_label(tips, "潛行繞到未起疑的敵人背後，按普攻刺殺。", 18, COL_GOLD_HI)
-		_label(tips, "發條鼠引路，煙幕瓶遮蔽視線。回村補滿。", 18, Color("#f2e6cf"))
+		_label(tips, "森林刺客庭有手裡劍和飛鏢。回村補滿腰帶。", 18, Color("#f2e6cf"))
 		_label(tips, "拖曳道具瞄準，拉回取消。輕點煙幕落腳下。", 18, Color("#f2e6cf"))
 	else:
 		_build_shield_options(row)
@@ -482,6 +482,9 @@ func _build_shield_options(row: HBoxContainer) -> void:
 		_style_preset_pills()
 		settings_changed.emit())
 	shield_col.add_child(_hold_slider)
+	if _settings_only:
+		var key := "輕點右搖桿" if OS.has_feature("mobile") else "按空白鍵或輕點右搖桿"
+		_label(shield_col, "未備法術時，%s可重擊。" % key, 19, COL_GOLD_HI)
 
 
 # ---------- 狀態刷新 ----------

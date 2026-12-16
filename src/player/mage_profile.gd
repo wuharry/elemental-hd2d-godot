@@ -1,9 +1,11 @@
 class_name MageProfile
 extends RefCounted
-## 儲存法術知識、工坊綁定、輸入設定、外觀 ID 與捷徑；測試及截圖不使用玩家存檔。
+## 儲存法術知識、工坊綁定、輸入設定、外觀 ID、捷徑與職業；測試及截圖不使用玩家存檔。
 
 const PATH := "user://mage_profile.json"
-const VERSION := 3
+const VERSION := 4
+const MAGE := "mage"
+const SHADOW := "shadow"
 const MAX_BYTES := 131072
 
 
@@ -18,7 +20,16 @@ static func restore(player: Player, path: String = PATH) -> bool:
 		return false
 	var data: Variant = parser.data
 	# JSON 數字會以 float 載入。Array.has 嚴格比對型別，這裡用數值比較。
-	if not data is Dictionary or (data.get("version") != 1 and data.get("version") != 2 and data.get("version") != VERSION):
+	if not data is Dictionary:
+		return false
+	var version: Variant = data.get("version")
+	if not (version is int or version is float):
+		return false
+	if version != 1 and version != 2 and version != 3 and version != VERSION:
+		return false
+	# 第 4 版必有已確認的職業，缺漏或未知值不可當成新角色覆寫。
+	var job: Variant = data.get("job") if version == VERSION else null
+	if version == VERSION and (not job is String or job not in [MAGE, SHADOW]):
 		return false
 	var knowledge: Variant = data.get("knowledge", {})
 	if not knowledge is Dictionary or not player.knowledge.import_data(knowledge):
@@ -27,14 +38,45 @@ static func restore(player: Player, path: String = PATH) -> bool:
 	if hold is float or hold is int:
 		player.shield_hold_seconds = float(hold)
 	# 舊檔沿用 B 版。未知的部位 ID 只回退該格，不捨棄已學法術。
-	player.routes.restore(data.get("routes") if data.version == VERSION else null)
-	var outfit: Variant = data.get("outfit") if data.version != 1 else null
-	return player.equip_outfit(outfit if outfit is Dictionary else {})
+	player.routes.restore(data.get("routes") if version >= 3 else null)
+	var outfit: Variant = data.get("outfit") if version >= 2 else null
+	if not player.equip_outfit(outfit if outfit is Dictionary else {}):
+		return false
+	player.restore_job(version == VERSION and job == SHADOW, version == VERSION)
+	player.kit.restore(data.get("belt") if player.physical_enabled else null)
+	return true
+
+
+## 影行者的新手裝只給全新角色。舊版玩家即使穿著初始法袍也保留自己的穿搭。
+static func shadow_outfit(player: Player, path: String) -> Dictionary:
+	return player.outfit if FileAccess.file_exists(path) else Player.PaperDoll.SHADOW_DEFAULT
+
+
+static func choose_job(player: Player, physical: bool, path: String = PATH) -> Error:
+	if player.job_locked:
+		return ERR_ALREADY_IN_USE
+	var outfit := shadow_outfit(player, path) if physical else player.outfit
+	if Player.WARDROBE.textures(outfit).is_empty():
+		return ERR_INVALID_DATA
+	var error := _write(player, path, physical, outfit)
+	if error == OK:
+		player.equip_outfit(outfit)
+		player.restore_job(physical, true)
+	return error
 
 
 static func save(player: Player, path: String = PATH) -> Error:
-	var data := {"version": VERSION, "routes": player.routes.export_data(), "outfit": player.outfit, "shield_hold_seconds": player.shield_hold_seconds,
-		"knowledge": player.knowledge.export_data()}
+	return _write(player, path, player.physical_enabled, player.outfit)
+
+
+static func _write(player: Player, path: String, physical: bool, outfit: Dictionary) -> Error:
+	var data := {
+		"version": VERSION, "job": SHADOW if physical else MAGE,
+		"routes": player.routes.export_data(), "outfit": outfit,
+		"shield_hold_seconds": player.shield_hold_seconds, "knowledge": player.knowledge.export_data(),
+	}
+	if physical:
+		data["belt"] = player.kit.export_data()
 	var encoded := JSON.stringify(data, "\t")
 	if encoded.to_utf8_buffer().size() > MAX_BYTES:
 		return ERR_OUT_OF_MEMORY

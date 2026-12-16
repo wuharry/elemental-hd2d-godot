@@ -34,7 +34,9 @@ var _gate_charging := false
 var current_season := "summer"
 var spell_runtime: Node3D
 var workshop: CanvasLayer
+var court: CanvasLayer
 var wardrobe: CanvasLayer
+var job_menu: CanvasLayer
 var _keyboard_holds: Dictionary = {}
 var _input_altar := -1
 var _save_timer: Timer
@@ -64,7 +66,9 @@ func _ready() -> void:
 
 	player = Player.new()
 	player.position = def.player_start
-	player.set_physical_enabled(args.has("--physical"))
+	if args.has("--physical"):
+		player.set_physical_enabled(true)
+		player.equip_outfit(Player.PaperDoll.SHADOW_DEFAULT)
 	add_child(player)
 	player.style_changed.connect(_cancel_input)
 	player.spell_cast.connect(_on_spell_cast)
@@ -78,6 +82,7 @@ func _ready() -> void:
 	add_child(_save_timer)
 	_save_timer.timeout.connect(_save_profile)
 	player.knowledge.changed.connect(_schedule_save)
+	player.kit.changed.connect(_schedule_save)
 
 	rig = CameraRig.new()
 	rig.target = player
@@ -109,7 +114,10 @@ func _ready() -> void:
 	workshop.closed.connect(_close_workshop)
 	wardrobe = preload("res://src/ui/wardrobe.gd").new()
 	add_child(wardrobe)
-	wardrobe.closed.connect(_close_wardrobe)
+	wardrobe.closed.connect(_close_player_menu)
+	court = preload("res://src/ui/shadow_court.gd").new()
+	add_child(court)
+	court.closed.connect(_close_player_menu)
 
 	if preview_altar:
 		_place_player(def.element_altars[Elements.Type.EARTH])
@@ -125,7 +133,9 @@ func _ready() -> void:
 	_sync_hud_environment()
 	_update_window_title()
 
-	if args.has("--capture"):
+	if _persist_profile and not player.job_locked:
+		_open_job_menu()
+	elif args.has("--capture"):
 		_lock_capture_input()
 		_capture_all.call_deferred()
 
@@ -151,12 +161,16 @@ func _nearest_interaction() -> String:
 	var nearest := ""
 	var distance_limit := INTERACTION_RADIUS * INTERACTION_RADIUS
 	for action: String in world.def.interactions:
+		if player.physical_enabled and action == "rain_book":
+			continue
 		if world.shortcut and world.shortcut.opening and action == "go_" + world.def.shortcut_target:
 			continue
 		var distance := at.distance_squared_to(world.def.interactions[action])
 		if distance <= distance_limit:
 			nearest = action
 			distance_limit = distance
+	if player.physical_enabled and nearest == "mage_workshop":
+		return "shadow_court"
 	return nearest
 
 
@@ -187,12 +201,12 @@ func _nearest_altar() -> int:
 
 func _replace_at_altar(slot: int, element: int) -> void:
 	# 放開按鍵時再確認位置，避免邊走邊按時換成已離開的祭壇元素。
-	if not _gate_charging and _nearest_altar() == element:
+	if element >= 0 and not _gate_charging and _nearest_altar() == element:
 		player.replace_element(slot, element)
 
 
 func interact() -> void:
-	if _gate_charging or wardrobe.is_open() or workshop.is_open():
+	if _gate_charging or job_menu or court.is_open() or wardrobe.is_open() or workshop.is_open():
 		return
 	# 另一根手指可能仍在推搖桿；放開互動鍵時再核對位置。
 	if _nearest_interaction() != _nearby_action:
@@ -218,12 +232,15 @@ func interact() -> void:
 			_travel_through_gate(_nearby_action)
 		"mage_workshop":
 			_open_workshop()
-		"wardrobe":
+		"shadow_court", "wardrobe":
 			_cancel_input()
 			if hud != null:
 				hud.set_process_input(false)
 				hud.hide()
-			wardrobe.open(player)
+			if _nearby_action == "shadow_court":
+				court.open(player)
+			else:
+				wardrobe.open(player)
 		"rain_book":
 			if player.knowledge.unlock_named("rain"):
 				player.notice.emit("習得秘術《降雨》")
@@ -306,10 +323,12 @@ func _place_player(point: Vector2) -> void:
 
 
 func switch_scene(id: String) -> void:
-	if not Scenes.LIST.has(id) or world.def.id == id:
+	if job_menu or not Scenes.LIST.has(id) or world.def.id == id:
 		return
 	if wardrobe.is_open():
 		wardrobe.close()
+	if court.is_open():
+		court.close()
 	_cancel_input()
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
@@ -400,9 +419,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if key.pressed:
 				player.toggle_sneak()
 			return
-		if key.physical_keycode in [KEY_Q, KEY_F]:
-			var item := FieldKit.Item.MOUSE if key.physical_keycode == KEY_Q else FieldKit.Item.SMOKE
-			var owner := "item_%d" % item
+		if key.physical_keycode == KEY_TAB:
+			if key.pressed:
+				player.kit.cycle_needle()
+			return
+		var slot := [KEY_Q, KEY_F, KEY_Z, KEY_X].find(key.physical_keycode)
+		if slot >= 0:
+			var item := player.kit.needle if slot == 3 else slot
+			var owner := "item_%d" % slot
 			if key.pressed:
 				player.begin_item(item, owner)
 			else:
@@ -413,8 +437,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if key.pressed:
 				var confirm := player.physical.prompt_id() if action == PhysicalCombat.Action.ATTACK else 0
 				player.request_physical(action, confirm)
-			return
-		if key.physical_keycode in [KEY_Z, KEY_X]:
 			return
 	if key.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		var slot := int(key.physical_keycode - KEY_1)
@@ -441,7 +463,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_X: player.arm_shortcut(1)
 		KEY_C: player.arm_shortcut(2)
 		KEY_F: player.queue.fuse_last_two()
-		KEY_SPACE: player.cast_queue(player.aim_dir)
+		KEY_SPACE: player.mage_primary()
 		KEY_ESCAPE:
 			_save_profile()
 			get_tree().quit()
@@ -503,7 +525,36 @@ func _setup_combat() -> void:
 			rig.shake(strength))
 
 
+func _open_job_menu(path: String = MageProfile.PATH) -> void:
+	if job_menu or player.job_locked:
+		return
+	_cancel_input()
+	if hud:
+		hud.set_process_input(false)
+		hud.hide()
+	job_menu = preload("res://src/ui/job_menu.gd").new()
+	add_child(job_menu)
+	job_menu.confirmed.connect(_confirm_job.bind(path))
+	job_menu.open(player, MageProfile.shadow_outfit(player, path))
+
+
+func _confirm_job(physical: bool, path: String) -> void:
+	if not job_menu:
+		return
+	if MageProfile.choose_job(player, physical, path) != OK:
+		job_menu.show_save_error()
+		return
+	job_menu.finish()
+	job_menu = null
+	_update_interaction()
+	if hud:
+		hud.show()
+		hud.set_process_input(true)
+
+
 func _open_workshop(settings_only: bool = false) -> void:
+	if job_menu or court.is_open() or (player.physical_enabled and not settings_only):
+		return
 	_cancel_input()
 	if hud != null:
 		hud.set_process_input(false)
@@ -516,7 +567,7 @@ func _close_workshop() -> void:
 	_save_profile()
 
 
-func _close_wardrobe(applied: bool) -> void:
+func _close_player_menu(applied: bool) -> void:
 	if hud != null:
 		hud.show()
 		hud.set_process_input(true)
@@ -546,7 +597,7 @@ func _schedule_save() -> void:
 
 
 func _save_profile() -> void:
-	if _persist_profile and MageProfile.save(player) != OK:
+	if _persist_profile and player.job_locked and MageProfile.save(player) != OK:
 		player.notice.emit("設定儲存失敗；本次遊戲仍可繼續使用")
 
 

@@ -54,6 +54,7 @@ var _turret: StaticBody3D
 var _turret_core: MeshInstance3D
 var _turret_timer := 0.0
 var _book: Node3D
+var _station: Node3D
 var _shield: Node3D
 var _shield_circle: MeshInstance3D
 var _shield_aura: MeshInstance3D
@@ -90,18 +91,6 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 		target.position = Vector3(at.x, 0, at.y)
 		add_child(target)
 		targets.append(target)
-	if _def.interactions.has("mage_workshop"):
-		var bench := TrainingProps.workshop()
-		var p: Vector2 = _def.interactions["mage_workshop"]
-		bench.position = Vector3(p.x - 1.3, 0, p.y - 1.3)
-		add_child(bench)
-	if _def.interactions.has("rain_book"):
-		var lectern := TrainingProps.lectern()
-		var p: Vector2 = _def.interactions["rain_book"]
-		lectern.position = Vector3(p.x, 0, p.y - 0.65)
-		add_child(lectern)
-		_book = lectern.get_node("Spellbook")
-		refresh_book()
 	if _def.training_turret.is_finite():
 		_build_turret()
 	_setup_env_props()
@@ -264,13 +253,34 @@ func _setup_env_props() -> void:
 
 
 func _sync_combat_style() -> void:
-	if player.physical_enabled and melee == null:
-		melee = PhysicalRuntime.new()
-		add_child(melee)
-		melee.setup(self)
-	elif not player.physical_enabled and melee != null:
+	if melee:
 		melee.free()
-		melee = null
+	melee = PhysicalRuntime.new()
+	add_child(melee)
+	melee.setup(self)
+	if _station:
+		_station.free()
+		_book = null
+	if not _def.interactions.has("mage_workshop"):
+		return
+	_station = Node3D.new()
+	add_child(_station)
+	var at: Vector2 = _def.interactions.mage_workshop
+	if player.physical_enabled:
+		var court := TrainingProps.court()
+		court.position = Vector3(at.x, 0, at.y - 1.5)
+		_station.add_child(court)
+		return
+	var bench := TrainingProps.workshop()
+	bench.position = Vector3(at.x - 1.3, 0, at.y - 1.3)
+	_station.add_child(bench)
+	if _def.interactions.has("rain_book"):
+		var lectern := TrainingProps.lectern()
+		var p: Vector2 = _def.interactions.rain_book
+		lectern.position = Vector3(p.x, 0, p.y - 0.65)
+		_station.add_child(lectern)
+		_book = lectern.get_node("Spellbook")
+		refresh_book()
 
 
 func _setup_encounters() -> void:
@@ -313,7 +323,12 @@ func emit_noise(at: Vector3, kind: String) -> void:
 
 
 func _on_enemy_defeated(enemy: ElementalEnemy, by_fall: bool) -> void:
+	if not enemies.has(enemy):
+		return
 	enemies.erase(enemy)
+	if player.physical_enabled:
+		player.kit.earn()
+		feedback.emit("金幣 +%d" % FieldKit.REWARD)
 	if is_instance_valid(enemy):
 		var elem := Elements.Type.STEAM if by_fall else Elements.Type.ARCANE
 		fx.impact(elem, enemy.global_position + Vector3.UP * 0.5, 0.85)

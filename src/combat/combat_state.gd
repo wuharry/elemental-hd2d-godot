@@ -85,7 +85,7 @@ func is_wet_conductive() -> bool:
 
 
 func is_immobilized() -> bool:
-	return has_status("frozen") or has_status("rooted") or has_status("petrified") or has_status("paralyzed")
+	return has_status("frozen") or has_status("rooted") or has_status("petrified") or has_status("paralyzed") or has_status("sleep")
 
 
 func activate_shield(element: int) -> bool:
@@ -194,6 +194,9 @@ func tick(delta: float) -> void:
 		dot_damage += burning_time * float(PROTOTYPE_BALANCE["burning_dps"])
 	var poison_time := minf(delta, _status_seconds("poisoned"))
 	dot_damage += poison_time * float(PROTOTYPE_BALANCE["poisoned_dps"])
+	dot_damage += minf(delta, _status_seconds("bleeding")) * 2.0
+	if dot_damage > 0.0:
+		statuses.erase("sleep")
 	health = maxf(0.0, health - dot_damage)
 
 	var was_frozen := has_status("frozen")

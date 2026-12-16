@@ -13,6 +13,8 @@ const SLOTS := {
 }
 const DEFAULT := {"hair": "bob", "hat": "pointed", "outfit": "robe", "cape": "none",
 	"gloves": "bare", "boots": "leather"}
+const SHADOW_DEFAULT := {"hair": "bob", "hat": "hood", "outfit": "jacket", "cape": "mantle",
+	"gloves": "cuffs", "boots": "leather"}
 const MAX_CACHED := 4
 
 # 每份無損 PNG 橫排顏色、法線、材質。直接保存原始通道，避開材質 A 被當作透明度修邊。

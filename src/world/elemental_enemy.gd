@@ -267,6 +267,12 @@ func step_ai(delta: float, player: Player, now: float, visible: Vector2, fog: bo
 	_body.position.x = 0.0
 
 	var here := Vector2(global_position.x, global_position.z)
+	if combat_state.has_status("confused"):
+		_cancel_charge()
+		awareness.facing = awareness.facing.rotated(2.7 * delta)
+		_body.rotation.y = atan2(awareness.facing.x, awareness.facing.y)
+		_step_move(Vector3(awareness.facing.x, 0, awareness.facing.y), _effective_speed() * 0.45, delta)
+		return
 	var previous := awareness.state
 	var calm := awareness.resting()
 	_attack_cd = maxf(0.0, _attack_cd - delta)
@@ -365,6 +371,9 @@ func _effective_speed() -> float:
 
 
 func _step_move(dir: Vector3, spd: float, delta: float) -> void:
+	# 手裡劍只能制止前進，仍可轉向、示警及出招。
+	if combat_state.has_status("halted"):
+		return
 	var step := dir * spd * delta
 	var next_xz := Vector2(global_position.x + step.x, global_position.z + step.z)
 	# 怪物自己走路不會主動跳崖；只有被玩家法術擊退／冰滑才會掉進裂谷！
@@ -447,6 +456,7 @@ func take_spell(elements: Array[int], damage: float, incoming := Vector3.ZERO) -
 
 func _respond_to_hit(damage: float, incoming: Vector3) -> void:
 	if damage > 0.0:
+		combat_state.statuses.erase("sleep")
 		# 只回頭查看入射方向一公尺處，不洩漏玩家位置。
 		var impact := Vector2(global_position.x, global_position.z)
 		investigate(impact - Vector2(incoming.x, incoming.z).normalized(), _clock)
