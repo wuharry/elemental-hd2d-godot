@@ -35,6 +35,8 @@ const MARKET_GATE := {"water": 0.55}
 const QUAY_GATE := {"water": 0.54, "wind": 0.52}
 const GORGE_GATE := {"wind": 0.48, "air": 0.72, "drips": 0.27}
 const SEWER_GATE := {"air": 0.61, "drips": 0.44}
+const NEXUS_GATE := {"wind": 0.56, "birds": 0.34, "leaves": 0.36}
+const CRYPT_GATE := {"air": 0.82, "drips": 0.58, "water": 0.32}
 const SILENCE := 0.0001
 
 var _voices: Dictionary[String, AudioStreamPlayer] = {}
@@ -86,6 +88,20 @@ func _levels(scene: SceneDef, at: Vector2, sky: TimeOfDay = null) -> Dictionary:
 				scene.element_altars[Elements.Type.EARTH])
 			_gate(mix, at, approach, SHRINE_GATE, 7.5)
 			_gate(mix, at, scene.interactions.go_falls, FALLS_GATE)
+			if scene.interactions.has("go_astral_nexus"):
+				_gate(mix, at, scene.interactions.go_astral_nexus, NEXUS_GATE)
+		"astral_nexus":
+			var hearth := 1.0 - smoothstep(2.5, 13.0, at.length())
+			mix = {"wind": lerpf(0.66, 0.38, hearth), "water": 0.34 * hearth}
+			if scene.interactions.has("go_forest"):
+				_gate(mix, at, scene.interactions.go_forest, NEXUS_GATE)
+		"frost_belfry":
+			var west_rim := 1.0 - smoothstep(4.0, 22.0, at.distance_to(Vector2(-28.0, -4.0)))
+			mix = {"wind": lerpf(0.52, 0.96, west_rim)}
+		"sunken_crypt":
+			mix = {"air": 0.88, "drips": 0.62, "water": 0.45}
+			if scene.interactions.has("go_root_hollow"):
+				_gate(mix, at, scene.interactions.go_root_hollow, CRYPT_GATE)
 		"falls":
 			var pool := at.distance_to(Falls.WATERFALL)
 			var downstream := smoothstep(4.0, 25.0, pool)
@@ -111,6 +127,8 @@ func _levels(scene: SceneDef, at: Vector2, sky: TimeOfDay = null) -> Dictionary:
 			mix.drips = lerpf(1.0, 0.22, smoothstep(4.0, 15.0, at.distance_to(Hollow.DRIP_CENTER)))
 			_gate(mix, at, scene.interactions.go_wind_gorge, GORGE_GATE)
 			_gate(mix, at, scene.interactions.go_sewer, SEWER_GATE)
+			if scene.interactions.has("go_sunken_crypt"):
+				_gate(mix, at, scene.interactions.go_sunken_crypt, CRYPT_GATE)
 		"sewer":
 			_gate(mix, at, scene.interactions.go_root_hollow, SEWER_GATE, 7.5)
 	if scene.id in ["village", "forest", "falls"]:
