@@ -26,6 +26,7 @@ func _run() -> void:
 		var clip: AudioStreamOggVorbis = Mixer.CLIPS[key]
 		_check(clip.loop and clip.loop_offset == 0 and clip.get_length() >= 30, key + " 整段循環")
 	await _check_loop_playback()
+	_check_nature()
 	for i in range(1, ROUTE.size()):
 		var a := Scenes.make(ROUTE[i - 1])
 		var b := Scenes.make(ROUTE[i])
@@ -58,11 +59,63 @@ func _run() -> void:
 	await process_frame
 	_check(mixer._voices.size() == 2 and mixer._voices.has("air") and mixer._voices.has("drips"), "根窟中央只留回聲與水滴")
 	_settle(Scenes.make("village"), Vector3.ZERO)
+	await process_frame
+	_check(mixer._voices.has("birds") and not mixer._voices.has("drips"), "村井出口接回鳥鳴")
+	_settle(Scenes.make("dungeon"), Vector3.ZERO)
 	# 淡出用模擬幀加速，音訊執行緒仍需幾個實際混音週期釋放最後兩段 Ogg。
 	await create_timer(0.25).timeout
-	_check(mixer._voices.is_empty() and mixer.get_child_count() == 0, "離開環線後釋放全部聲道")
+	_check(mixer._voices.is_empty() and mixer.get_child_count() == 0, "離開有環境音的區域後釋放全部聲道")
 	print("route ambience: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
+
+func _check_nature() -> void:
+	var village := Scenes.make("village")
+	var forest := Scenes.make("forest")
+	var falls := Scenes.make("falls")
+	_check_gate(forest, falls)
+	_check_gate(falls, forest)
+	var portal := mixer._levels(village, village.interactions.to_altar)
+	_check(portal == mixer._levels(forest, forest.element_altars[Elements.Type.EARTH]), "西門至土祭壇銜接")
+	_check(portal == mixer._levels(forest, forest.interactions.to_village), "祭壇回西門銜接")
+	_check(mixer._levels(village, Vector2(-3, 2)).water > mixer._levels(village, Vector2(18, 0)).water, "噴泉水聲衰減")
+	_check(mixer._levels(forest, Vector2(-2, 0)).water > mixer._levels(forest, Vector2(-24, 0)).water, "河道旁有溪流")
+	_check(mixer._levels(forest, Vector2(-10, -20)).roar > mixer._levels(forest, Vector2.ZERO).roar, "北崖小瀑布")
+	_check(mixer._levels(falls, Vector2(-5, -9)).roar > mixer._levels(falls, Vector2(0, 10)).roar, "瀑谷下游降低瀑聲")
+
+	var sky := TimeOfDay.new()
+	root.add_child(sky)
+	for id: String in ["village", "forest", "falls"]:
+		var spot := Vector2.ZERO
+		var spring := Scenes.make(id, "spring")
+		var summer := Scenes.make(id, "summer")
+		var autumn := Scenes.make(id, "autumn")
+		var winter := Scenes.make(id, "winter")
+		sky.apply_scene(spring)
+		sky.set_weather("clear", true)
+		sky.set_time("morning", true)
+		var dawn := mixer._levels(spring, spot, sky)
+		_check(dawn.birds > mixer._levels(autumn, spot, sky).birds and dawn.crickets == 0, id + " 春晨鳥鳴")
+		_check(mixer._levels(autumn, spot, sky).leaves > dawn.leaves, id + " 秋季樹葉聲增加")
+		sky.apply_scene(summer)
+		sky.set_time("night", true)
+		var night := mixer._levels(summer, spot, sky)
+		_check(night.birds == 0 and night.crickets > 0, id + " 夏夜蟲鳴取代鳥鳴")
+		sky.set_weather("rain")
+		sky._process(sky.transition_time * 0.5)
+		var midway := mixer._levels(summer, spot, sky)
+		_check(midway.rain > 0 and midway.rain < 1 and midway.crickets > 0 and midway.crickets < night.crickets,
+			id + " 雨勢與蟲鳴漸變")
+		sky.set_weather("rain", true)
+		var wet := mixer._levels(summer, spot, sky)
+		_check(wet.rain == 1.0 and wet.crickets == 0, id + " 雨夜")
+		sky.apply_scene(winter)
+		var snow := mixer._levels(winter, spot, sky)
+		_check(sky.is_snowing() and snow.rain == 0 and snow.wind > wet.wind and snow.crickets == 0, id + " 冬雪無雨聲")
+		sky.set_weather("clear", true)
+		var clear := mixer._levels(winter, spot, sky)
+		_check(clear.wind < snow.wind and clear.leaves < dawn.leaves and clear.crickets == 0, id + " 雪停後風聲減弱")
+	sky.free()
 
 
 func _check_gate(a: SceneDef, b: SceneDef) -> void:

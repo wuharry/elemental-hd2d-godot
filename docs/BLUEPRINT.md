@@ -100,8 +100,9 @@ godot --path . --script res://tests/element_glow_test.gd         # 關閉場景�
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
 godot --headless --path . --script res://tests/river_route_test.gd # 十六區出口、橋心與地圖邊界，含開通後的四個端點
-godot --headless --path . --script res://tests/route_ambience_test.gd # 染坊環線循環、遠近、四門雙向銜接、換季與淡出
+godot --headless --path . --script res://tests/route_ambience_test.gd # 兩條環線的循環、遠近、過門、四季與雨雪
 godot --headless --path . --script res://tools/record_route_ambience.gd # 輸出 test_output/route_ambience.wav，從市集一路試聽到村井
+godot --headless --path . --script res://tools/record_route_ambience.gd -- --seasons # 輸出 test_output/season_ambience.wav，村莊、森林與瀑谷四季
 godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區、水巷、風峽與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
 godot --headless --path . --script res://tests/style_test.gd      # 場景組裝與切換 + 逐場景硬規則（第 2、8 節；不是視覺驗收）
 godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後幾何與材質資料
