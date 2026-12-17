@@ -67,10 +67,15 @@ Scene: "Abyssal Lava Mine" — a grand subterranean cavern progressing left-to-r
 - Right zone (Obsidian Sanctum Ledge): Dark basalt terrace with iron minecart switchyard, glowing ember ore piles, and a monumental stepped obsidian gate inlaid with glowing crimson angular runes and rising square spark particles. Tri-tone lighting: cool slate-indigo upper cavern, honey-gold bridge lanterns, fiery orange-crimson chasm uplight.
 ```
 
-#### D. 後續擴充地牢模板：樹根秘法水晶窟（`crystal_grotto` 備用）
+#### D. 星環楔石主殿（`astral_nexus`：城鎮之外的超然遠征中樞）
 ```text
-Scene: "Overgrown Arcane Crystal Grotto" — subterranean flooded shrine swallowed by giant blocky tree roots. Blurred foreground vine curtains and cubic root arches; midground shallow clear pool with pixel caustics, stepped moss-draped stone dais, faceted cyan-and-violet arcane prism crystal clusters casting cool rim light contrasted against a warm explorer's campfire on dry flagstones; diagonal volumetric sunbeam from a collapsed ceiling skylight illuminating golden spores.
+Scene: "Astral Archstone Nexus" — an ancient semi-ruined circular cliffside stone sanctuary suspended high above a misty sea of clouds. Left stepped stone causeway with warm bronze lanterns and a distant miniature blue-tiled clocktower spire and snowy mountain peak far below through clouds; center sunken flagstone astrolabe plaza with shallow reflective water channels surrounding a warm roaring amber Nexus hearth brazier; upper stepped semi-circular dais with four monumental angular voxel Archstone monoliths (emerald-cyan moss, frost-blue ice, mystic-violet root, ember-crimson obsidian); right massive stone wall housing a locked iron portcullis abyssal return elevator cage with taut vertical bronze chains.
 ```
+
+#### E. 霜鐘斷崖棧道／沉水古墓水脈／黑曜灰燼熔爐（三大《黑魂 1／3》跨區閉環樞紐）
+- `frost_belfry`（對照 [ref5_frostbell_bastion.jpg](../reference/adventure/ref5_frostbell_bastion.jpg)）：左崖俯瞰銅羽風峽旋轉藍帆風輪與直降絞盤吊籠 → 中段覆雪方塊石鐘樓、手輪鐵柵與營火融雪水窪 → 右側銅扣引水槽、跨谷雙橋與霜藍界碑。
+- `sunken_crypt`（對照 [ref6_sunken_root_crypt.jpg](../reference/adventure/ref6_sunken_root_crypt.jpg)）：左承垂燈根窟巨根、六瓣暖金垂花燈與城鎮方形銅排水管＋水閘捷徑 → 中段天光斜射淺水石棺迴廊與幽紫界碑 → 右接地下城西翼磚石鐵柵門。
+- `ash_foundry`（對照 [ref7_obsidian_ash_foundry.jpg](../reference/adventure/ref7_obsidian_ash_foundry.jpg)）：左承黑曜紅符文門與發光礦車軌 → 中段熔鐵雙渠、方格鐵格柵橋與懸吊熔鐵坩堝龍門架 → 右端銀藍天光井下的上古星環升降籠與緋紅界碑。
 
 ### 2.3 共用負面提示詞（Negative Prompt）
 
@@ -87,6 +92,10 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 | [ref1_frostwood_pass.jpg](../reference/adventure/ref1_frostwood_pass.jpg) | `frost_pass` | 前景焦外楓樹與斷柱框景、中央藤蔓石柱列＋營火水窪長反光、東側階梯式覆雪石台夾道升向雙火盆山隘門 |
 | [ref2_frostcliff_cavern.jpg](../reference/adventure/ref2_frostcliff_cavern.jpg) | `cavern_entry` | 降雪嚴格限制在西側露天雪谷（洞內不飄雪）、中央融雪浮冰池與石階、北壁紫晶裂隙、東側神殿磚柱門面＋火盆濕地反光＋前景垂鏈 |
 | [ref3_abyssal_lava_mine.jpg](../reference/adventure/ref3_abyssal_lava_mine.jpg) | `lava_mine` | 三色溫分明（西翼冷藍天光石板、中段木橋暖金油燈、谷底 `-5.5m` 亮橘金熔岩上打光）、東岸階梯黑曜紅符文大門＋前景木樑垂鏈框景 |
+| [ref4_astral_nexus.jpg](../reference/adventure/ref4_astral_nexus.jpg) | `astral_nexus` | 西崖遠眺雲下青瓦鐘塔與雪峰、中央星盤水渠映楔火盆、北弧四座元素拱心石碑、東壁深淵回環升降鐵籠 |
+| [ref5_frostbell_bastion.jpg](../reference/adventure/ref5_frostbell_bastion.jpg) | `frost_belfry` | 西崖藍帆風輪與直降風峽吊籠、中央覆雪方塊古鐘樓與營火水窪、東岸銅扣引水槽與霜藍界碑 |
+| [ref6_sunken_root_crypt.jpg](../reference/adventure/ref6_sunken_root_crypt.jpg) | `sunken_crypt` | 西翼六瓣垂花巨根與方形銅排水管＋水閘古梯、中央沉水石棺橋廊與幽紫界碑、東翼地下城磚石鐵柵門 |
+| [ref7_obsidian_ash_foundry.jpg](../reference/adventure/ref7_obsidian_ash_foundry.jpg) | `ash_foundry` | 西翼黑曜紅符文門與礦車軌、中央熔鐵渠鐵格柵橋與懸吊坩堝、東端銀藍天光井星環升降籠與緋紅界碑 |
 
 ---
 

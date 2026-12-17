@@ -2,7 +2,29 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
-最後更新　2026-12-17　法師組招、施法與命中回饋
+最後更新　2026-12-17　星環楔石主殿（四座拱心石碑傳送）與二十區《黑魂 1／3》立體循環路網
+
+## 星環楔石主殿與二十區循環路網（2026-12-17）
+
+依 Harvey 核准的[二十區循環世界規劃](design/world_routes.md)，在保留既有十六區所有出入口、四季碰撞與雙職業據點的前提下，新增城鎮之外的獨立遠征中樞「**星環楔石主殿**（`astral_nexus`）」與三張跨區閉環戰區（**霜鐘斷崖棧道** `frost_belfry`、**沉水古墓水脈** `sunken_crypt`、**黑曜灰燼熔爐** `ash_foundry`），結合《惡魔靈魂》主殿拱心石碑傳送與《黑暗靈魂 1／3》立體地標預告及深處單向解鎖捷徑：
+
+- **城鎮外的超然主殿與四座拱心石碑（`astral_nexus`、`WorldRoutes.ARCHSTONES`）**：
+  - 從森林七元素祭壇東北側的疊澀星門古道步入雲崖上的 `astral_nexus`（與日常生活的 `village`／`market` 分離，法師與影武者共用）。西崖雲海下可俯瞰微縮青瓦鐘塔與遠方雪峰；中央下沉星盤水渠環繞「楔火盆」（`rest_hearth` 回滿生命並補滿影武者戰術腰帶）；北弧石台環立四座元素拱心石碑（`arch_forest` 翠青水霧、`arch_belfry` 霜藍鐘峰、`arch_crypt` 幽紫根墓、`arch_foundry` 緋紅熔爐）。
+  - 採純《惡魔靈魂》主殿中轉制：未於遠征戰區共鳴界碑前，主殿碑石僅能檢視碑文方位線索（`inspect_arch_*`）；徒步抵達該戰區點亮界碑（`attune_arch_*`）後即刻亮起符文光並寫入 `MageProfile` 存檔，開放「主殿 ⇄ 該戰區界碑」雙向傳送。
+- **三張跨區閉環新場景與三條《黑魂 1》單向機關捷徑（合計五條跨區捷徑）**：
+  - **`frost_belfry`（霜鐘斷崖棧道）＋`gorge_winch` 崖籠捷徑**：串聯 `frost_pass` 北崖與 `snow` 北嶺形成高山雙路環線；西崖岩柱頂可見銅羽風峽同款旋轉藍帆風輪，啟動絞盤降下吊籠即可垂直落入 `wind_gorge` 東岸北台，把高山雪線與染坊風峽線垂直扣合。
+  - **`sunken_crypt`（沉水古墓水脈）＋`crypt_grate` 墓閘捷徑**：從 `dungeon` 西翼石棺墓室深入雙渠沉水石棺迴廊，西壁長出垂燈根窟同款六瓣暖金垂花與城鎮方形銅排水管；從內側扳開水閘古梯即可橫向破壁登回 `root_hollow` 與城鎮水道。
+  - **`ash_foundry`（黑曜灰燼熔爐）＋`abyss_lift` 星籠捷徑**：接通 `lava_mine` 東岸預留的黑曜紅符文大門，穿越方格鐵格柵熔鐵渠、互動鐵礦車與懸吊熔鐵坩堝，於東端銀藍天光井下啟動「上古星環升降籠」，1 步垂直穿雲升回 `astral_nexus` 東壁原本深鎖的鐵籠井口（徒步 7 站濃縮為 1 站終局大回環）。
+- **環境音跨門連續過渡（`src/world/route_ambience.gd`）**：森林北星門往主殿漸入高崖風聲與星盤水聲；霜鐘西崖迎風最強並與風峽銜接；沉水古墓延續洞窟空氣聲、滴水與水脈並跨墓閘與垂燈根窟平滑交接。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `shortcut_route_test`、`adventure_route_test`、`river_route_test` | PASS，分別 **1,874**、**453** 項與 **0 failures**。涵蓋五條捷徑 32 種開關圖論對稱與最短步數、兩職業實際走近解鎖與乘籠／爬梯高度變化、拱心石碑共鳴點亮與主殿雙向傳送、存讀檔相容，以及全 20 區＋10 個捷徑開關端點的半公尺玩家碰撞掃描 |
+| `style_test`、`water_reflection_test`、`mesh_batch_test` | PASS，分別 **1,334**、**154**、**21** 項（20 區全過 A1–A11／S1–S9，主殿 `-0.25m` 星盤水渠、霜鐘 `0.022m` 融雪水窪與古墓 `-0.32m` 沉水墓渠鏡面反射正常） |
+| `river_seasons_test`、`season_weather_lighting_test`、`route_ambience_test` | PASS，分別 **267**、**207**、**70** 項（森林與風峽新增入口／捷徑後四季靜態碰撞完全一致，20 區全時段符合 S5 霧與窗光上限） |
+| 戰鬥、潛行、感知、職業、紙娃娃與音效回歸 | PASS。`job_menu_test` 158、`stealth_runtime_test` 154、`combat_rules_test` 120、`enemy_awareness_test` 96、`physical_combat_test` 81、`hud_input_test` 68、`combat_runtime_test` 66、`mage_audio_test` 66、`encounter_test` 62、`physical_runtime_test` 61、`wardrobe_test` 54、`combat_input_test` 28、`run_tests` 19 |
+| Windows Godot 4.7.2 實窗截圖（Vulkan Forward+） | PASS。實窗拍攝四張新場景晨／晝／昏／夜、主殿楔火 HUD 與森林北口星門共 24 張畫面並逐張檢視；初拍發現主殿四碑偏遠、灰燼熔爐白灰偏亮像雪及森林界碑壓路心，拉近主殿四碑弧線、改用煙灰火山玄武岩並將坩堝拉入中景、將森林界碑退至路側後重拍確認構圖與色溫層次到位。截圖留於本機忽略的 `test_output/`，概念圖收錄於 `docs/reference/adventure/ref4–ref7` |
+| Android／iOS 實機觸控、喇叭／耳機與長時間幀時間 | NOT RUN |
 
 ## 法師組招、施法與命中回饋（2026-12-17）
 
