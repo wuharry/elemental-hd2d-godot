@@ -2,6 +2,7 @@ extends SceneDef
 ## 花根越過一汪天井水。石橋是捷徑，留出池後的小徑與前方的溢洪道。
 const LEVEL := -0.32
 const WATER := Rect2(-4, -8, 8, 16)
+const DRIP_CENTER := Vector2(0, -4.2)
 
 
 func _init() -> void:
@@ -65,8 +66,9 @@ func populate(w: GameWorld) -> void:
 			if side < 0 or i not in [2, 3]:
 				w.place(SetPieces.mushrooms(19 + i, (i + side) % 3 == 0), Vector2(side * (6.5 + i * 1.7), -4.6 - 1.32 * offset))
 			w.place(PropBuilder.rock(31 + i, 1.6 + 0.6 * cos(i)), Vector2(side * (1.6 + i * 2.75), 12.6))
-		w.add_child(AmbientLife.drips(Vector3(1.8 * side, 4, -4.2), Vector3(0.7, 0.15, 0.5)))
-		w.add_child(AmbientLife.splash(Vector3(1.8 * side, LEVEL + 0.04, -4.2), 0.22))
+		var drip := DRIP_CENTER + Vector2(side * 1.8, 0)
+		w.add_child(AmbientLife.drips(w.v3(drip, 4), Vector3(0.7, 0.15, 0.5)))
+		w.add_child(AmbientLife.splash(w.v3(drip, LEVEL + 0.04), 0.22))
 	w.place(SetPieces.ruin_arch(), Vector2(0, -11.85))
 	w.place(TownPieces.banner_post(Color("#cc6239"), 3.4), Vector2(-13.6, 2.8))
 	w.place(SetPieces.lantern_root(1, 0.88, 37), Vector2(-15.1, -6.6))

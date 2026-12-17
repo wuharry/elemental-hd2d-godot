@@ -21,7 +21,10 @@ const INTERACTION_RADIUS := 1.85
 const ALTAR_RADIUS := 1.25
 const GATE_CHARGE_SECONDS := 0.24
 
+const RouteAmbience := preload("res://src/world/route_ambience.gd")
+
 var world: GameWorld
+var ambience: RouteAmbience
 var time_of_day: TimeOfDay
 var player: Player
 var rig: CameraRig
@@ -67,6 +70,10 @@ func _ready() -> void:
 
 	time_of_day = TimeOfDay.new()
 	add_child(time_of_day)
+	# 純截圖和無視窗回歸不啟動長時間播放。錄音工具會獨立掛載同一個混音器。
+	if DisplayServer.get_name() != "headless" and not args.has("--capture"):
+		ambience = RouteAmbience.new()
+		add_child(ambience)
 
 	player = Player.new()
 	player.position = def.player_start
@@ -156,8 +163,10 @@ func _lock_capture_input() -> void:
 		hud.set_process_input(false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(rig):
+		if ambience:
+			ambience.update_mix(world.def, player.position, delta)
 		player.camera_yaw = rig.yaw()
 		player.camera_pitch_deg = rig.pitch_deg
 		if world.shortcut:
