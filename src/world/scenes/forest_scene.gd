@@ -4,6 +4,7 @@ extends "res://src/world/seasonal_scene.gd"
 
 const RIVER := [Vector2(-10, -48), Vector2(-10, -22), Vector2(-6, -12), Vector2(-2, -6), Vector2(-2, 6), Vector2(2, 12), Vector2(6, 20), Vector2(6, 48)]
 const RIVER_HALF := 2.3
+const WATERFALL := Vector2(-10.0, -23.5)
 const CAMP := Vector2(8.0, 5.5)
 const WEST_GLADE := Vector2(-26.0, -5.0)
 const SHRINE := Vector2(9.5, -10.6)
@@ -141,7 +142,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.plank_bridge(6.4, 2.5, snowy), Vector2(-2.0, 0.0))
 	w.place(SetPieces.plank_bridge(6.8, 2.5, snowy), Vector2(3.2, 14.0))
 	w.place(PropBuilder.lamp_post(true), Vector2(-1.6, 15.8), 160.0)
-	var fall := w.place(SetPieces.waterfall(4.6, 3.4, ground["base"]), Vector2(-10.0, -23.5))
+	var fall := w.place(SetPieces.waterfall(4.6, 3.4, ground["base"]), WATERFALL)
 	w.add_child(AmbientLife.splash(fall.position + (fall.get_meta("splash") as Vector3) + Vector3(0, -0.3, 0), 4.6))
 	for p in [Vector2(-2.6, -3.5), Vector2(-1.2, 4.0), Vector2(1.6, 11.0), Vector2(-9.4, -18.0), Vector2(-5.5, -10.5), Vector2(5.2, 18.5)]:
 		w.place(PropBuilder.rock(int(p.x * 7.0 + p.y * 13.0) + 99, 1.2), p, 0.0, -0.5)

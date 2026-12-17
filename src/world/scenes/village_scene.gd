@@ -5,6 +5,7 @@ extends "res://src/world/seasonal_scene.gd"
 const WEST_GATE := Vector2(-36.0, 2.2)
 const TAILOR_HOUSE := 1
 const WELL := Vector2(-8, 3.2)
+const FOUNTAIN := Vector2(-3.2, 1.9)
 
 var lamps := [
 	Vector2(-6.5, -0.4), Vector2(4.3, -0.6), Vector2(11.6, -0.8),
@@ -238,7 +239,7 @@ func _town_dressing(w: GameWorld) -> void:
 
 
 func _fountain_plaza(w: GameWorld) -> void:
-	var c := Vector2(-3.2, 1.9)
+	var c := FOUNTAIN
 	_paved.append(Rect2(-6.5, -0.8, 6.6, 5.4))
 	_put(w, TownPieces.paving(Vector2(6.4, 5.2), 1), c)
 	_put(w, TownPieces.fountain(), c)

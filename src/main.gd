@@ -166,7 +166,7 @@ func _lock_capture_input() -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(rig):
 		if ambience:
-			ambience.update_mix(world.def, player.position, delta)
+			ambience.update_mix(world.def, player.position, delta, time_of_day)
 		player.camera_yaw = rig.yaw()
 		player.camera_pitch_deg = rig.pitch_deg
 		if world.shortcut:

@@ -1,6 +1,7 @@
 extends "res://src/world/seasonal_scene.gd"
 ## 林地支流從北崖流下。兩座橋分別穿過瀑布水霧與下游的蘑菇林。
 const CHANNEL := Rect2(-4, -12, 8, 60)
+const WATERFALL := Vector2(0, -11.65)
 
 
 func _init() -> void:
@@ -35,7 +36,7 @@ func populate(w: GameWorld) -> void:
 	TownPieces.falls_trail(w, "go_forest")
 	TownPieces.street_gate(w, "go_plaza", 90, Color("#419b9b"))
 	w.add_child(SetPieces.water_fill(CHANNEL, -0.4, Vector2(0, 0.65)))
-	w.place(SetPieces.waterfall(6, 6.8, ground["base"], 3.1), Vector2(0, -11.65), 0, -0.42)
+	w.place(SetPieces.waterfall(6, 6.8, ground["base"], 3.1), WATERFALL, 0, -0.42)
 	w.add_child(AmbientLife.splash(Vector3(-1.65, -0.22, -11.1), 2.9))
 	w.place(SetPieces.plank_bridge(8.6, 4, snowy), Vector2.ZERO)
 	w.place(SetPieces.rope_bridge(8.6, 2, snowy), Vector2(0, 10))
