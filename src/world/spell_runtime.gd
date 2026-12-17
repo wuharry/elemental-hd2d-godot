@@ -624,6 +624,7 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			feedback.emit("室內穹頂阻隔了降雨")
 			return
 		var changed_weather := time_of_day.weather != "rain"
+		sounds.release(spell, origin)
 		time_of_day.set_weather("rain")
 		if changed_weather:
 			_credit(context)
@@ -638,10 +639,13 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 	if element != Elements.Type.LIFE:
 		var muzzle_hit := _trace(player.global_position + Vector3.UP * 0.9, origin, [player.get_rid()])
 		if not muzzle_hit.is_empty():
+			sounds.surface(element, muzzle_hit.position)
 			_flash(muzzle_hit["position"], element)
 			return
 	var distance: float = spell["range"]
 	var cast_type: String = str(spell.get("cast_type", SpellRules.ATOMIC_CASTS.get(element, {}).get("cast_type", "projectile")))
+	if cast_type not in ["burst", "projectile"]:
+		sounds.release(spell, origin)
 	fx.cast_circle(element, player.global_position)
 	# 以施放為單位，連發的後續彈、跳電和持續傷害不重送聲響。
 	if cast_type in ["burst", "geyser_bolt", "pulse"] or element in [Elements.Type.LAVA, Elements.Type.PLASMA] \
@@ -657,6 +661,7 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 		"self_pulse":
 			var result := player.combat_state.apply(spell["elements"], float(spell["damage"]))
 			if float(result.get("healed", 0)) > 0:
+				sounds.contact(element, player.global_position)
 				_credit(context)
 			_ring(player.global_position, element, 1.35)
 		"zone":
@@ -822,6 +827,7 @@ func _detonate_mine(mine: Dictionary) -> void:
 	var ctx: Dictionary = mine["context"]
 	var elems: Array = ctx["spell"]["elements"]
 	_ring(pos, dom, 1.45)
+	sounds.contact(dom, pos)
 	fx.impact(dom, pos + Vector3.UP * 0.2, 0.85)
 	if style != "mending_mines" and not ctx.get("blast_sent", false):
 		ctx["blast_sent"] = true
@@ -860,6 +866,7 @@ func _cast_geyser_bolt(context: Dictionary, origin: Vector3, dir: Vector3, dista
 	fx.impact(Elements.Type.WATER, at + Vector3.UP * 0.35, 0.9)
 	_spawn_beam_vfx(at + Vector3(0, 6.2, 0), at + Vector3(0, 0.2, 0), Elements.Type.LIGHTNING)
 	fx.impact(Elements.Type.LIGHTNING, at + Vector3.UP * 0.25, 1.0)
+	sounds.contact(Elements.Type.LIGHTNING, at)
 	impact.emit(0.85)
 	var water_arr: Array[int] = [Elements.Type.WATER]
 	var bolt_arr: Array[int] = [Elements.Type.LIGHTNING]
@@ -894,6 +901,8 @@ func _summon_auto_turret(context: Dictionary, at: Vector3) -> void:
 
 
 func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bool) -> void:
+	if not hostile:
+		sounds.release(context.spell, origin)
 	if projectiles.size() >= MAX_PROJECTILES:
 		_remove_effect(projectiles, 0)
 	var n := Node3D.new()
@@ -965,8 +974,11 @@ func _tick_projectiles(delta: float) -> void:
 				var spell: Dictionary = bolt["context"]["spell"]
 				var result := player.combat_state.apply(spell["elements"], spell["damage"])
 				if result.get("blocked", false):
+					sounds.contact(spell.dominant, hit.position, false, "blocked")
 					feedback.emit("護盾抵擋")
 			elif not bolt["hostile"]:
+				if not _is_combat_actor(collider):
+					sounds.surface(bolt.context.spell.dominant, hit.position)
 				_hit(collider, bolt["context"], dir)
 			_flash(hit["position"], int(bolt["context"]["spell"]["dominant"]))
 			_remove_effect(projectiles, i)
@@ -1032,6 +1044,8 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 	if hit.is_empty():
 		return
 	var collider: Object = hit["collider"]
+	if not _is_combat_actor(collider):
+		sounds.surface(e, end)
 	var structure := _find_structure(collider)
 	if not structure.is_empty():
 		if e == Elements.Type.LIGHT and int(structure["element"]) == Elements.Type.CRYSTAL:
@@ -1152,6 +1166,7 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 	if _is_combat_actor(collider):
 		var actor := collider as Node3D
 		var cs := _actor_state(collider)
+		var armored := _actor_is_metal(actor) or cs.has_stone_armor() or cs.has_status("petrified")
 		var damage: float = spell["damage"]
 		if cs.statuses.has("vulnerable"):
 			damage *= 1.25
@@ -1179,6 +1194,7 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 			result = _apply_actor_spell(collider, spell["elements"], damage, dir)
 		if result.is_empty():
 			return
+		sounds.contact(spell.dominant, actor.global_position, armored, result.get("reaction", ""))
 		_credit(context)
 
 		# D19 烈焰射線：升級為強燃燒（Helldivers 2 高蓋低單槽）
@@ -1408,6 +1424,10 @@ func _tick_zones(delta: float) -> void:
 					continue
 				if not _clear_to(n.global_position + Vector3.UP * 0.5, actor.global_position + Vector3.UP * 0.9, actor, [player.get_rid()]):
 					continue
+				# 常駐領域只在首次接觸發聲。純霧及影武者的乾煙不產生命中提示。
+				if not zone.get("heard_contact", false) and (e != Elements.Type.MIST or not components.is_empty()):
+					sounds.contact(e, actor.global_position, _actor_is_metal(actor))
+					zone["heard_contact"] = true
 				if e == Elements.Type.SUPERCONDUCT:
 					cs.statuses["conductive"] = 2.0
 					cs.statuses["vulnerable"] = 2.0
@@ -1487,6 +1507,7 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 		"element": element, "charge": 0.0, "context": context, "remaining": 12.0, "tick": 0.0}
 	structures.append(data)
 	fx.raise(element, at)
+	sounds.contact(element, at)
 	impact.emit(0.5)
 	_credit(context)
 
@@ -1560,6 +1581,7 @@ func _magnet(context: Dictionary, at: Vector3) -> void:
 		if _actor_is_metal(actor) and _within(at, actor.global_position, 3.5):
 			var direction := at.direction_to(actor.global_position) if repel else actor.global_position.direction_to(at)
 			if _push_actor(actor, direction * 1.25):
+				sounds.contact(Elements.Type.MAGNETISM, actor.global_position)
 				_credit(context)
 		if _within(at, actor.global_position, 3.5) and _clear_to(at + Vector3.UP * 0.9,
 				actor.global_position + Vector3.UP * 0.9, actor, [player.get_rid()]):
@@ -1577,6 +1599,7 @@ func _magnet(context: Dictionary, at: Vector3) -> void:
 		if not (_def.is_void(Vector2(dest.x, dest.z)) and not _def.on_bridge(Vector2(dest.x, dest.z))) \
 				and not body.test_move(body.global_transform, movement * 1.25):
 			n.global_position = dest
+			sounds.contact(Elements.Type.MAGNETISM, dest)
 			_credit(context)
 	for obj: Dictionary in env_objects:
 		if obj["kind"] != "mine_cart":
@@ -1654,6 +1677,7 @@ func _launch_mine_cart(obj: Dictionary, dir: Vector3, speed: float, duration: fl
 	obj["hit_ids"] = []
 	obj["slide_ctx"] = context
 	obj["interacted"] = true
+	sounds.contact(Elements.Type.MAGNETISM, obj.pos)
 	fx.impact(Elements.Type.MAGNETISM, (obj["pos"] as Vector3) + Vector3.UP * 0.5, 0.65)
 
 
@@ -1693,6 +1717,7 @@ func _step_mine_cart(obj: Dictionary, delta: float) -> void:
 			hit_ids.append(actor.get_instance_id())
 			_apply_actor_spell(actor, [Elements.Type.EARTH], 32.0)
 			_push_actor(actor, dir * 2.2)
+			sounds.contact(Elements.Type.EARTH, actor.global_position, true)
 			fx.impact(Elements.Type.EARTH, actor.global_position + Vector3.UP * 0.6, 0.9)
 			impact.emit(0.85)
 
@@ -1720,6 +1745,7 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 			return true
 		if kind == "frost_crystal" and bool(obj.get("active", false)):
 			if has_fire or has_heavy:
+				sounds.contact(Elements.Type.ICE, pos)
 				obj["active"] = false
 				fx.impact(Elements.Type.ICE, pos + Vector3.UP * 0.6, 0.95)
 				(obj["node"] as Node3D).visible = false
@@ -1728,6 +1754,8 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 				feedback.emit("破除魔晶霜蝕")
 			return true
 		if kind == "crate" and bool(obj.get("active", false)):
+			if has_fire or has_heavy:
+				sounds.contact(Elements.Type.WOOD, pos)
 			if has_fire:
 				obj["active"] = false
 				(obj["node"] as Node3D).visible = false
@@ -1756,6 +1784,7 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 
 func _electrify_mine_cart(obj: Dictionary, context: Dictionary) -> void:
 	var pos: Vector3 = obj["pos"]
+	sounds.contact(Elements.Type.LIGHTNING, pos, true)
 	_ring(pos, Elements.Type.LIGHTNING, 1.85)
 	for actor in _combat_actors():
 		if _within(pos, actor.global_position, 2.75):
@@ -1775,6 +1804,7 @@ func _set_brazier_lit(obj: Dictionary, lit: bool) -> void:
 	light.visible = lit
 	light.light_energy = 1.15 if lit else 0.0
 	var pos: Vector3 = obj["pos"]
+	sounds.contact(Elements.Type.FIRE, pos, false, "" if lit else "extinguished")
 	fx.impact(Elements.Type.FIRE if lit else Elements.Type.STEAM, pos + Vector3.UP * 0.95, 0.75)
 
 
@@ -1819,6 +1849,7 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 				obj["frozen_remaining"] = 9.0
 				obj["interacted"] = true
 				(obj["ice_mesh"] as MeshInstance3D).visible = true
+				sounds.contact(Elements.Type.ICE, pos)
 				fx.impact(Elements.Type.ICE, pos + Vector3.UP * 0.1, 0.75)
 				for actor in _combat_actors():
 					if _within(pos, actor.global_position, rad + 0.35):
@@ -1827,9 +1858,11 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 			elif has_fire and is_frozen:
 				obj["frozen_remaining"] = 0.0
 				(obj["ice_mesh"] as MeshInstance3D).visible = false
+				sounds.contact(Elements.Type.FIRE, pos, false, "melted")
 				fx.impact(Elements.Type.STEAM, pos + Vector3.UP * 0.15, 0.65)
 				_credit(context)
 			elif has_bolt and not is_frozen:
+				sounds.contact(Elements.Type.LIGHTNING, pos)
 				# 積水導電：整灘水窪放電並以擴大潮濕圈連鎖池內與岸邊所有目標
 				obj["interacted"] = true
 				_ring(pos, Elements.Type.LIGHTNING, rad + 0.45)
@@ -1853,6 +1886,7 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 				_credit(context)
 		elif kind == "frost_crystal" and bool(obj.get("active", false)):
 			if has_fire or has_heavy:
+				sounds.contact(Elements.Type.ICE, pos)
 				obj["active"] = false
 				fx.impact(Elements.Type.ICE, pos + Vector3.UP * 0.6, 0.95)
 				(obj["node"] as Node3D).visible = false
@@ -1861,6 +1895,7 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 				feedback.emit("破除魔晶霜蝕")
 		elif kind == "crate" and bool(obj.get("active", false)):
 			if has_fire:
+				sounds.contact(Elements.Type.WOOD, pos)
 				obj["active"] = false
 				(obj["node"] as Node3D).visible = false
 				(obj["body"] as StaticBody3D).collision_layer = 0

@@ -21,9 +21,11 @@ func check(ok: bool, label: String) -> void:
 
 
 func _run() -> void:
+	Engine.max_fps = 120
 	root.add_child(player)
 	player.set_physics_process(false)
 	var sound := MageAudio.new()
+	sound.enabled = true
 	root.add_child(sound)
 	sound.setup(player)
 	var queue := player.queue
@@ -62,6 +64,85 @@ func _run() -> void:
 	check(not voice.playing, "切換職業停止魔法殘音")
 	sound.free()
 	check(queue.added.get_connections().is_empty(), "過圖釋放組招連線")
+	player.set_physical_enabled(false)
+	queue.clear()
+	await _combat()
 	player.free()
+	# 固定幀率測試也要等音訊執行緒回收最後一批 Ogg。
+	var until := Time.get_ticks_msec() + 300
+	while Time.get_ticks_msec() < until:
+		OS.delay_msec(5)
+		await process_frame
 	print("Mage audio: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)
+
+
+func _combat() -> void:
+	var def := SceneDef.new()
+	def.world_size = 36
+	def.play_half = Vector2(15, 15)
+	def.grass_count = 0
+	def.flower_count = 0
+	def.backdrop["kind"] = "none"
+	def.training_targets = [Vector2(3, 0), Vector2(4, 0), Vector2(3, 4)]
+	def.env_props = [{"kind": "puddle", "pos": Vector2(0, -3), "radius": 1.2, "spawn_mesh": true}]
+	var world := GameWorld.new(def)
+	root.add_child(world)
+	var sky := TimeOfDay.new()
+	root.add_child(sky)
+	sky.apply_scene(def)
+	var rt := SpellRuntime.new()
+	world.add_child(rt)
+	rt.setup(player, sky, player.knowledge)
+	rt.set_physics_process(false)
+	player.spell_cast.connect(rt.cast_spell)
+	var sound := rt.sounds
+	sound.enabled = true
+	await physics_frame
+	await physics_frame
+	player.queue.add(E.FIRE)
+	player.cast_queue(Vector3.LEFT)
+	check(sound._casts.back().stream == MageAudio.FIRE and sound._hits.is_empty(), "出手先響，未命中不響")
+	for i in 65:
+		rt._tick_projectiles(1.0 / 60.0)
+	check(rt.projectiles.is_empty() and sound._hits.is_empty(), "到達射程末端沒有假命中")
+	player.queue.add(E.FIRE)
+	player.cast_queue(Vector3.RIGHT)
+	for i in 18:
+		rt._tick_projectiles(1.0 / 60.0)
+	check(not sound._hits.is_empty() and sound._hits.back().stream == MageAudio.BLAST, "火彈依實際飛行時間命中木樁")
+	sound._physics_process(0.1)
+	player.queue.add(E.LIGHTNING)
+	player.cast_queue(Vector3.RIGHT)
+	check(sound._hits.back().stream == MageAudio.CRACK, "雷擊命中")
+	var last: AudioStreamPlayer = sound._hits.back()
+	sound.contact(E.LIGHTNING, Vector3.ZERO)
+	check(sound._hits.back() == last, "同幀連鎖只響一次")
+	sound._physics_process(0.1)
+	player.queue.add(E.ICE)
+	player.cast_queue(Vector3.FORWARD)
+	check(sound._hits.back().stream == MageAudio.SHARDS, "水窪凝結")
+	sound._physics_process(0.1)
+	player.queue.add(E.WATER)
+	player.queue.add(E.ICE)
+	player.cast_queue(Vector3.LEFT)
+	var first: AudioStreamPlayer = sound._casts.back()
+	rt._tick_bursts(0.1)
+	check(first.stream == MageAudio.ICE and sound._casts.back() != first, "連發的第二錐出膛才發聲")
+	player.queue.add(E.WATER)
+	player.queue.add(E.ICE)
+	player.queue.fuse_last_two()
+	player.cast_queue(Vector3.LEFT)
+	check(sound._casts[-2].stream == MageAudio.MIST, "同樣水冰主動融合後改播霧")
+	sound.contact(E.ICE, Vector3.RIGHT, true)
+	check(sound._hits.back().stream == MageAudio.METAL, "石甲或金屬多一層敲擊")
+	for e: int in Elements.INFO:
+		var spell := SpellRules.resolve([e])
+		sound.release(spell, Vector3.ZERO)
+		sound._physics_process(0.1)
+		sound.contact(e, Vector3.ZERO)
+		check(sound._hits.back().stream == MageAudio.VOICES[e][1] and sound._hits.back().playing,
+				"施法與命中音 " + Elements.display_name(e))
+	check(sound.get_child_count() == 12, "三組聲道有上限")
+	world.free()
+	sky.free()
