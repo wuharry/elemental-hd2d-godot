@@ -4,6 +4,9 @@ extends RefCounted
 ## 融合把兩格變一格後，就能再加元素。
 
 signal changed(slots: Array[int])
+signal added(element: int, depth: int)
+signal fused(element: int)
+signal rejected
 
 const CAPACITY := 4
 
@@ -21,8 +24,10 @@ func is_full() -> bool:
 ## 加入一個元素；滿了回傳 false。同一種元素可以重複加。
 func add(element: int) -> bool:
 	if is_full():
+		rejected.emit()
 		return false
 	slots.append(element)
+	added.emit(element, slots.size())
 	changed.emit(slots)
 	return true
 
@@ -36,10 +41,12 @@ func can_fuse() -> bool:
 
 func fuse_last_two() -> bool:
 	if not can_fuse():
+		rejected.emit()
 		return false
-	var fused := Elements.fuse(slots[-2], slots[-1])
+	var product := Elements.fuse(slots[-2], slots[-1])
 	slots.resize(slots.size() - 2)
-	slots.append(fused)
+	slots.append(product)
+	fused.emit(product)
 	changed.emit(slots)
 	return true
 

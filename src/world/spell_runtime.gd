@@ -7,6 +7,8 @@ signal feedback(message: String)
 signal impact(strength: float)
 signal noise_emitted(at: Vector3, radius: float)
 
+var sounds := preload("res://src/world/mage_audio.gd").new()
+
 const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
 const MAX_STRUCTURES := 8
@@ -83,6 +85,8 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	bind_terrain(get_parent() as GameWorld)
 	fx = SpellFx.new()
 	add_child(fx)
+	add_child(sounds)
+	sounds.setup(player)
 	for i in _def.training_targets.size():
 		var target := TrainingTarget.new()
 		target.name = "MetalTarget" if i == 2 else "WoodTarget%d" % (i + 1)

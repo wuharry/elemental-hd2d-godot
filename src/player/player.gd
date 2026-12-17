@@ -8,6 +8,7 @@ signal spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3)
 signal loadout_changed
 signal notice(text: String)
 signal casting_changed
+signal shield_raised(element: int)
 signal style_changed
 signal physical_impact
 
@@ -546,6 +547,7 @@ func _tick_element_holds(delta: float) -> void:
 		if not hold["triggered"] and hold["elapsed"] >= shield_hold_seconds:
 			hold["triggered"] = true
 			if combat_state.activate_shield(hold["element"]):
+				shield_raised.emit(hold["element"])
 				var sname := "石甲護體" if hold["element"] == Elements.Type.EARTH else "%s之盾" % Elements.display_name(hold["element"])
 				notice.emit(sname)
 
