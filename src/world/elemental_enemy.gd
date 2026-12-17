@@ -41,7 +41,7 @@ var _burn_root: Node3D
 var _burn_flames: Array[MeshInstance3D] = []
 var _freeze_root: Node3D
 var _time := 0.0
-var _hit_flash := 0.0
+@onready var recoil := preload("res://src/world/spell_recoil.gd").new()
 var _attack_cd := 1.6
 var _charging := 0.0
 var _falling := false
@@ -112,7 +112,8 @@ func _ready() -> void:
 	add_child(col)
 
 	_body = Node3D.new()
-	add_child(_body)
+	add_child(recoil)
+	recoil.add_child(_body)
 	_mud_mat = Mats.tri("dirt", Color("#58402c"), 0.22, 1.0)
 	_petrified_mat = Mats.tri("stone_wall", Color("#9e8f7e"), 0.86, 1.0)
 	_build_visual()
@@ -222,7 +223,6 @@ func step_ai(delta: float, player: Player, now: float, visible: Vector2, fog: bo
 	_time += delta
 	_clock = now
 	notice_time = maxf(0.0, notice_time - delta)
-	_hit_flash = maxf(0.0, _hit_flash - delta * 4.0)
 	if _falling:
 		_fall_time += delta
 		position.y -= 9.5 * delta
@@ -460,7 +460,6 @@ func _respond_to_hit(damage: float, incoming: Vector3) -> void:
 		# 只回頭查看入射方向一公尺處，不洩漏玩家位置。
 		var impact := Vector2(global_position.x, global_position.z)
 		investigate(impact - Vector2(incoming.x, incoming.z).normalized(), _clock)
-	_hit_flash = 1.0
 	_refresh_visual()
 	if combat_state.health <= 0.0:
 		_die(false)

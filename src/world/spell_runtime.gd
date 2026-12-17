@@ -8,6 +8,7 @@ signal impact(strength: float)
 signal noise_emitted(at: Vector3, radius: float)
 
 var sounds := preload("res://src/world/mage_audio.gd").new()
+var _next_hit_kick := 0.0
 
 const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
@@ -640,7 +641,7 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 		var muzzle_hit := _trace(player.global_position + Vector3.UP * 0.9, origin, [player.get_rid()])
 		if not muzzle_hit.is_empty():
 			sounds.surface(element, muzzle_hit.position)
-			_flash(muzzle_hit["position"], element)
+			fx.impact(element, muzzle_hit.position)
 			return
 	var distance: float = spell["range"]
 	var cast_type: String = str(spell.get("cast_type", SpellRules.ATOMIC_CASTS.get(element, {}).get("cast_type", "projectile")))
@@ -980,7 +981,10 @@ func _tick_projectiles(delta: float) -> void:
 				if not _is_combat_actor(collider):
 					sounds.surface(bolt.context.spell.dominant, hit.position)
 				_hit(collider, bolt["context"], dir)
-			_flash(hit["position"], int(bolt["context"]["spell"]["dominant"]))
+			var element: int = bolt.context.spell.dominant
+			fx.impact(element, hit.position)
+			if bolt.hostile and collider == player and not player.physical.evading():
+				impact.emit(0.55)
 			_remove_effect(projectiles, i)
 			continue
 		n.global_position = finish
@@ -1050,14 +1054,14 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 	if not structure.is_empty():
 		if e == Elements.Type.LIGHT and int(structure["element"]) == Elements.Type.CRYSTAL:
 			var reflected := dir.bounce(hit["normal"]).normalized()
-			_flash(end, Elements.Type.LIGHT)
+			fx.impact(Elements.Type.LIGHT, end)
 			_credit(context)
 			_beam(context, end + reflected * 0.04, reflected, distance - origin.distance_to(end), bounce + 1, [])
 			return
 		if int(structure["element"]) == Elements.Type.MAGIC_CRYSTAL:
 			if e == Elements.Type.ARCANE:
 				structure["charge"] = minf(float(structure["charge"]) + float(spell["damage"]), 80.0)
-				_flash(end, Elements.Type.ARCANE)
+				fx.impact(Elements.Type.ARCANE, end)
 				_credit(context)
 				feedback.emit("魔晶儲能 %.0f" % float(structure["charge"]))
 				return
@@ -1066,11 +1070,11 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 				var charged := context.duplicate(true)
 				charged["spell"]["damage"] += float(structure["charge"])
 				structure["charge"] = 0.0
-				_flash(end, Elements.Type.MAGIC_CRYSTAL)
+				fx.impact(Elements.Type.MAGIC_CRYSTAL, end)
 				omit.append((collider as CollisionObject3D).get_rid())
 				_beam(charged, end + dir * 0.04, dir, distance - origin.distance_to(end), bounce + 1, omit)
 				return
-	_flash(end, e)
+	fx.impact(e, end)
 	_hit(collider, context, dir)
 	if e == Elements.Type.PLASMA and _is_combat_actor(collider):
 		omit.append((collider as CollisionObject3D).get_rid())
@@ -1180,8 +1184,13 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		var result: Dictionary
 		if style == "voltaic_orb":
 			# D03 靜電水球：同幀三段結算（水傷 → 掛潮濕 → 同幀雷傷吃滿 1.5 倍，不連鎖）
-			_apply_actor_spell(collider, [Elements.Type.WATER], damage * 0.35, dir)
+			var water_hit := _apply_actor_spell(collider, [Elements.Type.WATER], damage * 0.35, dir)
 			result = _apply_actor_spell(collider, [Elements.Type.LIGHTNING], damage * 0.65, dir)
+			# 殘血目標可在水傷階段倒下，第二段這時沒有結果，仍須回饋首擊。
+			if result.is_empty():
+				if not water_hit.is_empty():
+					sounds.contact(Elements.Type.WATER, actor.global_position, armored, water_hit.reaction)
+				return
 		elif bool(context.get("thermal_shock", false)) and cs.is_wet_conductive():
 			# D04 溫差雙連彈第二發命中潮濕目標：蒸發潮濕並觸發溫差熱衝擊硬直（不留燃燒）
 			cs.statuses.erase("wet")
@@ -1195,6 +1204,8 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		if result.is_empty():
 			return
 		sounds.contact(spell.dominant, actor.global_position, armored, result.get("reaction", ""))
+		if result.damage > 0.0:
+			_spell_recoil(actor, dir, spell.dominant, result, armored)
 		_credit(context)
 
 		# D19 烈焰射線：升級為強燃燒（Helldivers 2 高蓋低單槽）
@@ -1248,6 +1259,28 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		blaze_ctx["heavy_blaze"] = true
 		_zone(blaze_ctx, p, Elements.Type.FIRE)
 		_credit(context)
+
+
+## 每個目標都沿受力方向短暫回彈，連鎖與穿透共用一次鏡頭震動。
+func _spell_recoil(actor: Node3D, dir: Vector3, element: int, result: Dictionary, armored: bool) -> void:
+	var weight := 0.48
+	match SpellFx.family(element):
+		SpellFx.Family.EARTH: weight = 0.92
+		SpellFx.Family.FIRE: weight = 0.72
+		SpellFx.Family.SPARK: weight = 0.55
+		SpellFx.Family.ICE: weight = 0.36
+	if "shattered" in result.reaction or "armor_broken" in result.reaction:
+		weight = 1.0
+	elif armored:
+		weight *= 0.55
+	if dir.is_zero_approx():
+		dir = player.global_position.direction_to(actor.global_position)
+	var recoil: Node3D = actor.recoil
+	recoil.kick(dir, weight)
+	if _clock >= _next_hit_kick:
+		_next_hit_kick = _clock + 0.075
+		var distance := player.global_position.distance_to(actor.global_position)
+		impact.emit(weight * (1.0 - smoothstep(3.0, 14.0, distance)))
 
 
 func _push_actor(actor: Object, offset: Vector3) -> bool:
@@ -2067,11 +2100,6 @@ func _line(start: Vector3, end: Vector3, color: Color, width: float, seconds: fl
 	mi.look_at(end, up)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flashes.append({"node": mi, "remaining": seconds, "duration": seconds})
-
-
-func _flash(at: Vector3, element: int) -> void:
-	fx.impact(element, at)
-	impact.emit(1.0 if SpellFx.family(element) in [SpellFx.Family.FIRE, SpellFx.Family.EARTH] else 0.55)
 
 
 func _ring(at: Vector3, element: int, radius: float) -> void:

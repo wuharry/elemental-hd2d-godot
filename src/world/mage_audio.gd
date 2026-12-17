@@ -153,6 +153,10 @@ func release(spell: Dictionary, at: Vector3) -> void:
 	if kind == "burst":
 		db -= 2.5
 		pitch *= 1.22
+	elif kind in ["cone", "beam"]:
+		# 近身命中與起手同幀，縮短起音並為接觸聲留空間。
+		db -= 3.0
+		pitch *= 1.12
 	_play(_casts, tone[0], db, pitch)
 	if tone[3] != null:
 		_play(_casts, tone[3], db - 5.0, pitch)
@@ -183,6 +187,8 @@ func contact(e: int, at: Vector3, metal := false, reaction := "") -> void:
 		clip = STEAM
 	elif "blocked" in reaction:
 		clip = WARD
+	if clip == SHARDS or clip == SPLASH:
+		db += 1.5
 	_play(_hits, clip, db, pitch)
 	if metal and clip != METAL:
 		_play(_hits, METAL, db - 5.0, 1.05)

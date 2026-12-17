@@ -7,6 +7,7 @@ extends StaticBody3D
 var combat_state := CombatState.new()
 var is_metal := false
 var home := Vector3.ZERO
+@onready var recoil := preload("res://src/world/spell_recoil.gd").new()
 var _bars: Array[MeshInstance3D] = []
 var _body: Node3D
 var _body_meshes: Array[MeshInstance3D] = []
@@ -50,7 +51,8 @@ func _ready() -> void:
 	add_child(shape)
 
 	_body = Node3D.new()
-	add_child(_body)
+	add_child(recoil)
+	recoil.add_child(_body)
 	_dry_mat = Mats.metal(Color("#a1a9b4")) if is_metal else Mats.tri("planks", Color("#ac8354"))
 	# 濕透材質：大幅降粗糙度並加深冷藍水潤感（Magicka 濕身質感）
 	_wet_mat = Mats.tri("stone_wall", Color("#566c86"), 0.14, 0.9) if is_metal \
@@ -221,6 +223,7 @@ func take_spell(elements: Array[int], damage: float) -> Dictionary:
 
 func reset_target() -> void:
 	combat_state.reset()
+	recoil.reset()
 	position = home
 	_reset_after = 0.0
 	_body.rotation = Vector3.ZERO

@@ -98,6 +98,8 @@ func _combat() -> void:
 	player.spell_cast.connect(rt.cast_spell)
 	var sound := rt.sounds
 	sound.enabled = true
+	var kicks: Array[float] = []
+	rt.impact.connect(func(strength: float) -> void: kicks.append(strength))
 	await physics_frame
 	await physics_frame
 	player.queue.add(E.FIRE)
@@ -105,16 +107,27 @@ func _combat() -> void:
 	check(sound._casts.back().stream == MageAudio.FIRE and sound._hits.is_empty(), "出手先響，未命中不響")
 	for i in 65:
 		rt._tick_projectiles(1.0 / 60.0)
-	check(rt.projectiles.is_empty() and sound._hits.is_empty(), "到達射程末端沒有假命中")
+	check(rt.projectiles.is_empty() and sound._hits.is_empty() and kicks.is_empty(), "到達射程末端沒有假命中")
+	var target := rt.targets[0]
+	var home := target.position
 	player.queue.add(E.FIRE)
 	player.cast_queue(Vector3.RIGHT)
 	for i in 18:
 		rt._tick_projectiles(1.0 / 60.0)
 	check(not sound._hits.is_empty() and sound._hits.back().stream == MageAudio.BLAST, "火彈依實際飛行時間命中木樁")
+	check(target.recoil.basis.y.x > 0.1 and target.position == home, "命中向右傾，木樁碰撞不移位")
+	check(kicks.size() == 1, "火彈只發一次鏡頭震動")
+	target.recoil._physics_process(0.2)
+	check(target.recoil.basis.is_equal_approx(Basis.IDENTITY) and not target.recoil.is_physics_processing(), "回彈結束停用")
 	sound._physics_process(0.1)
+	sound.surface(E.FIRE, Vector3.RIGHT)
+	check(sound._hits.back().volume_db <= -16.0 and kicks.size() == 1, "牆面碰撞較輕，不觸發目標震動")
+	sound._physics_process(0.1)
+	rt._physics_process(0.1)
 	player.queue.add(E.LIGHTNING)
 	player.cast_queue(Vector3.RIGHT)
 	check(sound._hits.back().stream == MageAudio.CRACK, "雷擊命中")
+	check(kicks.size() == 2 and kicks[1] < kicks[0], "連鎖只震一次，雷擊比火彈輕")
 	var last: AudioStreamPlayer = sound._hits.back()
 	sound.contact(E.LIGHTNING, Vector3.ZERO)
 	check(sound._hits.back() == last, "同幀連鎖只響一次")
@@ -144,5 +157,16 @@ func _combat() -> void:
 		check(sound._hits.back().stream == MageAudio.VOICES[e][1] and sound._hits.back().playing,
 				"施法與命中音 " + Elements.display_name(e))
 	check(sound.get_child_count() == 12, "三組聲道有上限")
+	var enemy := ElementalEnemy.new()
+	enemy.configure("mire_slime", Vector2(1, 2), def)
+	rt.add_child(enemy)
+	var start := enemy.position
+	rt._hit(enemy, {"spell": SpellRules.resolve([E.FIRE]), "credited": false}, Vector3.FORWARD)
+	check(enemy.recoil.basis.y.z < -0.1 and enemy.position == start, "敵人沿入射方向受力，碰撞仍在原地")
+	sound._physics_process(0.1)
+	target.reset_target()
+	target.combat_state.health = 1.0
+	rt._hit(target, {"spell": SpellRules.resolve([E.WATER, E.LIGHTNING]), "credited": false}, Vector3.RIGHT)
+	check(sound._hits.back().stream == MageAudio.SPLASH, "靜電水球首段致命仍有命中聲")
 	world.free()
 	sky.free()
