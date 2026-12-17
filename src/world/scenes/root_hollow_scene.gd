@@ -8,6 +8,7 @@ const DRIP_CENTER := Vector2(0, -4.2)
 func _init() -> void:
 	id = "root_hollow"
 	title = "垂燈根窟"
+	define_shortcut(WorldRoutes.CRYPT_GRATE, Vector2(-7.5, -11.4), Vector2.DOWN)
 	play_half = Vector2(17, 13)
 	world_size = 48
 	outer_ground = false
@@ -15,7 +16,10 @@ func _init() -> void:
 	interactions = {"go_wind_gorge": Vector2(-15.6, 0), "go_sewer": Vector2(10.5, -11.6)}
 	entry_directions["go_sewer"] = Vector2.DOWN
 	bridges = [Rect2(-4, -2, 8, 4)]
-	paths = [{"pts": [Vector2(-17, 0), Vector2(8, 0), Vector2(10.5, -2), Vector2(10.5, -13)], "width": 3.2}]
+	paths = [
+		{"pts": [Vector2(-17, 0), Vector2(8, 0), Vector2(10.5, -2), Vector2(10.5, -13)], "width": 3.2},
+		{"pts": [Vector2(-7.5, -9.6), Vector2(-7.5, -11.2)], "width": 2.0},
+	]
 	for side: int in [-1, 1]:
 		paths.append({"pts": [Vector2(-11, 0), Vector2(-8, side * 9.6), Vector2(8, side * 9.6), Vector2(11, 0)], "width": 1.8})
 		for z: float in [-6, 6]:
@@ -35,7 +39,7 @@ func _init() -> void:
 
 
 func is_void(p: Vector2) -> bool:
-	return absf(p.x) > 18 or absf(p.y) > 14 or (WATER.has_point(p) and (absf(p.y) < 6 or absf(p.x) < 3))
+	return super.is_void(p) or absf(p.x) > 18 or absf(p.y) > 14 or (WATER.has_point(p) and (absf(p.y) < 6 or absf(p.x) < 3))
 
 
 func can_grow(p: Vector2) -> bool:

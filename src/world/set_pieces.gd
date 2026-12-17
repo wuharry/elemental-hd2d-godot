@@ -916,12 +916,13 @@ static func lava_light(light_range: float = 13.0, energy: float = 5.0) -> Node3D
 ## 兩端共用銅包角、菱形燈與一座可升起的柵門。活動件獨立於靜態拱門。
 static func shortcut(def: SceneDef, machine: ShortcutMachine) -> Node3D:
 	var root := Node3D.new()
-	var lift := def.shortcut_id == WorldRoutes.LIFT
+	var lift := def.shortcut_id in WorldRoutes.HOISTS
+	var lower_end := not (def.id in WorldRoutes.UPPER_ENDS)
 	var brass := Mats.metal(Color("#ffd182"))
 	var wrought := Mats.metal(Color("#654457"))
 	var trim := Mats.tri("roof", Color("#ac9a80") if lift else Color("#91b5b5"))
 	var stone := Mats.tri("stone_wall", Color("#978389") if lift else Color("#798a95"))
-	var snow := def.season == "winter"
+	var snow := def.season == "winter" or def.id == "frost_belfry"
 	var tall := 3.12 if lift else 3.55
 	for sign_x: float in [-1, 1]:
 		var x := sign_x * 1.54
@@ -957,9 +958,9 @@ static func shortcut(def: SceneDef, machine: ShortcutMachine) -> Node3D:
 	machine.add_child(machine.wheel)
 	Build.box(machine.signal_lamp, Vector3(0.31, 0.31, 0.19), hub + Vector3(0, 0, 0.24), Mats.emissive(Color("#fff1a5"), 2.2), Vector3(0, 0, 45))
 	if lift:
-		_hoist(root, machine, def.id == "dungeon", brass, wrought)
+		_hoist(root, machine, lower_end, brass, wrought)
 	else:
-		_wet_stairs(root, machine, def.id == "falls", trim, stone)
+		_wet_stairs(root, machine, lower_end, def.id == "falls", trim, stone)
 	machine.setup(def)
 	root.add_child(machine)
 	return root
@@ -1002,12 +1003,12 @@ static func _hoist(root: Node3D, machine: ShortcutMachine, underground: bool, br
 			Build.box(root, Vector3(4.0 - i * 0.45, 0.28, 1.25), Vector3(0, 3.35 + i * 0.28, -1.51), recess)
 
 
-static func _wet_stairs(root: Node3D, machine: ShortcutMachine, valley: bool, trim: Material, stone: Material) -> void:
+static func _wet_stairs(root: Node3D, machine: ShortcutMachine, lower_end: bool, river_pier: bool, trim: Material, stone: Material) -> void:
 	var wet := Mats.tri("flagstone", Color("#accbd2"), 0.26, 1.3)
 	var recess := Mats.tri("brick", Color("#373a50"))
 	Build.box(root, Vector3(2.98, 5.45, 0.3), Vector3(0, 0.98, -2.75), recess)
 	# 水幕垂在古梯外。扳閘後水流移入左槽，露出同一座石拱。
-	var height := 6.42 if valley else 3.54
+	var height := 6.42 if river_pier else 3.54
 	var sheet := Build.box(machine.stream, Vector3(2.58, height, 0.18), Vector3(0, height / 2, 0.43), Mats.waterfall())
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sheet.set_instance_shader_parameter("curtain_height", height)
@@ -1018,7 +1019,7 @@ static func _wet_stairs(root: Node3D, machine: ShortcutMachine, valley: bool, tr
 		Build.box(root, Vector3(0.57, 0.11, 2.8), Vector3(x, height + 0.14, -0.76), Mats.metal(Color("#d99c54")))
 	for i in 3:
 		Build.box(root, Vector3(1.22 + 0.24 * i, 0.24, 0.78), Vector3(-1.52, height - 0.6 + 0.2 * i, -0.07), stone)
-	if valley:
+	if river_pier:
 		# 位於河道上方的半截石棧與橋墩。範圍對應 falls 的第三塊 bridges。
 		Build.box(root, Vector3(4.08, 0.9, 3.0), Vector3(0.5, -0.52, 1.5), stone)
 		Build.box(root, Vector3(3.18, 2.76, 2.1), Vector3(0, 5.0, -0.95), stone)
@@ -1032,7 +1033,7 @@ static func _wet_stairs(root: Node3D, machine: ShortcutMachine, valley: bool, tr
 		Build.box(root, Vector3(3.02, 0.19, 1.06), Vector3(-3, 0.08, 0.2), wet)
 		root.add_child(AmbientLife.drips(Vector3(-3, 2.95, 0.48), Vector3(2.15, 0.1, 0.2)))
 	for i in 8:
-		var y := (i + 0.5) * (0.21 if valley else -0.21)
+		var y := (i + 0.5) * (0.21 if lower_end else -0.21)
 		Build.box(root, Vector3(2.64, 0.23, 0.32), Vector3(0, y - 0.11, -0.16 - i * 0.32), wet)
 		Build.box(root, Vector3(2.64, 0.045, 0.055), Vector3(0, y - 0.025, -0.02 - i * 0.32), trim)
 	for s: float in [-1, 1]:
@@ -1372,4 +1373,295 @@ static func root_door() -> Node3D:
 		root.add_child(lamp)
 	Build.box(root, Vector3(4.1, 0.55, 0.75), Vector3(0, 3.23, 0.06), stone)
 	Build.box(root, Vector3(2.7, 0.22, 0.82), Vector3(0, 3.6, 0.06), copper)
+	return root
+
+
+# ---------------------------------------------------------------------------
+# 星環楔石主殿（Nexus）與三大黑魂式閉環戰區專用純方塊零件（BLUEPRINT A1–A8 / S3）
+# ---------------------------------------------------------------------------
+
+## 《惡魔靈魂》式元素拱心石碑（Archstone Monolith）：
+## 雙階石座＋稜角方塊碑身＋三角柱碑冠＋四領域專屬材質附著（青苔／霜冰／盤根／黑曜）。
+## ActiveGlow 子樹掛載 spin(0) 避開靜態合批，點亮當下即刻浮現符文光紋與魔法燈。
+static func archstone(arch_key: String, active: bool = false) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Archstone_" + arch_key
+	var stone_col := Color("#8d9896")
+	var trim_col := Color("#b0b8ba")
+	var rune_col := Color("#46ebbf")
+	var magic_light := true
+	match arch_key:
+		WorldRoutes.ARCH_FOREST:
+			stone_col = Color("#82948b")
+			trim_col = Color("#a8bcb2")
+			rune_col = Color("#42ebbf")
+		WorldRoutes.ARCH_BELFRY:
+			stone_col = Color("#98acc6")
+			trim_col = Color("#ccdcf2")
+			rune_col = Color("#74dcff")
+		WorldRoutes.ARCH_CRYPT:
+			stone_col = Color("#796e8c")
+			trim_col = Color("#9d90b2")
+			rune_col = Color("#b87aff")
+		WorldRoutes.ARCH_FOUNDRY:
+			stone_col = Color("#3e364a")
+			trim_col = Color("#584c64")
+			rune_col = Color("#ff5628")
+			magic_light = false
+
+	var stone := Mats.tri("stone_wall", stone_col, 0.9, 1.4)
+	var trim := Mats.tri("flagstone", trim_col, 0.85, 1.25)
+	var bronze := Mats.metal(Color("#c49655"))
+	var groove := Mats.flat(Color("#1f1b2b"))
+
+	# 雙層階梯碑座與主碑體（固定碰撞尺寸，不受季節影響）
+	Build.box(root, Vector3(2.2, 0.24, 1.76), Vector3(0, 0.12, 0), trim)
+	Build.box(root, Vector3(1.78, 0.22, 1.42), Vector3(0, 0.35, 0), stone)
+	Build.box(root, Vector3(1.24, 2.48, 0.72), Vector3(0, 1.70, 0), stone)
+	Build.box(root, Vector3(1.36, 0.12, 0.82), Vector3(0, 0.56, 0), bronze)
+	Build.box(root, Vector3(0.98, 0.42, 0.64), Vector3(0, 3.15, 0), trim)
+	Build.prism(root, Vector3(0.96, 0.52, 0.62), Vector3(0, 3.62, 0), stone)
+	Build.collider(root, Vector3(1.96, 3.4, 1.52), Vector3(0, 1.7, 0))
+
+	# 沉睡時仍可見的深色碑面凹槽紋路
+	Build.box(root, Vector3(0.11, 1.82, 0.05), Vector3(0, 1.76, 0.365), groove)
+	for ry: float in [1.18, 1.78, 2.38]:
+		Build.box(root, Vector3(0.56, 0.09, 0.05), Vector3(0, ry, 0.365), groove, Vector3(0, 0, 32))
+		Build.box(root, Vector3(0.56, 0.09, 0.05), Vector3(0, ry, 0.365), groove, Vector3(0, 0, -32))
+	Build.box(root, Vector3(0.32, 0.32, 0.06), Vector3(0, 2.66, 0.37), groove, Vector3(0, 0, 45))
+	# 沉睡時頂端仍微透一顆領域母題色晶核，點亮後整面符文槽與魔法燈全數綻放
+	Build.box(root, Vector3(0.20, 0.20, 0.07), Vector3(0, 2.66, 0.375), Mats.emissive(rune_col, 1.05), Vector3(0, 0, 45))
+
+	# 各領域代表性方塊地貌附著（不用貼圖光影，純立體方塊敘事）
+	match arch_key:
+		WorldRoutes.ARCH_FOREST:
+			var moss := Mats.foliage(Color("#8cc87c"), 0.01)
+			Build.box(root, Vector3(0.62, 0.16, 0.74), Vector3(-0.36, 2.98, 0.04), moss)
+			Build.box(root, Vector3(0.14, 0.88, 0.14), Vector3(-0.56, 2.52, 0.36), moss)
+			Build.box(root, Vector3(0.14, 0.62, 0.14), Vector3(0.48, 2.66, 0.36), moss)
+		WorldRoutes.ARCH_BELFRY:
+			var ice: StandardMaterial3D = Mats.tri("ice", Color.WHITE, 0.12, 0.6)
+			for side: int in [-1, 1]:
+				Build.box(root, Vector3(0.28, 1.15, 0.28), Vector3(side * 0.74, 0.92, 0.14), ice, Vector3(8, 22 * side, -side * 14))
+				Build.box(root, Vector3(0.22, 0.74, 0.22), Vector3(side * 0.56, 0.72, 0.44), ice, Vector3(-12, 15, side * 18))
+		WorldRoutes.ARCH_CRYPT:
+			var bark := Mats.tri("bark", Color("#5f4564"))
+			for side: int in [-1, 1]:
+				Build.box(root, Vector3(0.22, 1.65, 0.22), Vector3(side * 0.64, 1.24, 0.18), bark, Vector3(6, 0, -side * 14))
+				Build.box(root, Vector3(0.18, 0.95, 0.18), Vector3(side * 0.42, 2.28, 0.32), bark, Vector3(0, 0, side * 24))
+		WorldRoutes.ARCH_FOUNDRY:
+			var obsidian := Mats.tri("brick", Color("#282233"), 0.35, 1.2)
+			for side: int in [-1, 1]:
+				Build.box(root, Vector3(0.36, 0.86, 0.36), Vector3(side * 0.72, 0.84, 0.16), obsidian, Vector3(0, 18 * side, -side * 8))
+
+	# 點亮後的發光符文層（spin speed = 0 讓 MeshBatcher 保留此動態子樹，方便共鳴當下即時點亮）
+	var glow := Node3D.new()
+	glow.name = "ActiveGlow"
+	glow.set_script(load("res://src/world/spin.gd"))
+	glow.set("speed", 0.0)
+	glow.add_to_group("archstone_glow_" + arch_key)
+	glow.visible = active
+	var rune := Mats.emissive(rune_col, 2.8)
+	var rune_hi := Mats.emissive(rune_col.lightened(0.35), 3.4)
+	Build.box(glow, Vector3(0.08, 1.76, 0.06), Vector3(0, 1.76, 0.38), rune)
+	for ry: float in [1.18, 1.78, 2.38]:
+		Build.box(glow, Vector3(0.50, 0.07, 0.06), Vector3(0, ry, 0.38), rune, Vector3(0, 0, 32))
+		Build.box(glow, Vector3(0.50, 0.07, 0.06), Vector3(0, ry, 0.38), rune, Vector3(0, 0, -32))
+	Build.box(glow, Vector3(0.28, 0.28, 0.08), Vector3(0, 2.66, 0.39), rune_hi, Vector3(0, 0, 45))
+	for side: int in [-1, 1]:
+		Build.box(glow, Vector3(0.07, 1.54, 0.06), Vector3(side * 0.44, 1.66, 0.37), rune)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 1.85, 0.95)
+	light.light_color = rune_col
+	light.light_energy = 2.2
+	light.omni_range = 6.2
+	light.omni_attenuation = 1.4
+	light.light_volumetric_fog_energy = 0.35
+	if magic_light:
+		light.add_to_group("magic_lights")
+	glow.add_child(light)
+	root.add_child(glow)
+	return root
+
+
+## 星環楔石主殿中央「星盤楔火盆」：八角疊石銅箍火爐，帶暖琥珀搖曳陰影光與火焰粒子錨點。
+static func nexus_hearth() -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#938f9e"), 0.9, 1.4)
+	var slab := Mats.tri("flagstone", Color("#b6b0be"), 0.82, 1.3)
+	var bronze := Mats.metal(Color("#c9944c"))
+	var iron := Mats.metal(Color("#443f4c"))
+	var wood := Mats.tri("bark", Color("#5c3e2c"))
+	var ember := Mats.emissive(Color("#ff7e24"), 3.6)
+
+	for angle: float in [0.0, 45.0]:
+		Build.box(root, Vector3(2.36, 0.22, 2.36), Vector3(0, 0.11, 0), slab, Vector3(0, angle, 0))
+		Build.box(root, Vector3(1.88, 0.24, 1.88), Vector3(0, 0.34, 0), stone, Vector3(0, angle, 0))
+		Build.box(root, Vector3(1.56, 0.34, 1.56), Vector3(0, 0.63, 0), iron, Vector3(0, angle, 0))
+		Build.box(root, Vector3(1.68, 0.10, 1.68), Vector3(0, 0.82, 0), bronze, Vector3(0, angle, 0))
+	for i in 8:
+		var a := TAU * i / 8.0
+		Build.box(root, Vector3(0.22, 0.26, 0.22), Vector3(cos(a) * 0.92, 0.92, sin(a) * 0.92), bronze, Vector3(0, -rad_to_deg(a), 0))
+	Build.box(root, Vector3(1.18, 0.14, 1.18), Vector3(0, 0.84, 0), ember)
+	for i in 4:
+		Build.box(root, Vector3(1.05, 0.16, 0.18), Vector3(0, 0.98, 0), wood, Vector3(18 if i % 2 == 0 else -18, i * 45.0, 0))
+
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 1.75, 0)
+	light.light_color = Color("#ff9844")
+	light.omni_range = 14.0
+	light.omni_attenuation = 1.25
+	light.shadow_enabled = true
+	light.shadow_blur = 2.4
+	light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	light.light_volumetric_fog_energy = 0.45
+	light.set_script(load("res://src/world/flicker_light.gd"))
+	light.set("base_energy", 4.6)
+	root.add_child(light)
+	root.set_meta("fire", Vector3(0, 1.08, 0))
+	Build.collider(root, Vector3(2.2, 1.8, 2.2), Vector3(0, 0.9, 0))
+	return root
+
+
+## 階梯疊澀方塊石拱門（Corbelled Arch，嚴守 A3 無圓弧）：路沿 local Z 穿過，雙側配暖色銅掛燈。
+static func corbel_arch(width: float = 3.6, height: float = 3.8, snow: bool = false, tint: Color = Color("#9fa0ae")) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", tint, 0.94, 1.4)
+	var brick := Mats.tri("brick", tint.lightened(0.08), 0.92, 1.3)
+	var bronze := Mats.metal(Color("#c29252"))
+	var cover: Material = Mats.tri("snow") if snow else Mats.foliage(Color("#9ec47c"), 0.01)
+	for side: float in [-1.0, 1.0]:
+		var x := side * (width * 0.5 + 0.52)
+		Build.box(root, Vector3(1.26, 0.36, 1.26), Vector3(x, 0.18, 0), stone)
+		Build.box(root, Vector3(0.96, height - 0.36, 0.98), Vector3(x, 0.36 + (height - 0.36) * 0.5, 0), brick)
+		for step in 3:
+			var sx := x - side * (0.28 + step * 0.26)
+			var sy := height - 0.72 + step * 0.32
+			Build.box(root, Vector3(0.68, 0.32, 0.92), Vector3(sx, sy, 0), stone)
+		var lx := x + side * 0.12
+		Build.box(root, Vector3(0.12, 0.12, 0.46), Vector3(lx, 2.36, 0.62), bronze)
+		Build.box(root, Vector3(0.24, 0.30, 0.24), Vector3(lx, 2.08, 0.78), Mats.lamp_glow())
+		Build.box(root, Vector3(0.32, 0.07, 0.32), Vector3(lx, 2.26, 0.78), bronze)
+		Build.warm_light(root, Vector3(lx, 2.02, 0.96), 2.5, 7.5)
+		Build.collider(root, Vector3(1.16, 3.6, 1.16), Vector3(x, 1.8, 0))
+	Build.box(root, Vector3(width + 2.3, 0.56, 1.08), Vector3(0, height + 0.28, 0), stone)
+	Build.box(root, Vector3(width + 2.5, 0.18, 1.18), Vector3(0, height + 0.65, 0), brick)
+	Build.box(root, Vector3(width + 2.36, 0.14, 1.14), Vector3(0, height + 0.80, 0), cover)
+	return root
+
+
+## 霜鐘斷崖棧道的殘破方塊石鐘樓（對照 loop2 概念圖）：四隅石墩、垛口女牆、橫梁與八角疊塊青銅古鐘。
+static func belfry_tower(snow: bool = true) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("stone_wall", Color("#959eb2"), 0.94, 1.4)
+	var brick := Mats.tri("brick", Color("#aeb4c4"), 0.92, 1.3)
+	var wood := Mats.tri("planks", Color("#6a4a30"))
+	var bronze := Mats.metal(Color("#c98c46"))
+	var iron := Mats.metal(Color("#403e4a"))
+	var frost := Mats.tri("snow") if snow else null
+
+	Build.box(root, Vector3(4.8, 1.85, 4.4), Vector3(0, 0.925, 0), brick)
+	Build.box(root, Vector3(5.06, 0.22, 4.66), Vector3(0, 1.92, 0), stone)
+	Build.box(root, Vector3(1.5, 1.5, 0.24), Vector3(0, 0.75, 2.16), Mats.flat(Color("#0c0c14")))
+	for i in range(-2, 3):
+		Build.box(root, Vector3(0.08, 1.5, 0.08), Vector3(i * 0.28, 0.75, 2.24), iron)
+	for y_bar: float in [0.45, 1.15]:
+		Build.box(root, Vector3(1.44, 0.09, 0.09), Vector3(0, y_bar, 2.25), iron)
+	var handwheel := gear(0.36, 0.14, Color("#d49b54"), 0.0)
+	handwheel.rotation_degrees.x = 90.0
+	handwheel.position = Vector3(-1.15, 0.96, 2.28)
+	root.add_child(handwheel)
+
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			Build.box(root, Vector3(0.88, 2.95, 0.88), Vector3(sx * 1.78, 3.50, sz * 1.58), stone)
+			Build.box(root, Vector3(0.96, 0.44, 0.96), Vector3(sx * 1.78, 5.42, sz * 1.58), brick)
+			if snow:
+				Build.box(root, Vector3(0.98, 0.12, 0.98), Vector3(sx * 1.78, 5.70, sz * 1.58), frost)
+	Build.box(root, Vector3(4.56, 0.42, 4.16), Vector3(0, 5.02, 0), stone)
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.76, 0.36, 0.76), Vector3(0, 5.40, side * 1.58), brick)
+		Build.box(root, Vector3(0.76, 0.36, 0.76), Vector3(side * 1.78, 5.40, 0), brick)
+	if snow:
+		Build.box(root, Vector3(4.3, 0.10, 3.9), Vector3(0, 5.26, 0), frost)
+
+	Build.box(root, Vector3(3.6, 0.28, 0.32), Vector3(0, 4.62, 0), wood)
+	Build.box(root, Vector3(0.20, 0.36, 0.20), Vector3(0, 4.32, 0), iron)
+	for angle: float in [0.0, 45.0]:
+		Build.box(root, Vector3(0.74, 0.34, 0.74), Vector3(0, 4.02, 0), bronze, Vector3(0, angle, 0))
+		Build.box(root, Vector3(0.96, 0.52, 0.96), Vector3(0, 3.60, 0), bronze, Vector3(0, angle, 0))
+		Build.box(root, Vector3(1.22, 0.22, 1.22), Vector3(0, 3.24, 0), bronze, Vector3(0, angle, 0))
+	Build.box(root, Vector3(0.18, 0.38, 0.18), Vector3(0, 3.04, 0), iron)
+	Build.collider(root, Vector3(4.8, 5.0, 4.4), Vector3(0, 2.5, 0))
+	return root
+
+
+## 灰燼熔爐的懸吊熔鐵坩堝龍門架（對照 loop4 概念圖）：木鐵混構支架、咬合八角銅齒輪、鐵鏈與發光方塊熔鐵桶。
+static func forge_crucible() -> Node3D:
+	var root := Node3D.new()
+	var timber := Mats.tri("planks", Color("#593e2a"))
+	var iron := Mats.metal(Color("#484452"))
+	var bronze_col := Color("#c48a3e")
+	var molten := Mats.emissive(Color("#ff8424"), 3.2)
+
+	for side: float in [-1.0, 1.0]:
+		Build.box(root, Vector3(0.46, 4.6, 0.46), Vector3(side * 1.9, 2.3, 0), timber)
+		Build.box(root, Vector3(0.66, 0.36, 0.66), Vector3(side * 1.9, 0.18, 0), iron)
+	Build.box(root, Vector3(4.4, 0.38, 0.44), Vector3(0, 4.5, 0), timber)
+	var g_main := gear(1.25, 0.28, bronze_col, 0.26)
+	g_main.rotation_degrees.x = 90.0
+	g_main.position = Vector3(-1.25, 3.85, 0.32)
+	root.add_child(g_main)
+	var g_sub := gear(0.78, 0.26, Color("#8a909e"), -0.42)
+	g_sub.rotation_degrees.x = 90.0
+	g_sub.position = Vector3(0.55, 3.85, 0.32)
+	root.add_child(g_sub)
+
+	for s: float in [-0.42, 0.42]:
+		var ch := chain(1.55)
+		ch.position = Vector3(s, 4.32, 0)
+		root.add_child(ch)
+	Build.box(root, Vector3(1.36, 1.08, 1.24), Vector3(0, 2.28, 0), iron)
+	Build.box(root, Vector3(1.48, 0.14, 1.36), Vector3(0, 2.76, 0), Mats.metal(bronze_col))
+	Build.box(root, Vector3(1.12, 0.14, 1.02), Vector3(0, 2.78, 0), molten)
+	Build.warm_light(root, Vector3(0, 2.1, 0.65), 3.2, 8.5)
+	Build.collider(root, Vector3(4.3, 4.0, 1.4), Vector3(0, 2.0, 0))
+	return root
+
+
+## 跨熔岩溝的方格鐵格柵橋（沿 local X 跨越，讓下方橘紅熔岩光透過方格縫隙照上來，對照 loop4 概念圖）。
+static func iron_grate_bridge(length: float, width: float) -> Node3D:
+	var root := Node3D.new()
+	var iron := Mats.metal(Color("#504c5a"))
+	var trim := Mats.metal(Color("#7e6650"))
+	for side: float in [-1.0, 1.0]:
+		var z := side * (width * 0.5 - 0.12)
+		Build.box(root, Vector3(length, 0.24, 0.22), Vector3(0, -0.04, z), iron)
+		Build.box(root, Vector3(length, 0.10, 0.12), Vector3(0, 0.72, z), trim)
+		for p_idx in 3:
+			var px := (p_idx - 1) * (length * 0.5 - 0.18)
+			Build.box(root, Vector3(0.18, 0.82, 0.18), Vector3(px, 0.36, z), iron)
+		Build.collider(root, Vector3(length, 1.6, 0.28), Vector3(0, 0.8, side * (width * 0.5 + 0.08)))
+	var bars_x := maxi(4, int(length / 0.42))
+	for i in bars_x:
+		var bx := -length * 0.5 + (i + 0.5) * (length / bars_x)
+		Build.box(root, Vector3(0.10, 0.08, width - 0.24), Vector3(bx, 0.02, 0), iron)
+	var bars_z := maxi(3, int((width - 0.3) / 0.42))
+	for j in bars_z:
+		var bz := -(width - 0.36) * 0.5 + (j + 0.5) * ((width - 0.36) / bars_z)
+		Build.box(root, Vector3(length - 0.12, 0.06, 0.08), Vector3(0, 0.01, bz), trim)
+	return root
+
+
+## 方塊鍛鐵砧座（灰燼熔爐環境敘事擺件）。
+static func anvil() -> Node3D:
+	var root := Node3D.new()
+	var wood := Mats.tri("bark", Color("#4e382a"))
+	var iron := Mats.metal(Color("#565464"))
+	Build.box(root, Vector3(0.76, 0.46, 0.68), Vector3(0, 0.23, 0), wood)
+	Build.box(root, Vector3(0.64, 0.14, 0.52), Vector3(0, 0.53, 0), iron)
+	Build.box(root, Vector3(0.42, 0.22, 0.36), Vector3(0, 0.71, 0), iron)
+	Build.box(root, Vector3(0.96, 0.20, 0.46), Vector3(-0.06, 0.92, 0), iron)
+	Build.prism(root, Vector3(0.36, 0.18, 0.34), Vector3(0.56, 0.91, 0), iron, Vector3(0, 0, -90))
+	Build.collider(root, Vector3(1.2, 1.2, 0.72), Vector3(0.05, 0.6, 0))
 	return root

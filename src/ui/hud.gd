@@ -54,10 +54,19 @@ const SHORTCUT_LABELS := {
 	"go_dungeon": "降至地牢",
 	"go_falls": "下至瀑谷",
 	"go_cavern_entry": "登上寒崖",
+	"go_wind_gorge": "降至風峽",
+	"go_frost_belfry": "升至霜鐘",
+	"go_root_hollow": "登回根窟",
+	"go_sunken_crypt": "下至古墓",
+	"go_astral_nexus": "升至主殿",
+	"go_ash_foundry": "降至熔爐",
 }
 const INTERACTION_LABELS := {
 	"unlock_sluice": "扳開水閘",
 	"unlock_lift": "啟動吊籠",
+	"unlock_gorge_winch": "降下崖籠",
+	"unlock_crypt_grate": "扳開墓閘",
+	"unlock_abyss_lift": "啟動星籠",
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
 	"go_village": "返回村莊",
@@ -74,6 +83,24 @@ const INTERACTION_LABELS := {
 	"go_cavern_entry": "前往寒崖前庭",
 	"go_dungeon": "前往地下城大廳",
 	"go_lava_mine": "前往熔岩礦坑",
+	"go_astral_nexus": "星環主殿",
+	"go_frost_belfry": "霜鐘斷崖",
+	"go_sunken_crypt": "沉水古墓",
+	"go_ash_foundry": "灰燼熔爐",
+	"warp_nexus": "歸返主殿",
+	"warp_arch_forest": "傳往翠林",
+	"warp_arch_belfry": "傳往霜鐘",
+	"warp_arch_crypt": "傳往古墓",
+	"warp_arch_foundry": "傳往熔爐",
+	"attune_arch_forest": "共鳴界碑",
+	"attune_arch_belfry": "共鳴界碑",
+	"attune_arch_crypt": "共鳴界碑",
+	"attune_arch_foundry": "共鳴界碑",
+	"inspect_arch_forest": "沉睡碑文",
+	"inspect_arch_belfry": "沉睡碑文",
+	"inspect_arch_crypt": "沉睡碑文",
+	"inspect_arch_foundry": "沉睡碑文",
+	"rest_hearth": "楔火休憩",
 	"go_workshop": "穿越結界",
 	"go_shadow_court": "推開暗門",
 	"mage_workshop": "魔法工作台",
@@ -834,15 +861,22 @@ func _draw_env_toggle(w: Dictionary) -> void:
 
 
 func _draw_action_icon(kind: String, c: Vector2, tint: Color = Color.WHITE) -> void:
-	if kind.begins_with("go_"):
+	if kind.begins_with("go_") or kind.begins_with("warp_"):
 		kind = "to_altar"
+	elif kind.begins_with("unlock_"):
+		_draw_glyph(Glyph.SETTINGS, c, 2.0, tint)
+		return
+	elif kind.begins_with("attune_") or kind == "rest_hearth":
+		_draw_glyph(Glyph.STAR, c, 2.0, tint)
+		return
+	elif kind.begins_with("inspect_"):
+		_draw_glyph(Glyph.BOOK, c, 2.0, tint)
+		return
 	match kind:
 		"to_altar":
 			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, false)
 		"to_village":
 			_draw_glyph(Glyph.PORTAL, c, 2.0, tint, true)
-		"unlock_sluice", "unlock_lift":
-			_draw_glyph(Glyph.SETTINGS, c, 2.0, tint)
 		"locked":
 			_draw_glyph(Glyph.LOCKED, c, 2.0, tint)
 		"shadow_court":
@@ -861,7 +895,9 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var rect := _snap_rect(Rect2(center - extent, extent * 2.0))
 	var down := _touches.values().has(w)
 	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
-	if (_via_shortcut or icon in ["wardrobe", "shadow_court", "mage_workshop", "go_workshop", "go_shadow_court", "go_sewer"] or icon.begins_with("unlock_")) and OS.has_feature("pc"):
+	var show_e := _via_shortcut or icon in ["wardrobe", "shadow_court", "mage_workshop", "go_workshop", "go_shadow_court", "go_sewer", "rest_hearth"] \
+		or icon.begins_with("unlock_") or icon.begins_with("warp_") or icon.begins_with("attune_") or icon.begins_with("inspect_")
+	if show_e and OS.has_feature("pc"):
 		var key := center + Vector2(72, 0)
 		_draw_pixel_plaque(Rect2(key - Vector2(22, 22), Vector2(44, 44)), REGION_PLAQUE_HI, 1.0)
 		_draw_label(key, "E", 23, COL_GOLD_BRIGHT)

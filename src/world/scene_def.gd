@@ -30,6 +30,9 @@ var threshold := Vector2.ZERO
 var shortcut_target := ""
 var shortcut_open := false
 var shaft := Rect2()
+## 拱心石碑／遠征界碑座標（key -> 碑座中心 XZ；玩家站在 +Z 1.45m 處互動）。
+var archstones: Dictionary[String, Vector2] = {}
+var archstones_open: Dictionary[String, bool] = {}
 ## 元素 ID → 祭壇前的可互動站位（XZ）。
 var element_altars: Dictionary[int, Vector2] = {}
 ## 訓練場資料；由 SpellRuntime 建立有狀態的木樁與控制台。
@@ -84,23 +87,42 @@ func define_shortcut(key: String, edge: Vector2, inward := Vector2.DOWN) -> void
 	assert(id in ends)
 	shortcut_target = ends[1] if id == ends[0] else ends[0]
 	entry_directions["go_" + shortcut_target] = inward
-	if key == WorldRoutes.LIFT:
+	if key in WorldRoutes.HOISTS:
 		shaft = Rect2(edge - Vector2(2, 2), Vector2(4, 2))
 
 
+func define_archstone(key: String, stone_pos: Vector2, inward := Vector2.DOWN) -> void:
+	assert(WorldRoutes.ARCHSTONES.has(key))
+	archstones[key] = stone_pos
+	entry_directions["warp_" + key] = inward
+	entry_directions["attune_" + key] = inward
+	entry_directions["warp_nexus"] = inward
+
+
 func apply_routes(routes: WorldRoutes) -> void:
-	if shortcut_id.is_empty():
-		return
-	var point := threshold + Vector2(0, 0.85)
-	var unlock := "unlock_" + shortcut_id
-	var travel := "go_" + shortcut_target
-	interactions.erase(unlock)
-	interactions.erase(travel)
-	shortcut_open = routes != null and routes.is_open(shortcut_id)
-	if shortcut_open:
-		interactions[travel] = point
-	elif id == WorldRoutes.LINKS[shortcut_id][0]:
-		interactions[unlock] = point
+	if not shortcut_id.is_empty():
+		var point := threshold + Vector2(0, 0.85)
+		var unlock := "unlock_" + shortcut_id
+		var travel := "go_" + shortcut_target
+		interactions.erase(unlock)
+		interactions.erase(travel)
+		shortcut_open = routes != null and routes.is_open(shortcut_id)
+		if shortcut_open:
+			interactions[travel] = point
+		elif id == WorldRoutes.LINKS[shortcut_id][0]:
+			interactions[unlock] = point
+	for key: String in archstones:
+		var stand := archstones[key] + Vector2(0, 1.45)
+		var active := routes != null and routes.is_open(key)
+		archstones_open[key] = active
+		if id == "astral_nexus":
+			interactions.erase("warp_" + key)
+			interactions.erase("inspect_" + key)
+			interactions[("warp_" if active else "inspect_") + key] = stand
+		else:
+			interactions.erase("attune_" + key)
+			interactions.erase("warp_nexus")
+			interactions["warp_nexus" if active else ("attune_" + key)] = stand
 
 
 ## 套用季節設定（支援四季的場景覆寫此函式）。預設保持夏季基準。

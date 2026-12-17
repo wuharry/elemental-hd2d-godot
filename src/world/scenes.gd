@@ -3,9 +3,10 @@ extends RefCounted
 ## 場景清單。新增場景：在 src/world/scenes/ 加一個 <id>_scene.gd（繼承 SceneDef），再把 id 加進 LIST。
 ## 加完照 BLUEPRINT 第 8 節做，並跑 tests/style_test.gd：它會把 LIST 裡每個場景建出來，逐條檢查美術硬規則。
 
-## 前七個是冒險主線，後面是沿河環線、鎮內支線與職業據點。
+## 前七個是冒險主線，接著是星環楔石主殿與三張跨區閉環戰區，後面是沿河／染坊環線、鎮內支線與職業據點。
 const LIST := [
 	"village", "forest", "frost_pass", "snow", "cavern_entry", "dungeon", "lava_mine",
+	"astral_nexus", "frost_belfry", "sunken_crypt", "ash_foundry",
 	"market", "plaza", "falls", "sewer", "workshop", "shadow_court",
 	"dye_quay", "wind_gorge", "root_hollow",
 ]

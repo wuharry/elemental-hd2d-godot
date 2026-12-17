@@ -343,6 +343,10 @@ func _run() -> void:
 		"workshop": {"count": 0, "level": 0.0},
 		"shadow_court": {"count": 1, "level": 0.022},
 		"lava_mine": {"count": 0, "level": 0.0},
+		"astral_nexus": {"count": 1, "level": -0.25},
+		"frost_belfry": {"count": 1, "level": 0.022},
+		"sunken_crypt": {"count": 1, "level": -0.32},
+		"ash_foundry": {"count": 0, "level": 0.0},
 	}
 	var tod: TimeOfDay
 	for scene_id: String in Scenes.LIST:

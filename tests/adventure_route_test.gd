@@ -102,13 +102,16 @@ func _run() -> void:
 	await _arrival_checks(main, "sewer", "go_village")
 	await _use(main, "go_village")
 	await _arrival_checks(main, "village", "go_sewer")
-	# 法師雙向往返，影武者從石井反向穿過根窟回到市集。
+	# 法師雙向往返，並驗證星環楔石主殿與三張《黑魂 1／3》閉環戰區的步行連通性。
 	await _walk_loop(main, [
-		"village", "market", "plaza", "village", "plaza", "falls", "forest", "falls", "plaza", "market",
+		"village", "market", "plaza", "village", "plaza", "falls", "forest", "astral_nexus", "forest",
+		"frost_pass", "frost_belfry", "snow", "frost_belfry", "frost_pass", "snow", "cavern_entry",
+		"dungeon", "sunken_crypt", "dungeon", "lava_mine", "ash_foundry", "lava_mine", "dungeon",
+		"cavern_entry", "snow", "frost_pass", "forest", "falls", "plaza", "market",
 		"dye_quay", "wind_gorge", "root_hollow", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "village",
 	])
 	main.player.set_physical_enabled(true)
-	await _walk_loop(main, ["village", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "village"])
+	await _walk_loop(main, ["village", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "plaza", "falls", "forest", "astral_nexus", "forest", "falls", "plaza", "village"])
 	print("adventure route: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

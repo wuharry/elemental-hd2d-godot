@@ -185,6 +185,52 @@ const PRESETS := {
 			"dusk": {"sun_color": Color("#ff9a5a"), "sun_energy": 2.6},
 			"night": {"sun_color": Color("#9ab8ff"), "sun_energy": 1.4},
 		},
+		# 星環楔石主殿：雲海之上的古石聖殿，強化高空清冽天光、深暮靛藍與中央楔火盆／四座拱心石碑的色溫張力（嚴守 S5 vol_density <= 0.02）。
+		"astral_nexus": {
+			"*": {"saturation": 1.12, "contrast": 1.1},
+			"morning": {"ambient_color": Color("#96acd6"), "fog_color": Color("#ead6d8"), "vol_density": 0.014, "sun_color": Color("#ffd09c"), "sun_energy": 2.15, "lamps": 0.85, "glow": 0.86},
+			"day": {"ambient_color": Color("#adc6ec"), "ambient_energy": 0.82, "fog_color": Color("#dce8f6"), "fog_density": 0.0028, "vol_density": 0.007, "sun_energy": 2.35, "glow": 0.78},
+			"dusk": {"ambient_color": Color("#7680c8"), "sky_top": Color("#2f3d80"), "sky_horizon": Color("#f29d6c"), "vol_density": 0.013, "lamps": 1.55, "glow": 0.9},
+			"night": {"ambient_color": Color("#2c3f78"), "ambient_energy": 0.92, "sun_color": Color("#98baff"), "sun_energy": 0.72, "vol_density": 0.015, "lamps": 1.9, "glow": 0.9},
+		},
+		# 霜鐘斷崖棧道：承接風峽秋金與雪原鋼藍高空冷光，突顯古鐘樓營火與冰面反光。
+		"frost_belfry": {
+			"*": {"saturation": 1.08, "contrast": 1.1},
+			"morning": {"ambient_color": Color("#a4b6dc"), "fog_color": Color("#efd8ce"), "vol_density": 0.013, "sun_energy": 1.95, "lamps": 0.75},
+			"day": {"ambient_color": Color("#b6ccf0"), "ambient_energy": 0.8, "fog_color": Color("#dfe9f6"), "fog_density": 0.0038, "vol_density": 0.007, "sun_energy": 2.0},
+			"dusk": {"ambient_color": Color("#8288cc"), "fog_color": Color("#be90a6"), "vol_density": 0.012, "sun_energy": 1.65, "lamps": 1.5, "glow": 0.88},
+			"night": {"ambient_color": Color("#32467c"), "ambient_energy": 0.94, "sun_energy": 0.72, "vol_density": 0.014, "lamps": 1.88, "glow": 0.88},
+		},
+		# 沉水古墓水脈：西承垂燈根窟青藍天井水光，東接地下城暖橘火把與幽紫石棺暗影。
+		"sunken_crypt": {
+			"*": {
+				"sun_yaw": 176.0, "sun_pitch": -66.0,
+				"sky_top": Color("#060a1c"), "sky_horizon": Color("#0d1d30"),
+				"ambient_color": Color("#566aa0"), "ambient_energy": 1.28,
+				"fog_color": Color("#153146"), "fog_density": 0.0042,
+				"vol_density": 0.01, "vol_albedo": Color("#9ad4e6"),
+				"lamps": 1.16, "night": 0.35, "saturation": 1.12, "glow": 0.86,
+			},
+			"morning": {"sun_color": Color("#b4eadc"), "sun_energy": 2.35},
+			"day": {"sun_color": Color("#9ce2ff"), "sun_energy": 3.35},
+			"dusk": {"sun_color": Color("#f09c84"), "sun_energy": 2.35},
+			"night": {"sun_color": Color("#8da4fa"), "sun_energy": 1.45, "ambient_energy": 0.98},
+		},
+		# 黑曜灰燼熔爐：東端天光井灑落冷銀藍光束，對比中段熔鐵橘紅上打光與白灰玄武岩地面。
+		"ash_foundry": {
+			"*": {
+				"sun_yaw": 168.0, "sun_pitch": -62.0,
+				"ambient_color": Color("#5462a6"), "ambient_energy": 1.28,
+				"sky_top": Color("#060812"), "sky_horizon": Color("#0e1326"),
+				"fog_color": Color("#1a1c30"), "fog_density": 0.0024,
+				"vol_density": 0.008, "vol_albedo": Color("#d2dcff"),
+				"lamps": 1.35, "night": 0.0, "saturation": 1.14, "contrast": 1.1, "glow": 0.92,
+			},
+			"morning": {"sun_color": Color("#d4e2ff"), "sun_energy": 2.45},
+			"day": {"sun_color": Color("#e8f0ff"), "sun_energy": 2.95},
+			"dusk": {"sun_color": Color("#bccaf8"), "sun_energy": 2.2},
+			"night": {"sun_color": Color("#96b4f8"), "sun_energy": 1.75},
+		},
 	},
 	# 季節光影覆寫（村莊與河岸環線共用，夏季維持基準值）。
 	"season_overrides": {

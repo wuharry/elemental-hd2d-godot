@@ -21,8 +21,8 @@ var _heard := false
 
 
 func setup(def: SceneDef) -> void:
-	_lift = def.shortcut_id == WorldRoutes.LIFT
-	_upper = def.id in ["plaza", "cavern_entry"]
+	_lift = def.shortcut_id in WorldRoutes.HOISTS
+	_upper = def.id in WorldRoutes.UPPER_ENDS
 	add_child(bars)
 	add_child(cage)
 	add_child(chains)

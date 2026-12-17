@@ -23,7 +23,8 @@ func _init() -> void:
 	# 開場鏡頭同時收進：左側石砌齒輪與礦車、中央跨谷木橋與底部亮橘熔岩河、右岸黑曜紅符文門（對照 ref3）
 	player_start = Vector3(-1.2, 0.0, 1.0)
 	play_half = Vector2(33.0, 19.0)
-	interactions = {"go_dungeon": DOOR}
+	interactions = {"go_dungeon": DOOR, "go_ash_foundry": Vector2(RUNE_GATE_X, -16.8)}
+	entry_directions["go_ash_foundry"] = Vector2.DOWN
 	env_props = [
 		{"kind": "lava_vent", "pos": Vector2(2.4, 3.2), "radius": 1.25},
 		{"kind": "crate", "pos": Vector2(-14.5, 6.2)},
@@ -200,7 +201,7 @@ func populate(w: GameWorld) -> void:
 	while placed < 32 and tries < 1400:
 		tries += 1
 		var p := Vector2(w.rng.randf_range(-31.0, 31.0), w.rng.randf_range(-17.5, 17.5))
-		if near_void(p, 1.2) or path_at(p) > 0.1 or p.distance_to(DOOR) < 3.5 or p.distance_to(Vector2(29.5, 13.5)) < 3.5:
+		if near_void(p, 1.2) or path_at(p) > 0.1 or p.distance_to(DOOR) < 3.5 or p.distance_to(Vector2(RUNE_GATE_X, -16.8)) < 3.8 or p.distance_to(Vector2(29.5, 13.5)) < 3.5:
 			continue
 		w.place(PropBuilder.rock(w.rng.randi(), w.rng.randf_range(0.5, 1.15)), p, w.rng.randf() * 360.0)
 		placed += 1

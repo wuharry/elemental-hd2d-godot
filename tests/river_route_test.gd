@@ -37,7 +37,9 @@ func _scan(def: SceneDef) -> void:
 func _check_routes(def: SceneDef, player: Player) -> void:
 	var pending := {}
 	for action: String in def.interactions:
-		if action.begins_with("go_") or action.begins_with("unlock_") or action in ["to_altar", "to_village", "mage_workshop", "shadow_court"]:
+		if action.begins_with("go_") or action.begins_with("unlock_") or action.begins_with("warp_") \
+				or action.begins_with("attune_") or action.begins_with("inspect_") \
+				or action in ["to_altar", "to_village", "mage_workshop", "shadow_court", "rest_hearth"]:
 			pending[action] = def.interactions[action]
 	var start := Vector2(def.player_start.x, def.player_start.z)
 	for bridge: Rect2 in def.bridges:

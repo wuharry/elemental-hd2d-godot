@@ -3,6 +3,7 @@ extends SceneDef
 ## 雙排高聳石柱廊、西翼石棺墓室、東翼咬合銅齒輪機關迴廊、中央天光水晶祭壇與北牆正門。
 
 const HALL := Vector2(32.0, 19.0)
+const CRYPT_DOOR := Vector2(-29.2, -1.0)
 const MOSS := [
 	{"c": Vector2(-24.0, 12.5), "r": 3.0}, {"c": Vector2(24.5, -13.0), "r": 2.8},
 	{"c": Vector2(-23.5, -13.5), "r": 2.6}, {"c": Vector2(25.5, 13.0), "r": 3.0},
@@ -16,7 +17,8 @@ func _init() -> void:
 	title = "地下城大廳"
 	define_shortcut(WorldRoutes.LIFT, Vector2(16, 8))
 	player_start = Vector3(0.0, 0.0, 1.2)
-	interactions = {"go_cavern_entry": Vector2(0.0, 16.0), "go_lava_mine": Vector2(0.0, -16.8)}
+	interactions = {"go_cavern_entry": Vector2(0.0, 16.0), "go_lava_mine": Vector2(0.0, -16.8), "go_sunken_crypt": CRYPT_DOOR}
+	entry_directions["go_sunken_crypt"] = Vector2.RIGHT
 	env_props = [
 		{"kind": "puddle", "pos": Vector2(-17.5, -5.5), "radius": 1.45, "spawn_mesh": true},
 		{"kind": "crate", "pos": Vector2(-21.0, -4.2)},
@@ -151,7 +153,10 @@ func populate(w: GameWorld) -> void:
 	for side: float in [-1, 1]:
 		w.place(SetPieces.candles(54 + int(side)), threshold + Vector2(side * 2.2, 0.65))
 	w.place(SetPieces.puddle(Vector2(2.1, 1.0)), threshold + Vector2(0.3, 1.4), -12)
-	# 西翼石棺墓室與東翼銅齒輪機關迴廊
+	# 西翼石棺墓室（通往沉水古墓水脈的鐵柵側門與根鬚垂花預告）與東翼銅齒輪機關迴廊
+	w.place(SetPieces.portcullis_gate(2.8, 3.2), Vector2(-HALL.x + 0.15, -1.0), 90.0)
+	w.place(SetPieces.mushrooms(881, true), Vector2(-30.2, -3.4))
+	w.place(SetPieces.mushrooms(882, true), Vector2(-30.2, 1.4))
 	w.place(SetPieces.sarcophagus(0.18), Vector2(-26.5, -8.5), 90.0)
 	w.place(SetPieces.sarcophagus(-0.14), Vector2(-26.5, -3.2), 90.0)
 	w.place(SetPieces.sarcophagus(0.12), Vector2(-26.5, 8.2), 90.0)
@@ -189,7 +194,7 @@ func populate(w: GameWorld) -> void:
 	while placed < 28 and tries < 1200:
 		tries += 1
 		var p := Vector2(w.rng.randf_range(-29.5, 29.5), w.rng.randf_range(-17.0, 17.0))
-		if p.distance_to(threshold) < 4.0 or near_void(p, 1.0) or path_at(p) > 0.1 or p.distance_to(Vector2(0, -5.2)) < 4.5 or p.distance_to(Vector2(21.5, -7.5)) < 4.0:
+		if p.distance_to(threshold) < 4.0 or p.distance_to(CRYPT_DOOR) < 3.8 or near_void(p, 1.0) or path_at(p) > 0.1 or p.distance_to(Vector2(0, -5.2)) < 4.5 or p.distance_to(Vector2(21.5, -7.5)) < 4.0:
 			continue
 		w.place(PropBuilder.rock(w.rng.randi(), w.rng.randf_range(0.5, 1.05)), p, w.rng.randf() * 360.0)
 		placed += 1

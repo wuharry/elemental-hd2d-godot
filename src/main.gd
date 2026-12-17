@@ -86,6 +86,8 @@ func _ready() -> void:
 	var use_profile := not _dev_mode and not args.has("--capture") and not OS.get_cmdline_args().has("--script")
 	if use_profile:
 		_persist_profile = MageProfile.restore(player)
+	world.def.apply_routes(player.routes)
+	_refresh_archstone_visuals()
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.6
@@ -240,6 +242,25 @@ func interact() -> void:
 			_update_interaction()
 			_save_profile()
 		return
+	if _nearby_action.begins_with("attune_"):
+		var key := _nearby_action.trim_prefix("attune_")
+		if player.routes.attune(key, world.def.id):
+			world.def.apply_routes(player.routes)
+			_refresh_archstone_visuals()
+			_rest_at_sanctuary("拱心界碑已共鳴 — 可歸返星環主殿")
+			_update_interaction()
+			_save_profile()
+		return
+	if _nearby_action.begins_with("inspect_"):
+		var key := _nearby_action.trim_prefix("inspect_")
+		player.notice.emit(WorldRoutes.ARCH_CLUES.get(key, "古老碑文尚在沉睡"))
+		return
+	if _nearby_action == "warp_nexus" or _nearby_action.begins_with("warp_"):
+		_warp_archstone(_nearby_action)
+		return
+	if _nearby_action == "rest_hearth":
+		_rest_at_sanctuary("楔火溫暖身心 — 狀態已回滿")
+		return
 	if _nearby_action.begins_with("go_"):
 		var target := _nearby_action.trim_prefix("go_")
 		if target == world.def.shortcut_target:
@@ -312,6 +333,40 @@ func _travel_through_gate(action: String) -> void:
 	_gate_charging = false
 
 
+func _warp_archstone(action: String) -> void:
+	var key := WorldRoutes.arch_for_scene(world.def.id) if action == "warp_nexus" else action.trim_prefix("warp_")
+	if key.is_empty() or not player.routes.is_open(key) or not WorldRoutes.ARCHSTONES.has(key):
+		return
+	var target: String = "astral_nexus" if action == "warp_nexus" else str(WorldRoutes.ARCHSTONES[key])
+	_gate_charging = true
+	get_tree().call_group("waygate_fx", "pulse")
+	await get_tree().create_timer(GATE_CHARGE_SECONDS).timeout
+	switch_scene(target)
+	if world.def.archstones.has(key):
+		var stand: Vector2 = world.def.archstones[key] + Vector2(0, 1.45)
+		var inward: Vector2 = world.def.entry_directions.get(action, Vector2.DOWN)
+		_place_player(stand + inward.normalized() * (INTERACTION_RADIUS + 0.55))
+	_update_interaction()
+	get_tree().call_group("waygate_fx", "pulse")
+	_gate_charging = false
+
+
+func _rest_at_sanctuary(message: String) -> void:
+	player.combat_state.reset()
+	player.kit.refill()
+	player.notice.emit(message)
+
+
+func _refresh_archstone_visuals() -> void:
+	if world == null or world.def == null:
+		return
+	for key: String in world.def.archstones:
+		var lit := player.routes.is_open(key)
+		for node: Node in get_tree().get_nodes_in_group("archstone_glow_" + key):
+			if node is Node3D:
+				(node as Node3D).visible = lit
+
+
 ## 邊界過圖：在 go_<場景> 的門口互動就換到那張圖，落在對面那扇 go_<來源> 門往場內退一段的位置，
 ## 一抵達不會立刻又站在互動範圍裡。
 func _travel_to_scene(target: String) -> void:
@@ -361,7 +416,8 @@ func switch_scene(id: String) -> void:
 	world = GameWorld.new(def)
 	add_child(world)
 	_batch_world()
-	if id == "village" and player.kit.refill() and player.physical_enabled:
+	_refresh_archstone_visuals()
+	if id in ["village", "astral_nexus"] and player.kit.refill() and player.physical_enabled:
 		player.notice.emit("戰術腰帶已補滿")
 	player.position = def.player_start
 	player.velocity = Vector3.ZERO

@@ -4,6 +4,7 @@ extends SceneDef
 
 const WEST_PASS := Vector2(-41.5, 1.2)
 const CAVERN_DOOR := Vector2(40.5, -5.2)
+const BELFRY_DOOR := Vector2(-18.5, -21.2)
 const CHASM_FLOOR := -5.5
 
 
@@ -13,7 +14,8 @@ func _init() -> void:
 	world_size = 136.0
 	play_half = Vector2(45.0, 25.0)
 	player_start = Vector3(-1.0, 0.0, 1.0)
-	interactions = {"go_frost_pass": WEST_PASS, "go_cavern_entry": CAVERN_DOOR}
+	interactions = {"go_frost_pass": WEST_PASS, "go_cavern_entry": CAVERN_DOOR, "go_frost_belfry": BELFRY_DOOR}
+	entry_directions["go_frost_belfry"] = Vector2.DOWN
 	env_props = [
 		{"kind": "frost_crystal", "pos": Vector2(-21.5, -3.2)},
 		{"kind": "brazier", "pos": Vector2(2.8, 2.4), "lit": false},
@@ -31,6 +33,7 @@ func _init() -> void:
 		{"pts": [Vector2(13.2, -13.0), Vector2(24.0, -11.5), Vector2(34.0, -5.0)], "width": 1.9},
 		{"pts": [Vector2(33, -2.0), CAVERN_DOOR, Vector2(40.5, -7.2)], "width": 2.2},
 		{"pts": [Vector2(-22, 0.8), Vector2(-18, 12.5), Vector2(-4, 14.5), Vector2(1.5, 4.0)], "width": 1.8},
+		{"pts": [Vector2(-11.0, -6.0), Vector2(-16.5, -14.0), BELFRY_DOOR, Vector2(-18.5, -28.0)], "width": 2.3},
 	]
 	dirt_spots = [
 		{"c": Vector2(-2.5, 4.2), "r": 2.4},
@@ -82,6 +85,8 @@ func populate(w: GameWorld) -> void:
 
 	# --- 西口：山隘前哨與雙火盆 ---
 	w.place(SetPieces.pass_arch(true), WEST_PASS)
+	w.place(SetPieces.corbel_arch(3.6, 3.8, true), BELFRY_DOOR + Vector2(0, -0.8))
+	w.place(SetPieces.aqueduct(5, true), BELFRY_DOOR + Vector2(5.2, 1.6))
 	w.place(SetPieces.brazier(), WEST_PASS + Vector2(3.4, 2.6))
 	w.place(SetPieces.brazier(), WEST_PASS + Vector2(3.4, -2.6))
 	w.place(PropBuilder.campfire(), Vector2(-33.5, -3.6))
@@ -119,7 +124,7 @@ func populate(w: GameWorld) -> void:
 			continue
 		if p.y > 2.5 and p.y < 12.0 and absf(p.x + 1.0) < 9.0:
 			continue
-		if p.distance_to(WEST_PASS) < 5.0 or p.distance_to(CAVERN_DOOR) < 5.5:
+		if p.distance_to(WEST_PASS) < 5.0 or p.distance_to(CAVERN_DOOR) < 5.5 or p.distance_to(BELFRY_DOOR) < 5.2:
 			continue
 		var ok := true
 		for q in spots:

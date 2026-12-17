@@ -5,6 +5,7 @@ extends SceneDef
 
 const WEST := Vector2(-42.5, 2.2)
 const EAST := Vector2(42.5, -1.6)
+const BELFRY_EXIT := Vector2(15.6, -20.8)
 const CAMP := Vector2(-2.8, 3.2)
 const LOOKOUT := Rect2(-10, -34, 17, 22)
 
@@ -15,7 +16,8 @@ func _init() -> void:
 	world_size = 136.0
 	play_half = Vector2(46.0, 24.0)
 	player_start = Vector3(-1.0, 0.0, 0.6)
-	interactions = {"go_forest": WEST, "go_snow": EAST}
+	interactions = {"go_forest": WEST, "go_snow": EAST, "go_frost_belfry": BELFRY_EXIT}
+	entry_directions["go_frost_belfry"] = Vector2.DOWN
 	env_props = [
 		{"kind": "puddle", "pos": Vector2(-2.2, 0.9), "radius": 1.45},
 		{"kind": "puddle", "pos": Vector2(1.4, -0.2), "radius": 1.35},
@@ -37,6 +39,7 @@ func _init() -> void:
 		{"pts": [Vector2(-58, 3.0), WEST, Vector2(-28, 1.8), Vector2(-14, 0.8), Vector2(-1, -0.4), Vector2(14, 0.2), Vector2(29, -1.2), EAST, Vector2(58, -1.6)], "width": 2.9},
 		{"pts": [Vector2(-18, 1.0), Vector2(-10, -8.5), Vector2(5, -9.0), Vector2(16, -0.2)], "width": 1.9},
 		{"pts": [Vector2(-12, 1.2), Vector2(-4, 10.5), Vector2(12, 11.0), Vector2(24, -0.8)], "width": 1.8},
+		{"pts": [Vector2(13.0, -0.2), Vector2(15.6, -7.5), BELFRY_EXIT, Vector2(15.6, -28.0)], "width": 2.3},
 	]
 	# 地面第二層為初雪：由西到東跨 36 公尺平滑漸增並以雜訊打散成自然殘雪斑塊。
 	ground = {
@@ -168,7 +171,7 @@ func populate(w: GameWorld) -> void:
 		w.conifer(pines[i], 1.1 + 0.15 * (i % 4), Color("#9fc0a4").lerp(Color("#7aa090"), (i % 3) * 0.4), snowy)
 	for i in 24:
 		var p := Vector2(w.rng.randf_range(12.0, 45.0), w.rng.randf_range(-21.0, 21.0))
-		if path_at(p) > 0.05 or snow_at(p) < 0.55 or p.distance_to(EAST) < 4.5:
+		if path_at(p) > 0.05 or snow_at(p) < 0.55 or p.distance_to(EAST) < 4.5 or p.distance_to(BELFRY_EXIT) < 4.8:
 			continue
 		w.place(SetPieces.snow_mound(800 + i, w.rng.randf_range(0.75, 1.35)), p, w.rng.randf() * 90.0)
 	w.place(SetPieces.ice_spikes(41, 0.95), Vector2(30.5, 4.4))
@@ -176,6 +179,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.ice_spikes(43, 1.0), Vector2(38.0, 5.2))
 	w.place(SetPieces.crystals(74, Color("#8fe8ff"), 0.95), Vector2(35.5, -5.4))
 	w.place(SetPieces.crystals(75, Color("#b4a4ff"), 0.85), Vector2(21.5, -9.8))
-	# 北側支路看見河岸鐘樓，往雪原的引水槽保留相同銅扣。
+	# 北側支路看見河岸鐘樓並登上霜鐘斷崖棧道，往雪原的引水槽保留相同銅扣。
+	w.place(SetPieces.corbel_arch(3.6, 3.8, true), BELFRY_EXIT + Vector2(0, -0.8))
 	w.place(TownPieces.clock_valley(), Vector2(LOOKOUT.get_center().x, LOOKOUT.end.y - 6.5), 0, -7.4)
 	w.place(SetPieces.aqueduct(6, true), Vector2(21.8, -5.25))

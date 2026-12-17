@@ -23,12 +23,23 @@ func _frames(count: int) -> void:
 		await physics_frame
 
 
+const SHORTCUT_KEYS := [
+	WorldRoutes.SLUICE,
+	WorldRoutes.LIFT,
+	WorldRoutes.GORGE_WINCH,
+	WorldRoutes.CRYPT_GRATE,
+	WorldRoutes.ABYSS_LIFT,
+]
+
+
 func _graph(mask: int) -> void:
 	var flags := WorldRoutes.new()
-	if mask & 1:
-		flags.unlock("sluice", "cavern_entry")
-	if mask & 2:
-		flags.unlock("lift", "dungeon")
+	var open_bits := 0
+	for b in SHORTCUT_KEYS.size():
+		if mask & (1 << b):
+			var k: String = SHORTCUT_KEYS[b]
+			flags.unlock(k, WorldRoutes.LINKS[k][0])
+			open_bits += 1
 	var graph := {}
 	var edges := 0
 	for id: String in Scenes.LIST:
@@ -41,7 +52,7 @@ func _graph(mask: int) -> void:
 				links.append("forest" if action == "to_altar" else "village")
 		graph[id] = links
 		edges += links.size()
-	_check(edges == [36, 38, 38, 40][mask], "路網 %d 連接數" % mask)
+	_check(edges == 46 + open_bits * 2, "路網 %d 連接數 (%d)" % [mask, edges])
 	var queue := ["plaza"]
 	var distance := {"plaza": 0}
 	while not queue.is_empty():
@@ -51,16 +62,33 @@ func _graph(mask: int) -> void:
 			if not distance.has(next):
 				distance[next] = distance[id] + 1
 				queue.append(next)
-	_check(distance.size() == Scenes.LIST.size(), "路網 %d 含兩個職業據點" % mask)
-	_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
+	_check(distance.size() == Scenes.LIST.size(), "路網 %d 全部二十區可達（含主殿與雙職業據點）" % mask)
+	if mask < 4:
+		_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
+	# 終局升降梯（ABYSS_LIFT）打通後，星環主殿與灰燼熔爐形成 1 步直達垂直大回環。
+	var nexus_q := ["astral_nexus"]
+	var nexus_dist := {"astral_nexus": 0}
+	while not nexus_q.is_empty():
+		var nid: String = nexus_q.pop_front()
+		for nxt: String in graph[nid]:
+			if not nexus_dist.has(nxt):
+				nexus_dist[nxt] = nexus_dist[nid] + 1
+				nexus_q.append(nxt)
+	if mask & 16:
+		_check(nexus_dist.get("ash_foundry") == 1, "星環升降機開通後主殿一步直達灰燼熔爐")
+	elif mask == 0:
+		_check(nexus_dist.get("ash_foundry") == 7, "未開通捷徑時主殿至灰燼熔爐需完整徒步 7 站")
 
 
 func _profile() -> void:
 	var path := "user://route_test_%s.json" % Time.get_ticks_usec()
 	var other := Player.new()
 	root.add_child(other)
+	var expected_saved := player.routes.export_data()
+	_check(expected_saved.has("lift") and expected_saved.has("sluice") and expected_saved.has("abyss_lift")
+		and expected_saved.has("arch_belfry"), "捷徑與拱心石碑皆已記錄於進度")
 	_check(MageProfile.save(player, path) == OK and MageProfile.restore(other, path)
-		and other.routes.export_data() == {"lift": true, "sluice": true}, "兩個獨立解鎖一起存讀")
+		and other.routes.export_data() == expected_saved, "多條獨立捷徑與拱心石碑一起存讀")
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	data.outfit.hair = "braids"
 	for version in [1, 2, 3]:
@@ -137,12 +165,12 @@ func _cross(target: String, touch: bool) -> void:
 		if not altitude.has(id):
 			main.interact()
 			_use(not touch)
-		if absf(player.position.y) > 0.25 and main.world.def.shortcut_id == "lift":
+		if absf(player.position.y) > 0.25 and main.world.def.shortcut_id in WorldRoutes.HOISTS:
 			on_platform = on_platform and is_equal_approx(player.position.y, main.world.shortcut.cage.position.y + 0.07)
 		altitude[id] = maxf(altitude.get(id, 0.0), absf(player.position.y))
 		await process_frame
 	_check(altitude.get(origin, 0.0) > 0.7 and altitude.get(target, 0.0) > 0.7, "兩端都有升降或上下階梯的高度變化")
-	if origin in ["dungeon", "plaza"]:
+	if main.world.def.shortcut_id in WorldRoutes.HOISTS:
 		_check(on_platform, "升降期間腳底始終跟著吊籠")
 	_check(not main._gate_charging and not paused and main.hud.visible, "過場收尾恢復操作")
 	if paused:
@@ -200,8 +228,54 @@ func _round_trip(key: String, deep: String, near: String, start: Vector2) -> voi
 	await _cross(deep, touch)
 
 
+func _archstones() -> void:
+	main.switch_scene("astral_nexus")
+	await _frames(4)
+	var nexus_def: SceneDef = main.world.def
+	_check(nexus_def.interactions.has("inspect_arch_belfry") and not nexus_def.interactions.has("warp_arch_belfry"),
+		"未共鳴的霜鐘拱心碑在主殿僅能檢視碑文、不可偷傳")
+	await _walk(nexus_def.interactions["rest_hearth"])
+	player.combat_state.health = 42.0
+	_use(false)
+	await _frames(2)
+	_check(is_equal_approx(player.combat_state.health, player.combat_state.max_health), "主殿楔火休憩回滿生命")
+
+	# 前往霜鐘斷崖點亮界碑，再雙向傳送往返主殿（純《惡魔靈魂》主殿中轉制）
+	main.switch_scene("frost_belfry")
+	main._place_player(Vector2(25.5, -5.8))
+	await _frames(4)
+	var belfry_def: SceneDef = main.world.def
+	_check(belfry_def.interactions.has("attune_arch_belfry") and not belfry_def.interactions.has("warp_nexus"),
+		"初次抵達戰區界碑顯示共鳴互動")
+	await _walk(belfry_def.interactions["attune_arch_belfry"])
+	player.combat_state.health = 55.0
+	_use(false)
+	await _frames(3)
+	var glow_nodes := get_nodes_in_group("archstone_glow_arch_belfry")
+	_check(player.routes.is_open("arch_belfry") and belfry_def.interactions.has("warp_nexus")
+		and not glow_nodes.is_empty() and (glow_nodes[0] as Node3D).visible
+		and is_equal_approx(player.combat_state.health, player.combat_state.max_health),
+		"共鳴當下點亮界碑符文光並切換為歸返主殿")
+
+	# 由戰區界碑傳回主殿
+	_use(true)
+	await create_timer(main.GATE_CHARGE_SECONDS + 0.2).timeout
+	await _frames(4)
+	_check(main.world.def.id == "astral_nexus" and main._nearest_interaction() == ""
+		and main.world.def.interactions.has("warp_arch_belfry"),
+		"歸返主殿落在霜藍拱心碑前方安全距離，且主殿碑石已開放傳送")
+
+	# 由主殿霜藍拱心碑傳回霜鐘斷崖
+	await _walk(main.world.def.interactions["warp_arch_belfry"])
+	_use(false)
+	await create_timer(main.GATE_CHARGE_SECONDS + 0.2).timeout
+	await _frames(4)
+	_check(main.world.def.id == "frost_belfry" and main._nearest_interaction() == "",
+		"由主殿拱心碑傳送回霜鐘斷崖界碑前且不連環觸發")
+
+
 func _run() -> void:
-	for mask in 4:
+	for mask in 32:
 		_graph(mask)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
@@ -211,8 +285,12 @@ func _run() -> void:
 	_check(not main._persist_profile, "自動測試不碰玩家檔")
 	player.set_physical_enabled(false)
 	await _round_trip("sluice", "cavern_entry", "falls", Vector2(8, -1.2))
+	await _round_trip("gorge_winch", "frost_belfry", "wind_gorge", Vector2(-22.5, -5.2))
+	await _round_trip("crypt_grate", "sunken_crypt", "root_hollow", Vector2(-21.5, -8.5))
 	player.set_physical_enabled(true)
 	await _round_trip("lift", "dungeon", "plaza", Vector2(6, 11.5))
+	await _round_trip("abyss_lift", "ash_foundry", "astral_nexus", Vector2(21.5, -7.2))
+	await _archstones()
 	_profile()
 	print("shortcuts: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed else 0)

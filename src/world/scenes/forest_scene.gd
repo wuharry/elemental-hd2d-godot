@@ -13,8 +13,10 @@ const ALTAR_ORDER := [Elements.Type.WATER, Elements.Type.ICE, Elements.Type.EART
 const ALTAR_SPACING := 1.60
 const ALTAR_ROW_START := SHRINE - Vector2(4.0, 0)
 const ALTAR_STAND_OFFSET := Vector2(0, 1.95)
-## 東口：沿主路往東走到底，通往霜林古道。
+## 東口：沿主路往東走到底，通往霜林古道；北崖星門通往城鎮外的星環楔石主殿。
 const FROST_EXIT := Vector2(40.5, -3.2)
+const NEXUS_EXIT := Vector2(19.5, -22.2)
+const ARCH_POS := Vector2(16.0, -15.6)
 const TRAINING_CLEARING := Rect2(11.5, -7.5, 8.5, 8.0)
 
 
@@ -26,6 +28,7 @@ func _init() -> void:
 	world_size = 128.0
 	play_half = Vector2(44.0, 25.0)
 	player_start = Vector3(4.0, 0.0, 1.2)
+	define_archstone(WorldRoutes.ARCH_FOREST, ARCH_POS)
 	interactions = {
 		"to_village": Vector2(2.1, -9.8),
 		"go_workshop": WEST_GLADE + Vector2(0, -1.9),
@@ -33,8 +36,10 @@ func _init() -> void:
 		"training_turret": Vector2(18, 0),
 		"go_frost_pass": FROST_EXIT,
 		"go_falls": Vector2(14, 23.6),
+		"go_astral_nexus": NEXUS_EXIT,
 	}
 	entry_directions["go_workshop"] = Vector2(-1.45, 2.25)
+	entry_directions["go_astral_nexus"] = Vector2.DOWN
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
 	env_props = [
@@ -62,12 +67,14 @@ func _init() -> void:
 		{"pts": [Vector2(11, -4), Vector2(18.5, -4)], "width": 3.5},
 		{"pts": [Vector2(-24, 1.4), WEST_GLADE, Vector2(-16, -12)], "width": 1.8},
 		{"pts": [Vector2(-14, 1.2), Vector2(-6, 14.0), Vector2(10, 14.0), Vector2(22, 6.0), Vector2(30, -2.6)], "width": 1.9},
+		{"pts": [aisle_right, Vector2(17.8, -12.6), NEXUS_EXIT, Vector2(19.5, -30.0)], "width": 2.3},
 	]
 	dirt_spots = [
 		{"c": CAMP, "r": 2.6},
 		{"c": interactions["to_village"], "r": 2.2},
 		{"c": WEST_GLADE, "r": 3.2},
 		{"c": Vector2(31.0, 5.5), "r": 2.4},
+		{"c": ARCH_POS, "r": 2.8},
 	]
 	for stand: Vector2 in element_altars.values():
 		dirt_spots.append({"c": stand - ALTAR_STAND_OFFSET, "r": 2.5})
@@ -158,7 +165,7 @@ func populate(w: GameWorld) -> void:
 			continue
 		if p.y > 2.5 and p.y < 12.0 and absf(p.x - 4.0) < 11.5:
 			continue
-		if p.distance_to(CAMP) < 5.5 or p.distance_to(SHRINE) < 5.0 or p.distance_to(WEST_GLADE) < 5.2 or p.distance_to(FROST_EXIT) < 5.5:
+		if p.distance_to(CAMP) < 5.5 or p.distance_to(SHRINE) < 5.0 or p.distance_to(WEST_GLADE) < 5.2 or p.distance_to(FROST_EXIT) < 5.5 or p.distance_to(NEXUS_EXIT) < 5.5 or p.distance_to(ARCH_POS) < 4.6:
 			continue
 		var ok := true
 		for q in spots:
@@ -204,6 +211,8 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.fallen_log(3.4, snowy), Vector2(-33.5, 8.5), 22.0)
 	w.place(SetPieces.fallen_log(3.0, snowy), Vector2(27.0, 11.5), -32.0)
 	w.place(SetPieces.ruin_arch(snowy), SHRINE + Vector2(0, -1.85), -8.0)
+	w.place(SetPieces.corbel_arch(3.6, 3.8, snowy), NEXUS_EXIT + Vector2(0, -0.8))
+	w.place(SetPieces.archstone(WorldRoutes.ARCH_FOREST, archstones_open.get(WorldRoutes.ARCH_FOREST, false)), ARCH_POS, 16.0)
 	var row_center := ALTAR_ROW_START + Vector2((ALTAR_ORDER.size() - 1) * ALTAR_SPACING * 0.5, 0)
 	w.place(SetPieces.element_altar_base(ALTAR_ORDER.size() * ALTAR_SPACING), row_center)
 	for element: int in element_altars:

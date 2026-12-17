@@ -7,6 +7,7 @@ func _init() -> void:
 	super()
 	id = "wind_gorge"
 	title = "銅羽風峽"
+	define_shortcut(WorldRoutes.GORGE_WINCH, Vector2(11.5, -10.8), Vector2.DOWN)
 	play_half = Vector2(23, 15)
 	world_size = 80
 	player_start = Vector3(-1.9, 0, 0.48)
@@ -16,11 +17,12 @@ func _init() -> void:
 	paths = [
 		{"pts": [Vector2(-34, 0), Vector2(-13, 0.8), Vector2(-6, 0), Vector2(6, 0), Vector2(14, -0.75), Vector2(32, 0)], "width": 3.1},
 		{"pts": [Vector2(-13, 1), Vector2(-10, -6), Vector2(-7, -10), Vector2(8, -10), Vector2(12, -5), Vector2(14, 0)], "width": 1.9},
+		{"pts": [Vector2(8, -10), Vector2(11.5, -9.8)], "width": 2.0},
 	]
 
 
 func is_void(p: Vector2) -> bool:
-	return absf(p.x) < 5.0
+	return super.is_void(p) or absf(p.x) < 5.0
 
 
 func populate(w: GameWorld) -> void:
