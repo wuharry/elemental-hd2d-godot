@@ -1,5 +1,17 @@
 # 遊戲音效
 
+## 村莊、森林與螢光瀑谷的四季環境音
+
+以下錄音均可依 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 使用。以 FFmpeg 選段、濾波、混音，首尾等功率交叉淡化後輸出為 44.1 kHz 立體聲 Ogg。沿用下方染坊的溪水和山風，搭配五個獨立循環。不同季節與天氣下的音量由遊戲控制。
+
+| 檔案 | 作者與來源 | 剪輯與用途 |
+| --- | --- | --- |
+| `canopy_birds.ogg` | Thimras 的 [Park ambiences](https://opengameart.org/content/park-ambiences) 與 isaiah658 的 [Ambient bird sounds](https://opengameart.org/content/ambient-bird-sounds) | 取公園樹叢的群鳥，插入一小段近處鳥叫，43 秒 |
+| `leaf_rustle.ogg` | Sandy-Ogilvie 的 [Wind Over Holehead Hill](https://freesound.org/people/Sandy-Ogilvie/sounds/847257/) 與 Augmentality（Brandon Morris）的 [Random Sounds Samples](https://opengameart.org/content/random-sounds-samples) | 削弱山風吹過草地的低頻，疊入不同速度與間隔的 `moving leaves stereo.ogg`，45 秒 |
+| `summer_crickets.ogg` | syncopika 的 [Cricket sounds](https://opengameart.org/content/cricket-sounds) | 後院蟋蟀錄音，去除低頻底噪，34 秒 |
+| `forest_rain.ogg` | Ylmir 的 [Rain (loopable)](https://opengameart.org/content/rain-loopable) | 混合第 3、4 軌雨幕與近處雨滴，32 秒 |
+| `falls_roar.ogg` | Thimras 的 [Park ambiences](https://opengameart.org/content/park-ambiences) 與 kentspublicdomain 的 [River, stream, creek, sound of waves, moving water](https://freesound.org/people/kentspublicdomain/sounds/325182/) | 取小河跌水低頻與放慢的水浪，35 秒 |
+
 ## 染坊環線環境音
 
 下列六段音源均採 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。Freesound 取用各作品的高品質 Ogg 版本，OpenGameArt 取用作者提供的 Ogg。遊戲使用剪輯、濾波、音量平衡及首尾等功率交叉淡化後的立體聲循環檔。
