@@ -2,7 +2,23 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
-最後更新　2026-12-17　村莊、森林與螢光瀑谷的四季環境音
+最後更新　2026-12-17　法師組招、施法與命中回饋
+
+## 法師組招、施法與命中回饋（2026-12-17）
+
+在森林木樁前選水、冰，能聽見氣泡和清脆的冰響。直接施放會聽見三發冰錐先後出膛，改按鎖鏈融合則先有金屬扣合聲，出手化成一片霧。重複點同種元素時四格音高逐步上升。長按開盾和放開短按分開，取消觸控不加音。命中金屬多一層敲擊，射程耗盡只保留施法聲。木樁和怪物沿受力方向短暫傾斜，再回到原位。土擊較重，冰錐較輕，打牆不再觸發原本的全力震動。
+
+音源與剪輯見[法師音效清單](../assets/audio/CREDITS.md#法師組招與戰鬥)。`MageAudio` 分開控制組招、施法、命中，各最多四個聲道。命中聲間隔 60 ms，連鎖和多目標合併，連射依實際出膛時機播放。`SpellRecoil` 只控制模型，約 32 ms 停在受力方向後回彈。沒有變更碰撞、傷害、配方、警戒半徑、攻擊速度或全域時間。快速無視窗回歸預設靜音，音效測試和錄音工具會另行開啟。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `mage_audio_test` | PASS，66 項。七種選取、十二種融合、開盾、取消、拒絕、十九種音色配置、飛行／未命中、金屬、水窪、連鎖、首段致命、回彈與聲道上限 |
+| `combat_rules_test`、`combat_runtime_test`、`combat_input_test`、`hud_input_test` | PASS，120、66、28、68 項 |
+| `encounter_test`、`physical_runtime_test`、`spell_fx_test`、`element_orbit_test`、`run_tests` | PASS，62、61、48、21、19 項 |
+| Windows Godot 4.7.2 視窗、截圖與錄音 | PASS，`tools/capture.sh --scene=forest --pos=14,-1.9 --shots=day --tag=mage_audio`，另查看實際凍結、融冰、金屬靶命中畫面。Dummy 音訊驅動錄下約 20 秒主輸出，試聽森林鳥鳴下的連射、霧、雷擊、土擊、蒸汽與治療，該次峰值 −6.8 dBFS |
+| Android／iOS 握持操作、手機喇叭與耳機 | NOT RUN |
+
+重錄可執行 `godot --headless --path . --script res://tools/record_mage_audio.gd -- --dev --scene=forest`，輸出 `test_output/mage_combat.wav`，不寫玩家存檔。音訊回歸用 `godot --headless --path . --script res://tests/mage_audio_test.gd`。
 
 ## 林間、瀑谷與村莊的聲音（2026-12-17）
 
