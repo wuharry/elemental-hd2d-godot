@@ -1,5 +1,23 @@
 # 遊戲音效
 
+## 法師組招與戰鬥
+
+`mage/` 的 27 段短音效沿用下列 [CC0](https://creativecommons.org/publicdomain/zero/1.0/) 素材，以 FFmpeg 剪裁、濾波、變速，分層調整起音和尾韻，輸出 44.1 kHz 單聲道 Ogg。組招保留短促的材質聲，融合疊合金屬扣響與上行音，施法和碰撞各自剪輯。以下是素材來源與使用的片段。
+
+| 作者與作品 | 片段 |
+| --- | --- |
+| artisticdude 的 [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) | inventory 的 bubble、bubble2、bubble3、chainmail1、metal-ringing、beads |
+| Kenney 的 [Impact Sounds](https://kenney.nl/assets/impact-sounds) | impactGlass_light_002、impactGlass_heavy_002、impactSoft_heavy_001、impactWood_heavy_001、impactMining_000 |
+| Kenney 的 [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | explosionCrunch_001、003、lowFrequency_explosion_001、thrusterFire_002、004、forceField_001 |
+| Brian MacIntosh（BMacZero）的 [Electricity Sound Effects](https://opengameart.org/content/electricity-sound-effects-0) | 特斯拉線圈錄音 spark、continuousspark |
+| ezwa 的 [6 Short water splashes](https://opengameart.org/content/6-short-water-splashes) | water_splash-01、03 |
+| bart 的 [Ice spells](https://opengameart.org/content/ice-spells) | ice、coldsnap |
+| qubodup 的 [Earth Element Magic Spell](https://opengameart.org/content/earth-element-magic-spell) 和 [Swish](https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes) | Earth Element Magic Spell、swosh-01、04、08、11 |
+| Independent.nu 的 [5 break, crunch impacts](https://opengameart.org/content/5-break-crunch-impacts) | impactcrunch01、02、04 |
+| JaggedStone 的 [Magic Spell SFX](https://opengameart.org/content/magic-spell-sfx) 和 Ogrebane 的 [Teleport Spell](https://opengameart.org/content/teleport-spell) | magical_1、3、4、6、teleport |
+
+前三組原檔取自 [Open Game SFX Index](https://github.com/Mcamento8/open-game-sfx-index/tree/main/audio/)，其他取自各作品頁。
+
 ## 村莊、森林與螢光瀑谷的四季環境音
 
 以下錄音均可依 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 使用。以 FFmpeg 選段、濾波、混音，首尾等功率交叉淡化後輸出為 44.1 kHz 立體聲 Ogg。沿用下方染坊的溪水和山風，搭配五個獨立循環。不同季節與天氣下的音量由遊戲控制。
