@@ -10,7 +10,7 @@ signal weather_toggled
 signal settings_requested
 
 ## DRAFT：內圈佔搖桿半徑的比例，需要實機測試後才定（規則文件第 5 節）。
-const AIM_INNER_RATIO := 0.55
+const AIM_INNER_RATIO := Player.AIM_INNER_RATIO
 const TAP_SECONDS := 0.35
 const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
 const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
@@ -130,6 +130,9 @@ const COL_GOLD := Color("#dfb15b")
 const COL_GOLD_BRIGHT := Color("#fce49c")
 const COL_GOLD_DARK := Color("#7d5422")
 
+var aim_points: Callable
+var _aim_ends := PackedVector3Array()
+var _aim_spell := {}
 var _player: Player
 var _rig: CameraRig
 var _dev_time: TimeOfDay
@@ -550,31 +553,47 @@ func _draw_hud() -> void:
 
 
 ## 右搖桿推入外圈瞄準時，在角色前方畫像素點線射程／落點預覽（rules.md 第 5 節射程回饋）。
+func _aiming() -> bool:
+	return (_player.aim_input.length() >= AIM_INNER_RATIO or _player.charge_progress > 0) \
+		and _player.has_prepared_spell()
+
+
+func _physics_process(_delta: float) -> void:
+	_aim_ends.clear()
+	if is_instance_valid(_player) and _aiming() and aim_points.is_valid():
+		_aim_spell = _player.prepared_spell()
+		if not _aim_spell.is_empty():
+			_aim_ends = aim_points.call(_aim_spell, _player.aim_dir.normalized())
+
+
 func _draw_aim_world_guide() -> void:
-	if _player.aim_input.length() < AIM_INNER_RATIO or not _player.has_prepared_spell():
+	if _aim_ends.is_empty() or not _aiming():
 		return
-	var spell := _prepared_spell()
-	if spell.is_empty():
-		return
-	var dom: int = spell["dominant"]
-	var col := Elements.color(dom).lightened(0.32)
-	var cast_type := str(spell.get("cast_type", "projectile"))
-	var reach := float(spell.get("range", 8.0))
-	if cast_type in ["zone", "structure", "pulse", "mines"]:
-		reach = minf(reach, 3.2)
-	elif cast_type == "self_pulse":
-		reach = float(spell.get("radius", 1.35))
-	var start := _player.global_position + Vector3(0, 0.08, 0)
-	var dir := _player.aim_dir.normalized()
-	var steps := 7
-	for i in range(1, steps + 1):
-		var p3 := start + dir * (reach * float(i) / float(steps))
-		if _rig.camera.is_position_behind(p3):
+	var col := Elements.color(_aim_spell.dominant).lightened(0.32)
+	var start := _player.global_position
+	start.y = 0.08
+	for end in _aim_ends:
+		end.y = start.y
+		if _aim_spell.cast_type == "mines":
+			_aim_dot(end, 10.0, col)
 			continue
-		var p2 := _rig.camera.unproject_position(p3).round()
-		var dot_sz := 8.0 if i == steps else 4.0
-		_canvas.draw_rect(Rect2(p2 - Vector2.ONE * (dot_sz * 0.5 + 1.0), Vector2.ONE * (dot_sz + 2.0)), Color(0.08, 0.05, 0.12, 0.78))
-		_canvas.draw_rect(Rect2(p2 - Vector2.ONE * (dot_sz * 0.5), Vector2.ONE * dot_sz), Color(col.r, col.g, col.b, 0.92))
+		var steps := ceili(start.distance_to(end) / 0.6)
+		for i in range(1, steps + 1):
+			_aim_dot(start.lerp(end, float(i) / steps), 10.0 if i == steps else 6.0, col)
+		if _aim_spell.cast_type in ["zone", "pulse", "geyser_bolt"]:
+			var radius: float = _aim_spell.radius
+			for i in 24:
+				_aim_dot(end + Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 24.0) * radius, 6.0, col)
+
+
+func _aim_dot(at: Vector3, pixels: float, col: Color) -> void:
+	if _rig.camera.is_position_behind(at):
+		return
+	var center := _rig.camera.unproject_position(at).round()
+	var dot := Rect2(center - Vector2.ONE * pixels * 0.5, Vector2.ONE * pixels)
+	_canvas.draw_rect(dot.grow(2.0), Color(0.08, 0.05, 0.12, 0.88))
+	_canvas.draw_rect(dot, col)
+	_canvas.draw_rect(dot.grow(-2.0), Color("#fff6ce"))
 
 
 static func _snap_rect(r: Rect2) -> Rect2:
@@ -643,7 +662,7 @@ func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
 	var armed := inner_ratio > 0.0 and v.length() >= inner_ratio
 	var accent := COL_GOLD_BRIGHT
 	if inner_ratio > 0.0 and _player.has_prepared_spell():
-		var spell := _prepared_spell()
+		var spell := _player.prepared_spell()
 		if not spell.is_empty():
 			accent = Elements.color(spell["dominant"]).lightened(0.32)
 	var base_sz := Vector2.ONE * roundf(r * 2.0)
@@ -659,6 +678,8 @@ func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
 	_canvas.draw_texture_rect_region(HUD_ATLAS, shadow_rect, REGION_STICK_KNOB, Color(0.03, 0.015, 0.05, 0.52))
 	var knob_tint := accent.lerp(Color.WHITE, 0.35) if armed else Color("#f5ecd8")
 	_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2((knob - knob_sz * 0.5).round(), knob_sz), REGION_STICK_KNOB, knob_tint)
+	if inner_ratio > 0.0 and _player.charge_progress > 0.0:
+		_draw_progress_ring(c, r - 9.0, _player.charge_progress, COL_GOLD)
 	if inner_ratio > 0.0 and not _player.has_prepared_spell():
 		var cd := _player.physical.cooldowns[Action.HEAVY]
 		if cd > 0.0:
@@ -826,7 +847,12 @@ func _draw_quick_slot(w: Dictionary) -> void:
 		_draw_glyph(Glyph.LOCKED, center, 2.0, Color(1, 1, 1, 0.88))
 	else:
 		var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
-		_draw_element_icon(spell["dominant"], center, 2.0)
+		var left := _player.knowledge.cooldown_left(spell.id)
+		var tint := Color("#514660") if left > 0 else Color.WHITE
+		_draw_element_icon(spell["dominant"], center, 2.0, tint)
+		if left > 0:
+			_draw_progress_ring(center, r - 6.0, 1.0 - left / SpellRules.shortcut_seconds(spell), COL_GOLD)
+			_draw_label(center, str(ceili(left)), 28)
 		if is_named:
 			_draw_glyph(Glyph.STAR, center + Vector2(r * 0.62, -r * 0.62), 1.0)
 		var elements: Array = spell.get("elements", [])
@@ -929,19 +955,21 @@ func _draw_element_button(w: Dictionary, highlighted: bool) -> void:
 	_draw_element_icon(element, center, 4.0)
 	var progress := _player.hold_progress(w["slot"])
 	if progress > 0.0:
-		# 像素格環形蓄盾刻度（24 顆像素晶粒依進度逐顆點亮，取代平滑圓弧）
-		var col := Elements.color(element).lightened(0.38)
-		var pips := 24
-		var lit := int(ceilf(progress * float(pips)))
-		for i in pips:
-			var a := -PI * 0.5 + TAU * float(i) / float(pips)
-			var p := (center + Vector2(cos(a), sin(a)) * (r + 7.0)).round()
-			_canvas.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color("#160e20"))
-			var pip_col := Color("#fff5cc") if i == lit - 1 else (col if i < lit else Color(0.24, 0.18, 0.34, 0.72))
-			_canvas.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pip_col)
+		_draw_progress_ring(center, r + 7.0, progress, Elements.color(element).lightened(0.38))
 
 
-func _draw_element_icon(element: int, center: Vector2, magnification: float) -> void:
+func _draw_progress_ring(center: Vector2, radius: float, progress: float, col: Color) -> void:
+	var pips := 24
+	var lit := ceili(progress * pips)
+	for i in pips:
+		var a := -PI * 0.5 + TAU * i / pips
+		var p := (center + Vector2(cos(a), sin(a)) * radius).round()
+		_canvas.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color("#160e20"))
+		var pip_col := Color("#fff5cc") if i == lit - 1 else (col if i < lit else Color(0.24, 0.18, 0.34, 0.72))
+		_canvas.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pip_col)
+
+
+func _draw_element_icon(element: int, center: Vector2, magnification: float, tint := Color.WHITE) -> void:
 	var base_idx := Elements.ICON_ORDER.find(element)
 	var atlas: Texture2D = ELEMENT_ICONS
 	var col := base_idx
@@ -954,7 +982,7 @@ func _draw_element_icon(element: int, center: Vector2, magnification: float) -> 
 	var size := (tile * magnification).round()
 	var dst := Rect2((center - size * 0.5).round(), size)
 	var src := Rect2(Vector2(col * tile.x, 0), tile)
-	_canvas.draw_texture_rect_region(atlas, dst, src)
+	_canvas.draw_texture_rect_region(atlas, dst, src, tint)
 
 
 func _draw_button(w: Dictionary, col: Color, label: String, font_size: int, active: bool = false) -> void:
@@ -972,12 +1000,6 @@ func _draw_label(c: Vector2, label: String, font_size: int, color: Color = Color
 func cancel_input() -> void:
 	_layout()
 	_player.cancel_cast_selection()
-
-
-func _prepared_spell() -> Dictionary:
-	if _player.armed_shortcut >= 0:
-		return _player.knowledge.shortcut_spell(_player.armed_shortcut)
-	return _player.knowledge.manual_spell(_player.queue.slots)
 
 
 func _draw_combat_status() -> void:
@@ -1037,7 +1059,7 @@ func _draw_combat_status() -> void:
 
 	# 右搖桿下方待發法術像素牌匾（純元素像素圖示＋具名秘術星徽）
 	if _player.has_prepared_spell():
-		var spell := _prepared_spell()
+		var spell := _player.prepared_spell()
 		if not spell.is_empty():
 			var size := get_viewport().get_visible_rect().size
 			var elements: Array = spell.get("elements", [])

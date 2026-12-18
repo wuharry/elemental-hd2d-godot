@@ -79,6 +79,7 @@ var _rng := RandomNumberGenerator.new()
 func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) -> void:
 	_rng.seed = 0x5EED1234
 	player = owner_player
+	player.spell_rejection = _spell_rejection
 	time_of_day = lighting
 	knowledge = spells
 	name = "SpellRuntime"
@@ -613,6 +614,24 @@ func _update_player_wet_fx() -> void:
 
 # ---------- 法術施放與場上結算 ----------
 
+## 先驗證能否放出，讓無效落點和室內降雨保留手動佇列、免扣快捷冷卻。
+func _spell_rejection(spell: Dictionary, dir: Vector3) -> String:
+	match spell.cast_type:
+		"rain":
+			if not _def.outer_ground:
+				return "室內穹頂阻隔了降雨"
+		"zone", "structure", "turret_summon", "mines":
+			var points := aim_points(spell, dir)
+			if points.is_empty():
+				return "沒有可用落點"
+			if spell.cast_type in ["structure", "turret_summon"] and not _can_place(points[0]):
+				return "空間不足"
+			var xz := Vector2(points[0].x, points[0].z)
+			if spell.cast_type == "zone" and _def.is_void(xz) and not _def.on_bridge(xz):
+				return "沒有可用落點"
+	return ""
+
+
 func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 	if spell.is_empty() or not is_instance_valid(player):
 		return
@@ -637,13 +656,13 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			feedback.emit("《降雨》降臨")
 		return
 	var element: int = spell["dominant"]
-	if element != Elements.Type.LIFE:
-		var muzzle_hit := _trace(player.global_position + Vector3.UP * 0.9, origin, [player.get_rid()])
-		if not muzzle_hit.is_empty():
-			sounds.surface(element, muzzle_hit.position)
-			fx.impact(element, muzzle_hit.position)
-			return
+	# 判定從角色胸口開始。出杖點只負責視覺，彈道需扣掉杖尖前伸的距離。
+	var center := player.global_position + Vector3.UP * 0.9
 	var distance: float = spell["range"]
+	if distance > 0 and not _trace(center, origin, [player.get_rid()]).is_empty():
+		origin = center
+	var travel := maxf(0.0, distance - (origin - center).dot(dir))
+	context["travel"] = travel
 	var cast_type: String = str(spell.get("cast_type", SpellRules.ATOMIC_CASTS.get(element, {}).get("cast_type", "projectile")))
 	if cast_type not in ["burst", "projectile"]:
 		sounds.release(spell, origin)
@@ -652,33 +671,27 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 	if cast_type in ["burst", "geyser_bolt", "pulse"] or element in [Elements.Type.LAVA, Elements.Type.PLASMA] \
 			or (cast_type in ["beam", "projectile"] and spell["elements"].size() >= 2):
 		emit_noise(player.global_position, "blast")
-	if cast_type != "self_pulse":
+	if distance > 0:
 		fx.muzzle(element, origin, dir)
 	match cast_type:
 		"cone":
-			_cone(context, origin, dir)
+			_cone(context, center, dir)
 		"beam":
-			_beam(context, origin, dir, distance, 0, [])
-		"self_pulse":
-			var result := player.combat_state.apply(spell["elements"], float(spell["damage"]))
-			if float(result.get("healed", 0)) > 0:
-				sounds.contact(element, player.global_position)
-				_credit(context)
-			_ring(player.global_position, element, 1.35)
+			_beam(context, origin, dir, travel, 0, [])
 		"zone":
-			_zone(context, _landing(origin, dir, minf(distance, 3.0)), element)
+			_zone(context, _landing(center, dir, distance), element)
 		"structure":
-			_structure(context, _landing(origin, dir, minf(distance, 2.8)), element)
+			_structure(context, _landing(center, dir, distance), element)
 		"pulse":
-			_magnet(context, _landing(origin, dir, minf(distance, 3.0)))
+			_magnet(context, _landing(center, dir, distance))
 		"burst":
 			_cast_burst(context, origin, dir)
 		"mines":
-			_deploy_mines(context, origin, dir)
+			_deploy_mines(context, center, dir)
 		"geyser_bolt":
-			_cast_geyser_bolt(context, origin, dir, distance)
+			_cast_geyser_bolt(context, center, dir, distance)
 		"turret_summon":
-			_summon_auto_turret(context, _landing(origin, dir, 2.6))
+			_summon_auto_turret(context, _landing(center, dir, distance))
 		_:
 			_projectile(context, origin, dir, false)
 
@@ -771,8 +784,13 @@ func _tick_bursts(delta: float) -> void:
 		b["wait"] = float(b["wait"]) - delta
 		if float(b["wait"]) <= 0.0:
 			var shot_dir: Vector3 = b["dir"]
-			var muzzle := player.global_position + Vector3(0, 0.9, 0) + shot_dir * 0.5
-			_projectile(b["ctx"], muzzle, shot_dir, false)
+			# 連發期間角色可能移動，每一發都從新位置重測杖尖遮擋與剩餘射程。
+			var chest := player.global_position + Vector3.UP * 0.9
+			var muzzle := chest + shot_dir * Player.MUZZLE_OFFSET
+			if not _trace(chest, muzzle, [player.get_rid()]).is_empty():
+				muzzle = chest
+			b.ctx["travel"] = b.ctx.spell.range - chest.distance_to(muzzle)
+			_projectile(b.ctx, muzzle, shot_dir, false)
 			_bursts.remove_at(i)
 
 
@@ -781,12 +799,7 @@ func _deploy_mines(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	var spell: Dictionary = context["spell"]
 	var dom: int = spell["dominant"]
 	var style := str(spell.get("combo_style", "arc_mines"))
-	for idx in 5:
-		var ang := (float(idx) - 2.0) * 0.26
-		var ray := dir.rotated(Vector3.UP, ang)
-		var pos := _landing(origin, ray, 2.2 + float(idx % 2) * 0.65)
-		if _def.is_void(Vector2(pos.x, pos.z)) and not _def.on_bridge(Vector2(pos.x, pos.z)):
-			continue
+	for pos in _mine_positions(origin, dir, spell.range):
 		if mines.size() >= MAX_MINES:
 			_remove_effect(mines, 0)
 		var root := Node3D.new()
@@ -862,7 +875,7 @@ func _detonate_mine(mine: Dictionary) -> void:
 
 ## T02 湧泉天雷：腳下先迸出水柱掛潮濕，同幀落雷吃滿 1.5 倍潮濕增傷。
 func _cast_geyser_bolt(context: Dictionary, origin: Vector3, dir: Vector3, distance: float) -> void:
-	var at := _landing(origin, dir, minf(distance, 6.5))
+	var at := _landing(origin, dir, distance)
 	_ring(at, Elements.Type.WATER, 1.55)
 	fx.impact(Elements.Type.WATER, at + Vector3.UP * 0.35, 0.9)
 	_spawn_beam_vfx(at + Vector3(0, 6.2, 0), at + Vector3(0, 0.2, 0), Elements.Type.LIGHTNING)
@@ -872,7 +885,7 @@ func _cast_geyser_bolt(context: Dictionary, origin: Vector3, dir: Vector3, dista
 	var water_arr: Array[int] = [Elements.Type.WATER]
 	var bolt_arr: Array[int] = [Elements.Type.LIGHTNING]
 	for actor in _combat_actors():
-		if _within(at, actor.global_position, 1.65):
+		if _within(at, actor.global_position, context.spell.radius):
 			_apply_actor_spell(actor, water_arr, 8.0)
 			_apply_actor_spell(actor, bolt_arr, 24.0)
 			_actor_state(actor).try_paralyze(0.45)
@@ -901,6 +914,10 @@ func _summon_auto_turret(context: Dictionary, at: Vector3) -> void:
 	_credit(context)
 
 
+func _fragile_ice(spell: Dictionary) -> bool:
+	return spell.dominant == Elements.Type.ICE and spell.get("combo_style", "") == "" and spell.elements.size() == 1
+
+
 func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bool) -> void:
 	if not hostile:
 		sounds.release(context.spell, origin)
@@ -924,8 +941,8 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 		Build.box(core, Vector3(0.46, 0.42, 0.44), Vector3.ZERO, rock_mat)
 		Build.box(core, Vector3(0.30, 0.26, 0.30), Vector3(0.14, 0.16, -0.08), rock_mat, Vector3(25, 35, 15))
 		Build.box(core, Vector3(0.22, 0.2, 0.24), Vector3(-0.16, -0.1, 0.1), rock_mat, Vector3(-20, 15, 30))
-	elif style == "hail_boulder":
-		var ice_sz := Vector3(0.52, 0.52, 0.52)
+	elif style == "hail_boulder" or _fragile_ice(spell):
+		var ice_sz := Vector3.ONE * (0.52 if style == "hail_boulder" else 0.32)
 		Build.box(core, ice_sz, Vector3.ZERO, Mats.altar_ice(ice_sz))
 	else:
 		orb_mesh = Build.quad(n, Vector2(0.625, 0.625), Vector3.ZERO, Mats.spell_orb())
@@ -944,7 +961,7 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 	var spd := 7.0 if rocky else (13.5 if style in ["voltaic_orb", "hail_boulder", "frostburn_arrow"] else PROJECTILE_SPEED)
 	projectiles.append({"node": n, "core": core, "orb": orb_mesh,
 		"context": context, "dir": dir, "age": 0.0,
-		"remaining": float(spell["range"]), "hostile": hostile, "speed": spd})
+		"remaining": float(context.get("travel", spell.range)), "hostile": hostile, "speed": spd})
 
 
 func _tick_projectiles(delta: float) -> void:
@@ -966,9 +983,12 @@ func _tick_projectiles(delta: float) -> void:
 				exclude.append((shooter as CollisionObject3D).get_rid())
 		else:
 			exclude.append(player.get_rid())
-		if not bolt["hostile"]:
-			_environment_reactions(bolt["context"], start, finish, 0.45)
 		var hit := _trace(start, finish, exclude)
+		if not bolt["hostile"]:
+			var at: Vector3 = hit.get("position", finish)
+			_environment_reactions(bolt.context, start, at, 0.45)
+			if (not hit.is_empty() or step >= float(bolt.remaining)) and _fragile_ice(bolt.context.spell):
+				_spawn_chill_patch(at)
 		if not hit.is_empty():
 			var collider: Object = hit["collider"]
 			if collider == player and bolt["hostile"] and not player.physical.evading():
@@ -1003,30 +1023,32 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 	var spell: Dictionary = context["spell"]
 	var e: int = spell["dominant"]
 	var pal := _element_palette(e)
-	var distance := minf(float(spell["range"]), 4.8)
+	var distance: float = spell.range
+	var touched := {}
 	var reaches := PackedFloat32Array()
 	for i in 9:
-		var ray := dir.rotated(Vector3.UP, (float(i) - 4.0) * 0.095)
+		var ray := dir.rotated(Vector3.UP, (float(i) - 4.0) * SpellRules.CONE_HALF_ANGLE / 4.0)
 		var blocked := _trace(origin, origin + ray * distance, [player.get_rid()])
 		reaches.append(origin.distance_to(blocked.get("position", origin + ray * distance)))
+		if not blocked.is_empty() and not _is_combat_actor(blocked.collider) and not touched.has(blocked.rid):
+			touched[blocked.rid] = true
+			_hit(blocked.collider, context, ray)
 	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45})
 	fx.flash(origin + dir * 1.2, pal[0].lerp(pal[1], 0.4), 1.5, 4.0, 0.4)
 	for actor in _combat_actors():
-		var toward := actor.global_position + Vector3.UP * 0.85 - origin
-		if toward.length() <= distance and toward.normalized().dot(dir) > 0.78 \
+		var toward := actor.global_position - player.global_position
+		toward.y = 0.0
+		if toward.length() <= distance and toward.normalized().dot(dir) >= cos(SpellRules.CONE_HALF_ANGLE) \
 				and _clear_to(origin, actor.global_position + Vector3.UP * 0.85, actor, [player.get_rid()]):
 			_hit(actor, context, dir)
 			fx.impact(e, actor.global_position + Vector3.UP * 0.85 - dir * 0.3, 0.6)
-	# S2 單元素冰：碎裂後於前方地面留下短暫寒氣雲（範圍緩速，不占用戰術 SpellZone 槽位）
-	if e == Elements.Type.ICE and (spell["elements"] as Array).size() == 1:
-		_spawn_chill_patch(origin + dir * minf(distance * 0.55, 2.2))
-	_environment_reactions(context, origin, origin + dir * distance, 1.4)
+	_environment_reactions(context, origin, origin + dir * distance, 0.0)
 
 
 func _tick_emitters(delta: float) -> void:
 	for i in range(_emitters.size() - 1, -1, -1):
 		var emitter: Dictionary = _emitters[i]
-		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], 0.38, delta)
+		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], SpellRules.CONE_HALF_ANGLE, delta)
 		emitter["remaining"] = float(emitter["remaining"]) - delta
 		if float(emitter["remaining"]) <= 0.0:
 			_emitters.remove_at(i)
@@ -1056,7 +1078,7 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 			var reflected := dir.bounce(hit["normal"]).normalized()
 			fx.impact(Elements.Type.LIGHT, end)
 			_credit(context)
-			_beam(context, end + reflected * 0.04, reflected, distance - origin.distance_to(end), bounce + 1, [])
+			_beam(context, end + reflected * 0.04, reflected, distance - origin.distance_to(end) - 0.04, bounce + 1, [])
 			return
 		if int(structure["element"]) == Elements.Type.MAGIC_CRYSTAL:
 			if e == Elements.Type.ARCANE:
@@ -1072,13 +1094,13 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 				structure["charge"] = 0.0
 				fx.impact(Elements.Type.MAGIC_CRYSTAL, end)
 				omit.append((collider as CollisionObject3D).get_rid())
-				_beam(charged, end + dir * 0.04, dir, distance - origin.distance_to(end), bounce + 1, omit)
+				_beam(charged, end + dir * 0.04, dir, distance - origin.distance_to(end) - 0.04, bounce + 1, omit)
 				return
 	fx.impact(e, end)
 	_hit(collider, context, dir)
 	if e == Elements.Type.PLASMA and _is_combat_actor(collider):
 		omit.append((collider as CollisionObject3D).get_rid())
-		_beam(context, end + dir * 0.04, dir, distance - origin.distance_to(end), bounce + 1, omit)
+		_beam(context, end + dir * 0.04, dir, distance - origin.distance_to(end) - 0.04, bounce + 1, omit)
 	if e == Elements.Type.LIGHTNING and style != "scorching_arc":
 		_chain(context, collider, end)
 
@@ -1103,14 +1125,14 @@ func _actor_is_metal(actor: Object) -> bool:
 	return false
 
 
-func _apply_actor_spell(actor: Object, elements: Array, damage: float, incoming := Vector3.ZERO) -> Dictionary:
+func _apply_actor_spell(actor: Object, elements: Array, damage: float, incoming := Vector3.ZERO, stone_bonus := 0.0) -> Dictionary:
 	var typed: Array[int] = []
 	for e_id: int in elements:
 		typed.append(e_id)
 	if actor is TrainingTarget:
-		return (actor as TrainingTarget).take_spell(typed, damage)
+		return (actor as TrainingTarget).take_spell(typed, damage, stone_bonus)
 	if actor is ElementalEnemy:
-		return (actor as ElementalEnemy).take_spell(typed, damage, incoming)
+		return (actor as ElementalEnemy).take_spell(typed, damage, incoming, stone_bonus)
 	return {}
 
 
@@ -1171,9 +1193,8 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 		var actor := collider as Node3D
 		var cs := _actor_state(collider)
 		var armored := _actor_is_metal(actor) or cs.has_stone_armor() or cs.has_status("petrified")
-		var damage: float = spell["damage"]
-		if cs.statuses.has("vulnerable"):
-			damage *= 1.25
+		var multiplier := 1.25 if cs.statuses.has("vulnerable") else 1.0
+		var damage: float = spell.damage * multiplier
 
 		# D14 碎石射線：高頻破盾專長，對石甲額外削減護盾血量；D05／D06 高壓水柱專精沖融石甲化泥
 		if style == "gravel_beam":
@@ -1182,7 +1203,12 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 			cs.damage_stone_armor(24.0, true)
 
 		var result: Dictionary
-		if style == "voltaic_orb":
+		var life_ray: bool = spell.get("cast_type") == "beam" and spell.elements.count(Elements.Type.LIFE) == spell.elements.size()
+		if life_ray and not cs.undead:
+			result = _apply_actor_spell(collider, spell.elements, 5.0, dir)
+			if not result.is_empty() and not result.blocked:
+				cs.sustain_life_ray()
+		elif style == "voltaic_orb":
 			# D03 靜電水球：同幀三段結算（水傷 → 掛潮濕 → 同幀雷傷吃滿 1.5 倍，不連鎖）
 			var water_hit := _apply_actor_spell(collider, [Elements.Type.WATER], damage * 0.35, dir)
 			result = _apply_actor_spell(collider, [Elements.Type.LIGHTNING], damage * 0.65, dir)
@@ -1200,20 +1226,20 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 			cs.try_paralyze(0.65)
 			fx.impact(Elements.Type.STEAM, actor.global_position + Vector3.UP * 0.8, 0.7)
 		else:
-			result = _apply_actor_spell(collider, spell["elements"], damage, dir)
+			result = _apply_actor_spell(collider, spell["elements"], damage, dir, spell.get("stone_bonus", 0.0) * multiplier)
 		if result.is_empty():
 			return
 		sounds.contact(spell.dominant, actor.global_position, armored, result.get("reaction", ""))
 		if result.damage > 0.0:
 			_spell_recoil(actor, dir, spell.dominant, result, armored)
-		_credit(context)
+		if not life_ray or result.healed > 0 or result.damage > 0:
+			_credit(context)
 
 		# D19 烈焰射線：升級為強燃燒（Helldivers 2 高蓋低單槽）
-		if style == "sear_beam":
+		if style == "sear_beam" and cs.has_status("burning"):
 			cs.upgrade_burn(Elements.Type.FIRE)
 		elif (spell["elements"] as Array).has(Elements.Type.LIGHTNING) and style != "voltaic_orb" and style != "scorching_arc":
-			if collider is ElementalEnemy:
-				cs.try_paralyze()
+			cs.try_paralyze()
 
 		var dom: int = spell["dominant"]
 		if style in ["hydro_beam", "vitality_jet"]:
@@ -1224,9 +1250,6 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 			_push_actor(collider, dir * 1.15)
 		elif dom == Elements.Type.WATER:
 			_push_actor(collider, dir * 0.45)
-		elif dom == Elements.Type.ICE and not cs.has_status("frozen"):
-			cs.statuses["slow"] = 2.5
-			cs.changed.emit()
 
 		if String(result.get("reaction", "")).contains("crust_shattered") or style == "thermal_boulder":
 			# 陶殼震碎或冰火巨岩爆裂：對周圍單位濺射土／霜火碎片
@@ -1342,11 +1365,45 @@ func _tick_chill_patches(delta: float) -> void:
 			_remove_effect(_chill_patches, i)
 
 
+## HUD 只投影落點，物理查詢和施放使用同一個世界與遮擋規則。
+func aim_points(spell: Dictionary, dir: Vector3) -> PackedVector3Array:
+	var origin := player.global_position + Vector3.UP * 0.9
+	var distance: float = spell.range
+	var points := PackedVector3Array()
+	match spell.cast_type:
+		"rain":
+			return points
+		"mines":
+			return _mine_positions(origin, dir, distance)
+		"zone", "geyser_bolt", "structure", "pulse", "turret_summon":
+			points.append(_landing(origin, dir, distance))
+		_:
+			var rays := 3 if spell.cast_type == "cone" else 1
+			for i in rays:
+				var angle := float(i - 1) * SpellRules.CONE_HALF_ANGLE if rays == 3 else 0.0
+				var end := origin + dir.rotated(Vector3.UP, angle) * distance
+				points.append(_trace(origin, end, [player.get_rid()]).get("position", end))
+	return points
+
+
+func _mine_positions(origin: Vector3, dir: Vector3, distance: float) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for idx in 5:
+		var ray := dir.rotated(Vector3.UP, (float(idx) - 2.0) * 0.26)
+		var pos := _landing(origin, ray, distance - float(idx % 2) * 0.65)
+		var xz := Vector2(pos.x, pos.z)
+		if not _def.is_void(xz) or _def.on_bridge(xz):
+			points.append(pos)
+	return points
+
+
 func _landing(origin: Vector3, dir: Vector3, distance: float) -> Vector3:
+	if distance <= 0.0:
+		return Vector3(origin.x, 0.03, origin.z)
 	var hit := _trace(origin, origin + dir * distance, [player.get_rid()])
 	var p: Vector3 = hit.get("position", origin + dir * distance)
 	if not hit.is_empty():
-		p -= dir * 0.6
+		p -= dir * minf(0.6, origin.distance_to(p))
 	p.y = 0.03
 	return p
 
@@ -1475,7 +1532,7 @@ func _tick_zones(delta: float) -> void:
 					_apply_mist_payload(zone["context"], cs, components)
 				elif not components.is_empty():
 					_apply_actor_spell(actor, components, 4.0)
-					if bool(zone["context"].get("heavy_blaze", false)):
+					if bool(zone["context"].get("heavy_blaze", false)) and cs.has_status("burning"):
 						cs.upgrade_burn(Elements.Type.FIRE)
 				_credit(zone["context"])
 			if e == Elements.Type.MIST \
@@ -1608,22 +1665,23 @@ func _tick_structures(delta: float) -> void:
 
 func _magnet(context: Dictionary, at: Vector3) -> void:
 	var repel: bool = (context["spell"]["elements"] as Array).has(Elements.Type.LIGHTNING)
-	_ring(at, Elements.Type.MAGNETISM, 2.8)
+	var radius: float = context.spell.radius
+	_ring(at, Elements.Type.MAGNETISM, radius)
 	_spawn_magnet_force_lines(at, repel, 2.6)
 	for actor in _combat_actors():
-		if _actor_is_metal(actor) and _within(at, actor.global_position, 3.5):
+		if _actor_is_metal(actor) and _within(at, actor.global_position, radius):
 			var direction := at.direction_to(actor.global_position) if repel else actor.global_position.direction_to(at)
 			if _push_actor(actor, direction * 1.25):
 				sounds.contact(Elements.Type.MAGNETISM, actor.global_position)
 				_credit(context)
-		if _within(at, actor.global_position, 3.5) and _clear_to(at + Vector3.UP * 0.9,
+		if _within(at, actor.global_position, radius) and _clear_to(at + Vector3.UP * 0.9,
 				actor.global_position + Vector3.UP * 0.9, actor, [player.get_rid()]):
 			_apply_extra_payload_actor(context, actor, Elements.Type.MAGNETISM)
 	for structure in structures:
 		if int(structure["element"]) != Elements.Type.METAL:
 			continue
 		var n: Node3D = structure["node"]
-		if not _within(at, n.global_position, 3.5):
+		if not _within(at, n.global_position, radius):
 			continue
 		var movement := at.direction_to(n.global_position) if repel else n.global_position.direction_to(at)
 		movement.y = 0
@@ -1841,6 +1899,16 @@ func _set_brazier_lit(obj: Dictionary, lit: bool) -> void:
 	fx.impact(Elements.Type.FIRE if lit else Elements.Type.STEAM, pos + Vector3.UP * 0.95, 0.75)
 
 
+func _intersects_environment(context: Dictionary, start: Vector3, end: Vector3, at: Vector3, radius: float) -> bool:
+	if context.spell.get("cast_type") != "cone":
+		return _segment_distance_xz(start, end, at) <= radius
+	var offset := Vector2(at.x - start.x, at.z - start.z)
+	var axis := Vector2(end.x - start.x, end.z - start.z)
+	var angle := clampf(axis.angle_to(offset), -SpellRules.CONE_HALF_ANGLE, SpellRules.CONE_HALF_ANGLE)
+	var ray := axis.rotated(angle)
+	return offset.distance_to(Geometry2D.get_closest_point_to_segment(offset, Vector2.ZERO, ray)) <= radius
+
+
 func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, width: float) -> void:
 	var elements: Array = context["spell"]["elements"]
 	var has_fire := elements.has(Elements.Type.FIRE) or elements.has(Elements.Type.LAVA)
@@ -1853,7 +1921,7 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 		if zone.get("dry", false):
 			continue
 		var p: Vector3 = (zone["node"] as Node3D).global_position
-		if _segment_distance_xz(start, end, p) > float(zone["radius"]) + width:
+		if not _intersects_environment(context, start, end, p, float(zone["radius"]) + width):
 			continue
 		if not _clear_to(start, p + Vector3.UP * 0.5, null, [player.get_rid()]):
 			continue
@@ -1873,7 +1941,9 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 	for obj: Dictionary in env_objects:
 		var pos: Vector3 = obj["pos"]
 		var rad := float(obj["radius"])
-		if _segment_distance_xz(start, end, pos) > rad + width:
+		if not _intersects_environment(context, start, end, pos, rad + width):
+			continue
+		if not _clear_to(start, pos + Vector3.UP * 0.5, obj.get("body"), [player.get_rid()]):
 			continue
 		var kind := str(obj["kind"])
 		if kind == "puddle":

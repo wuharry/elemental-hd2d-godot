@@ -38,7 +38,7 @@ func cast_from(resolved: Dictionary, origin: Vector3, direction: Vector3) -> voi
 
 
 func clear_effects() -> void:
-	for collection: Array[Dictionary] in [runtime.projectiles, runtime.zones, runtime.structures, runtime._flashes]:
+	for collection: Array[Dictionary] in [runtime.projectiles, runtime.zones, runtime.structures, runtime._flashes, runtime._chill_patches]:
 		for item in collection:
 			(item["node"] as Node).free()
 		collection.clear()
@@ -88,25 +88,65 @@ func _run() -> void:
 	check(first.combat_state.has_status("wet") and first.combat_state.health < 100, "水錐經實際瞄準命中並潮濕")
 	check(second.combat_state.health == 100, "前方實體木樁遮擋後方標的")
 	cast_from(spell([Elements.Type.ICE]), origin, Vector3.RIGHT)
-	check(first.combat_state.has_status("frozen"), "潮濕木樁被冰錐凍結")
+	check(not first.combat_state.has_status("frozen") and runtime._chill_patches.is_empty(), "冰塊飛行中不提前凍結或留雲")
+	runtime._tick_projectiles(0.4)
+	check(first.combat_state.has_status("frozen") and runtime._chill_patches.size() == 1, "碎冰命中濕木樁才凍結並留下寒氣雲")
 	reset_targets()
 	clear_effects()
 	cast_from(spell([Elements.Type.FIRE]), origin, Vector3.RIGHT)
 	for i in 4:
 		runtime._physics_process(0.05)
-	check(first.combat_state.health < 100 and first.combat_state.has_status("burning"), "火彈飛行碰撞後燃燒")
-	check(runtime.projectiles.is_empty(), "命中後移除實體彈與視覺")
+	check(first.combat_state.health < 100 and first.combat_state.has_status("burning"), "火焰扇形命中後燃燒")
+	check(runtime.projectiles.is_empty(), "火焰噴射沒有飛行物")
 
 	reset_targets()
 	clear_effects()
+	# S7 兩次命中治療不可被普攻中斷，額外回復則會中止。
+	first.combat_state.health = 50
+	player.combat_state.health = 60
+	cast_from(spell([Elements.Type.LIFE]), origin, Vector3.RIGHT)
+	check(first.combat_state.health == 55 and player.combat_state.health == 60, "生命射線第一段只治療命中的活體")
+	first.combat_state.apply_physical(2.0)
+	first.combat_state.tick(0.5)
+	check(first.combat_state.health == 58, "受擊仍結算第二段 +5")
+	first.combat_state.tick(2.0)
+	check(first.combat_state.health == 58, "受擊停止額外回血")
+	cast_from(spell([Elements.Type.LIFE]), origin, Vector3.RIGHT)
+	first.combat_state.tick(3.0)
+	check(first.combat_state.health == 70, "未受擊額外回血僅兩秒")
+	first.combat_state.undead = true
+	cast_from(spell([Elements.Type.LIFE]), origin, Vector3.RIGHT)
+	first.combat_state.tick(3.0)
+	check(first.combat_state.health < 70, "不死族被生命射線傷害且不掛治療")
+	first.combat_state.undead = false
+	player.combat_state.reset()
+	reset_targets()
+	# 以角色到木樁的距離驗收。射線與投射物先撞上半寬 0.375 m 的碰撞盒。
+	first.position = Vector3(5, 0, -2)
+	await frames()
+	for sample in [[Elements.Type.FIRE, 5.0], [Elements.Type.ARCANE, 8.375], [Elements.Type.ICE, 12.375]]:
+		for margin in [0.12, -0.12]:
+			var dist: float = sample[1] + margin
+			cast_from(spell([sample[0]]), Vector3(5.5 - dist, 0.9, -2), Vector3.RIGHT)
+			runtime._tick_projectiles(2.0)
+			check((first.combat_state.health < 100) == (margin < 0), "角色起算 %s 距離 %.2f" % [sample[0], dist])
+			first.combat_state.reset()
+			clear_effects()
+	reset_targets()
 	var wall := Build.collider(world, Vector3(0.2, 2, 2), Vector3(1, 1, 0))
 	await frames()
 	cast_from(spell([Elements.Type.FIRE]), origin, Vector3.RIGHT)
 	for i in 4:
 		runtime._physics_process(0.05)
+	check(first.combat_state.health == 100, "牆壁阻擋噴火")
+	cast_from(spell([Elements.Type.EARTH]), origin, Vector3.RIGHT)
+	runtime._tick_projectiles(0.5)
 	check(first.combat_state.health == 100 and runtime.projectiles.is_empty(), "牆壁阻擋飛行物")
 	cast_from(spell([Elements.Type.ARCANE]), origin, Vector3.RIGHT)
 	check(first.combat_state.health == 100, "牆壁阻擋光束")
+	check(is_equal_approx(runtime.aim_points(spell([Elements.Type.ARCANE]), Vector3.RIGHT)[0].x, 0.9), "射線預覽停在同一面牆")
+	check(runtime.aim_points(spell([Elements.Type.WATER]), Vector3.RIGHT).size() == 3, "噴射預覽兩側與中央")
+	check(runtime.aim_points(spell([Elements.Type.EARTH, Elements.Type.LIGHTNING]), Vector3.RIGHT).size() == 5, "佈雷預覽五個落點")
 	wall.set_meta("spell_passthrough", true)
 	runtime._collect_passthrough(wall)
 	cast_from(spell([Elements.Type.ARCANE]), origin, Vector3.RIGHT)
@@ -126,11 +166,37 @@ func _run() -> void:
 	for i in 4:
 		runtime._physics_process(0.05)
 	check(first.combat_state.health == 100 and runtime.projectiles.is_empty(), "真正Player出杖點跨過薄牆時仍不可穿牆射擊")
-	player.queue.add(Elements.Type.METAL)
+	player.queue.add(Elements.Type.WATER)
+	player.queue.add(Elements.Type.ICE)
+	player.cast_queue(Vector3.RIGHT)
+	for i in 10:
+		runtime._physics_process(0.05)
+	check(first.combat_state.health == 100, "延遲出手的連射冰錐每一發都受杖前薄牆阻擋")
+	first.combat_state.reset()
+	var metal := spell([Elements.Type.METAL])
+	for i in 3:
+		player.knowledge.record_use(metal.id)
+	player.knowledge.equip_shortcut(0, [Elements.Type.METAL])
+	player.arm_shortcut(0)
 	player.cast_queue(Vector3.RIGHT)
 	check(runtime.structures.is_empty(), "真正Player不可跨薄牆生成金屬障礙")
-	player.spell_cast.disconnect(runtime.cast_spell)
+	check(player.knowledge.cooldown_left(metal.id) == 0.0 and player.armed_shortcut < 0, "沒有可用落點不扣快捷冷卻")
+	player.queue.add(Elements.Type.METAL)
+	player.cast_queue(Vector3.RIGHT)
+	check(player.queue.slots == [Elements.Type.METAL], "貼牆施放保留手搓構造配方")
+	player.queue.clear()
 	wall.free()
+	await frames()
+	first.combat_state.activate_shield(Elements.Type.ICE)
+	player.aim_dir = Vector3.RIGHT
+	player.queue.add(Elements.Type.ICE)
+	player.queue.add(Elements.Type.EARTH)
+	player.mage_key(true)
+	player._tick_charge(1.0)
+	player.mage_key(false)
+	runtime._tick_projectiles(0.5)
+	check(is_equal_approx(first.combat_state.health, 70), "冰盾只擋冰雹的冰傷，蓄力加成全部屬於物傷")
+	player.spell_cast.disconnect(runtime.cast_spell)
 	reset_targets()
 	await frames()
 
@@ -176,6 +242,7 @@ func _run() -> void:
 	clear_effects()
 	var shots := runtime.turret_shots
 	cast_from(spell([Elements.Type.MIST]), player.position + Vector3(0.5, 0.9, 0), Vector3.RIGHT)
+	check(runtime.zones[0].node.position.distance_to(player.position) < 0.04, "單霧以角色為中心")
 	runtime._turret_timer = 0
 	runtime._physics_process(0.1)
 	check(runtime.turret_shots == shots, "霧實際阻擋砲台鎖定，不只是視覺面片")
@@ -275,7 +342,7 @@ func _run() -> void:
 	cast_from(spell([Elements.Type.FIRE]), wooden.position + Vector3(0, 0.9, 2), Vector3.FORWARD)
 	for i in 5:
 		runtime._physics_process(0.05)
-	check(runtime.zones.size() == 1, "火彈點燃木構造產生燃燒區")
+	check(runtime.zones.size() == 1, "噴火點燃木構造產生燃燒區")
 	check(int(runtime.zones[0]["element"]) == Elements.Type.FIRE, "燃燒木仍是火，不憑空質變熔岩")
 	first.combat_state.reset()
 	first.combat_state.activate_shield(Elements.Type.FIRE)
@@ -376,7 +443,7 @@ func _run() -> void:
 	runtime._physics_process(20)
 	check(runtime.zones.is_empty(), "霧場到期實際移除，遮蔽不殘留")
 	for i in 40:
-		cast_from(spell([Elements.Type.FIRE]), Vector3(-3, 0.9, 3), Vector3.RIGHT)
+		cast_from(spell([Elements.Type.EARTH]), Vector3(-3, 0.9, 3), Vector3.RIGHT)
 	check(runtime.projectiles.size() == SpellRuntime.MAX_PROJECTILES, "飛行物有固定容量上限")
 	clear_effects()
 
@@ -394,6 +461,7 @@ func _run() -> void:
 	runtime._setup_env_props()
 	await frames()
 	cast_from(spell([Elements.Type.ICE]), Vector3(-4.0, 0.9, -3.0), Vector3.RIGHT)
+	runtime._tick_projectiles(0.5)
 	check(float(runtime.env_objects[0]["frozen_remaining"]) > 0.0, "冰法術使場景水窪結冰")
 	cast_from(spell([Elements.Type.FIRE]), Vector3(-4.0, 0.9, -3.0), Vector3.RIGHT)
 	runtime._physics_process(0.1)
@@ -414,7 +482,13 @@ func _run() -> void:
 	cast_from(spell([Elements.Type.FIRE]), Vector3(0.0, 0.9, -3.5), Vector3.RIGHT)
 	for i in 5:
 		runtime._physics_process(0.05)
-	check(golem.combat_state.has_status("petrified"), "火球將泥濘岩衛烤硬為石化")
+	check(golem.combat_state.has_status("petrified"), "噴火將泥濘岩衛烤硬為石化")
+
+	golem.combat_state.reset()
+	golem.take_spell([Elements.Type.FIRE], 2)
+	check(not golem.combat_state.has_status("burning") and golem.combat_state.health < golem.combat_state.max_health, "大型岩衛第一擊只受直傷")
+	golem.take_spell([Elements.Type.FIRE], 2)
+	check(golem.combat_state.has_status("burning"), "大型岩衛達標才點燃")
 
 	# S2 單冰寒氣留地緩速與礦車磁力衝撞敵人
 	runtime._chill_patches.clear()
@@ -424,7 +498,7 @@ func _run() -> void:
 	runtime.enemies.append(sentinel)
 	await frames()
 	cast_from(spell([Elements.Type.ICE]), Vector3(-4.0, 0.9, 5.2), Vector3.RIGHT)
-	runtime._physics_process(0.1)
+	runtime._physics_process(0.25)
 	check(not runtime._chill_patches.is_empty() and sentinel.combat_state.has_status("slow"), "單冰施放留下地面寒氣雲並緩速範圍內敵人")
 
 	def.env_props = [{"kind": "mine_cart", "pos": Vector2(-4.5, 5.2), "yaw": 0.0}]

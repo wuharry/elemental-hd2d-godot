@@ -56,6 +56,9 @@ var _ranged := false
 func configure(enemy_kind: String, spawn_xz: Vector2, scene_def: SceneDef, spec: Dictionary = {}) -> void:
 	kind = enemy_kind
 	rank = spec.get("rank", "normal")
+	combat_state.undead = spec.get("undead", false)
+	var large := kind == "stone_golem" or rank == "boss"
+	combat_state.ignition_threshold = maxi(1, spec.get("ignition_threshold", 2 if large else 1))
 	terrain = scene_def
 	home = Vector3(spawn_xz.x, 0.0, spawn_xz.y)
 	position = home
@@ -442,10 +445,10 @@ func take_physical(damage: float, incoming: Vector3, ambush := false) -> void:
 	_respond_to_hit(dealt, incoming)
 
 
-func take_spell(elements: Array[int], damage: float, incoming := Vector3.ZERO) -> Dictionary:
+func take_spell(elements: Array[int], damage: float, incoming := Vector3.ZERO, stone_bonus := 0.0) -> Dictionary:
 	if _dead or _falling or combat_state.health <= 0.0:
 		return {}
-	var result := combat_state.apply(elements, damage)
+	var result := combat_state.apply(elements, damage, stone_bonus)
 	if combat_state.has_status("paralyzed") or String(result.get("reaction", "")).contains("petrified") \
 			or String(result.get("reaction", "")).contains("frozen"):
 		_charging = 0.0

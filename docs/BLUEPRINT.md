@@ -82,6 +82,10 @@ godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法�
 godot --headless --path . --script res://tools/gen_ui_atlas.gd    # 重產 HUD、選角森林石台與木牌、試衣間與物理招式圖示
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
+godot --headless --path . --script res://tests/combat_rules_test.gd # 配方、冷卻、射程與狀態反應
+godot --headless --fixed-fps 60 --path . --script res://tests/combat_input_test.gd # 法師鍵盤、觸控、工坊與存檔
+godot --headless --fixed-fps 60 --path . --script res://tests/combat_runtime_test.gd # 命中、遮擋、元素場與施法落點
+godot --headless --fixed-fps 60 --path . --script res://tests/mage_audio_test.gd # 法師施放、命中、連鎖與回彈
 godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑測試（載入真正的 main 場景送觸控事件）
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
 godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、翻滾與處決條件

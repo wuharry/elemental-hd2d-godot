@@ -539,6 +539,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				else:
 					player.finish_element_hold(source, _nearest_altar() >= 0)
 		return
+	if key.physical_keycode == KEY_SPACE:
+		player.mage_key(key.pressed)
+		return
 	if not key.pressed:
 		return
 	match key.physical_keycode:
@@ -547,7 +550,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_X: player.arm_shortcut(1)
 		KEY_C: player.arm_shortcut(2)
 		KEY_F: player.queue.fuse_last_two()
-		KEY_SPACE: player.mage_primary()
 		KEY_ESCAPE:
 			_save_profile()
 			get_tree().quit()
@@ -591,6 +593,8 @@ func _setup_combat() -> void:
 	spell_runtime = preload("res://src/world/spell_runtime.gd").new()
 	world.add_child(spell_runtime)
 	spell_runtime.setup(player, time_of_day, player.knowledge)
+	if hud:
+		hud.aim_points = spell_runtime.aim_points
 	if _awareness_debug:
 		_awareness_debug.watch(spell_runtime)
 	spell_runtime.feedback.connect(player.notice.emit)

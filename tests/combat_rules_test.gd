@@ -8,7 +8,9 @@ var _failed := 0
 func _init() -> void:
 	_test_fusions()
 	_test_identity()
+	_test_distances()
 	_test_knowledge()
+	_test_shortcut_timing()
 	_test_persistence()
 	_test_states()
 	print("combat_rules: %d passed, %d failed" % [_passed, _failed])
@@ -69,6 +71,50 @@ func _test_identity() -> void:
 	_check(SpellRules.resolve([0, 0, 0, 0, 0]).is_empty(), "超過四格拒絕")
 	_check(SpellRules.elements_from_ordinary_id("ordinary:01").is_empty(), "非正規普通 ID 拒絕")
 	_check(not SpellRules.hand_reachable([8, 8, 8, 8]) and SpellRules.hand_reachable([8, 8, 8, 0]), "快捷不繞過四格手排限制")
+
+
+func _test_distances() -> void:
+	const E := Elements.Type
+	for row: Array in [
+		[[E.MIST], "zone", 0.0], [[E.WATER], "cone", 5.0], [[E.FIRE], "cone", 5.0],
+		[[E.LIGHTNING], "beam", 8.0], [[E.ARCANE], "beam", 8.0], [[E.LIFE], "beam", 8.0],
+		[[E.ICE], "projectile", 12.0], [[E.EARTH], "projectile", 12.0],
+		[[E.WATER, E.FIRE], "burst", 12.0], [[E.WATER, E.FIRE, E.ARCANE], "beam", 8.0],
+		[[E.ICE, E.LIGHTNING, E.ARCANE, E.WATER], "beam", 8.0],
+		[[E.EARTH, E.LIGHTNING], "mines", 8.0], [[E.LAVA], "zone", 8.0],
+		[[E.METAL], "structure", 5.0], [[E.FIRE, E.EARTH, E.LIGHTNING], "turret_summon", 5.0],
+	]:
+		var elements: Array[int] = []
+		elements.assign(row[0])
+		var spell := SpellRules.resolve(elements)
+		_check(spell.cast_type == row[1] and spell.range == row[2], "%s 型態 %s，射程 %s" % row)
+	_check(SpellRules.resolve([E.MIST, E.WATER, E.WATER], "rain").range == 0, "天氣沒有瞄準距離")
+
+
+func _test_shortcut_timing() -> void:
+	var book := SpellKnowledge.new()
+	book.unlock_named("rain")
+	var rain: Array[int] = [Elements.Type.MIST, Elements.Type.WATER, Elements.Type.WATER]
+	var ordinary := SpellRules.resolve([Elements.Type.WATER, Elements.Type.FIRE])
+	var fused := SpellRules.resolve(rain)
+	var named := SpellRules.resolve(rain, "rain")
+	for spell: Dictionary in [ordinary, fused, named]:
+		book.start_cooldown(spell)
+	_check(book.cooldown_left(ordinary.id) == 3.0 and book.cooldown_left(fused.id) == 5.0
+		and book.cooldown_left(named.id) == 10.0, "普通、含融合、具名分別 3／5／10 秒，同配方不同身分各自計時")
+	for i in 3:
+		book.record_use(named.id)
+	book.equip_shortcut(0, rain, "rain")
+	book.equip_shortcut(1, rain, "rain")
+	_check(book.cooldown_left(book.shortcut_spell(0).id) == book.cooldown_left(book.shortcut_spell(1).id)
+		and book.cooldown_left("rain") == 10.0, "同一秘術重複綁定共用計時")
+	var saved := book.export_data()
+	var fresh := SpellKnowledge.new()
+	_check(fresh.import_data(saved) and fresh.cooldown_left("rain") == 0.0, "冷卻不寫入職業存檔")
+	book.tick_cooldowns(3.0)
+	_check(book.cooldown_left(ordinary.id) == 0.0 and book.cooldown_left(fused.id) == 2.0, "個別到期且無共用冷卻")
+	book.tick_cooldowns(7.0)
+	_check(book.cooldown_left(named.id) == 0.0 and book.cooldown_left(fused.id) == 0.0, "超過剩餘時間仍歸零")
 
 
 func _test_knowledge() -> void:
@@ -172,7 +218,29 @@ func _test_states() -> void:
 	state.apply([Elements.Type.ICE], 0.0)
 	_check(state.has_status("frozen"), "濕冰凍結")
 	state.apply([Elements.Type.FIRE], 0.0)
-	_check(not state.has_status("frozen") and state.has_status("wet") and not state.has_status("burning"), "火解凍保留融水")
+	_check(not state.has_status("frozen") and not state.has_status("wet") and not state.has_status("burning"), "火解凍同步清濕、同一擊不點燃")
+	state.apply([Elements.Type.ICE], 1)
+	_check(state.has_status("slow") and not state.has_status("frozen"), "乾燥目標受冰傷只緩速")
+	state.apply([Elements.Type.WATER], 0)
+	state.apply([Elements.Type.FIRE], 1)
+	_check(not state.is_wet_conductive() and not state.has_status("burning"), "火先烘乾")
+	state.apply([Elements.Type.WATER], 0)
+	state.apply([Elements.Type.ICE, Elements.Type.EARTH], 1)
+	_check(not state.has_status("frozen"), "冰雹一擊半條")
+	state.apply([Elements.Type.EARTH, Elements.Type.ICE], 1)
+	_check(state.has_status("frozen"), "冰雹二擊凍結")
+	state.reset()
+	state.apply([Elements.Type.WATER], 0)
+	state.apply([Elements.Type.ARCANE, Elements.Type.ICE], 1)
+	state.apply([Elements.Type.ICE, Elements.Type.ARCANE], 1)
+	_check(not state.has_status("frozen"), "極寒光束同秒不重複累積")
+	state.tick(1.0)
+	state.apply([Elements.Type.ICE, Elements.Type.ARCANE], 1)
+	_check(state.has_status("frozen"), "極寒光束每秒半條")
+	state.reset()
+	state.try_paralyze()
+	state.tick(0.6)
+	_check(not state.has_status("paralyzed") and state.has_status("slow") and not state.try_paralyze(), "麻痺後有緩速與防連控")
 	var a := CombatState.new()
 	var b := CombatState.new()
 	_check(a.apply([0, 1], 20.0) == b.apply([1, 0], 20.0) and a.statuses == b.statuses, "水火反應與順序無關")

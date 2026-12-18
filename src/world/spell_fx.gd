@@ -893,6 +893,17 @@ func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, h
 	for i in _n(60.0 * delta):
 		emit(Shape.STAR, origin + _sphere() * 0.06, _fan(dir, 0.3) * _r(1.0, 3.0), 0.1, _r(7, 11), 3, hdr(pal[1], 3.0), hot)
 	match e:
+		Elements.Type.FIRE:
+			for i in _n(130.0 * delta):
+				var ray := _ray(dir, reaches, half_angle)
+				var speed := _r(8.0, 12.0)
+				emit(Shape.FB_FIRE, origin + _sphere() * 0.08, ray * speed + Vector3.UP * _r(0.1, 0.7),
+					minf(_reach / speed, 0.55), 11, _r(22, 34), hot, deep, -1.4, 0.5, false, _r(-2, 2))
+			for i in _n(80.0 * delta):
+				var ray := _ray(dir, reaches, half_angle)
+				var speed := _r(8.0, 14.0)
+				emit(Shape.DOT, origin, ray * speed + Vector3.UP * _r(0.2, 1.5),
+					minf(_reach / speed, 0.45), _r(3, 6), 1, hot, mid, -1.8)
 		Elements.Type.ICE:
 			for i in _n(110.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)

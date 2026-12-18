@@ -40,6 +40,11 @@ const PROTOTYPE_SHIELD_CLEANSES := {
 	Elements.Type.LIFE: ["poisoned"],
 }
 
+var undead := false
+var ignition_threshold := 1
+var _heat_hits := 0
+var _life_followups: Array[float] = []
+var _regeneration := 0.0
 var max_health := 100.0
 var health := 100.0
 var statuses: Dictionary = {}
@@ -58,18 +63,24 @@ var is_concealed := false:
 
 var _burning_element: int = Elements.Type.FIRE
 var _paralyze_cd := 0.0
+var _freeze_progress := 0.0
+var _cryo_interval := 0.0
 var _petrify_struggled := 0.0
 
 
 func reset() -> void:
 	health = max_health
 	statuses.clear()
+	_heat_hits = 0
+	_life_followups.clear()
+	_regeneration = 0.0
 	shield_element = -1
 	shield_remaining = 0.0
 	shield_hp = 0.0
 	shield_max_hp = 0.0
 	_burning_element = Elements.Type.FIRE
 	_paralyze_cd = 0.0
+	_clear_frost()
 	_petrify_struggled = 0.0
 	is_concealed = false
 	changed.emit()
@@ -105,6 +116,9 @@ func activate_shield(element: int) -> bool:
 	else:
 		shield_max_hp = 0.0
 		shield_hp = 0.0
+	if element == Elements.Type.FIRE and has_status("frozen"):
+		statuses.erase("wet")
+		_clear_frost()
 	for status: String in PROTOTYPE_SHIELD_CLEANSES.get(element, []):
 		statuses.erase(status)
 	if previous_element != shield_element or previous_remaining != shield_remaining \
@@ -119,6 +133,7 @@ func try_paralyze(duration: float = -1.0) -> bool:
 		return false
 	var sec := duration if duration > 0.0 else float(PROTOTYPE_BALANCE["paralyzed_seconds"])
 	statuses["paralyzed"] = maxf(_status_seconds("paralyzed"), sec)
+	statuses["slow"] = maxf(_status_seconds("slow"), sec + 0.6)
 	_paralyze_cd = float(PROTOTYPE_BALANCE["paralyze_cooldown"])
 	changed.emit()
 	return true
@@ -168,9 +183,60 @@ func damage_stone_armor(amount: float, from_water: bool = false) -> bool:
 	return false
 
 
+## 生命射線每次命中保留第二段，額外回血只刷新一份，受到傷害即停。
+func sustain_life_ray() -> void:
+	if health > 0.0 and not undead:
+		_life_followups.append(0.5)
+		_regeneration = 2.0
+
+
+func _tick_healing(delta: float) -> void:
+	if _regeneration <= 0 and _life_followups.is_empty():
+		return
+	if health <= 0 or undead:
+		_life_followups.clear()
+		_regeneration = 0.0
+		return
+	var heal := minf(_regeneration, delta)
+	_regeneration = maxf(0.0, _regeneration - delta)
+	for i in range(_life_followups.size() - 1, -1, -1):
+		_life_followups[i] -= delta
+		if _life_followups[i] <= 0.000001:
+			heal += 5.0
+			_life_followups.remove_at(i)
+	health = minf(max_health, health + heal)
+
+
+func _clear_frost() -> void:
+	_freeze_progress = 0.0
+	_cryo_interval = 0.0
+
+
+func _chill(elements: Array[int], reactions: PackedStringArray) -> void:
+	if has_status("frozen"):
+		return
+	statuses["slow"] = maxf(2.5, _status_seconds("slow"))
+	if not is_wet_conductive():
+		_clear_frost()
+		return
+	# D07 每擊半條，D10 每秒最多半條。單冰及其餘冰傷一擊凍結。
+	var hail := elements.size() == 2 and elements.has(Elements.Type.EARTH)
+	var cryo := elements.size() == 2 and elements.has(Elements.Type.ARCANE)
+	if cryo:
+		if _cryo_interval > 0.000001:
+			return
+		_cryo_interval = 1.0
+	_freeze_progress += 0.5 if hail or cryo else 1.0
+	if _freeze_progress >= 1.0:
+		_clear_frost()
+		statuses["frozen"] = PROTOTYPE_BALANCE["frozen_seconds"]
+		reactions.append("frozen")
+
+
 func tick(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	_cryo_interval = maxf(0.0, _cryo_interval - delta)
 	_paralyze_cd = maxf(0.0, _paralyze_cd - delta)
 	var previous_statuses := statuses.duplicate(true)
 	var previous_health := health
@@ -196,8 +262,10 @@ func tick(delta: float) -> void:
 	dot_damage += poison_time * float(PROTOTYPE_BALANCE["poisoned_dps"])
 	dot_damage += minf(delta, _status_seconds("bleeding")) * 2.0
 	if dot_damage > 0.0:
+		_regeneration = 0.0
 		statuses.erase("sleep")
 	health = maxf(0.0, health - dot_damage)
+	_tick_healing(delta)
 
 	var was_frozen := has_status("frozen")
 	for key: Variant in statuses.keys():
@@ -209,6 +277,9 @@ func tick(delta: float) -> void:
 	# 自然解凍時一併移除潮濕狀態，防止單冰無限連凍（spell_table.md S2）。
 	if was_frozen and not has_status("frozen"):
 		statuses.erase("wet")
+
+	if not is_wet_conductive():
+		_clear_frost()
 
 	if is_finite(shield_remaining) and shield_remaining > 0.0:
 		shield_remaining = maxf(0.0, shield_remaining - delta)
@@ -249,14 +320,17 @@ func _take_damage(raw_damage: float, reactions: PackedStringArray) -> float:
 			reactions.append("armor_broken")
 
 	var actual_damage := minf(maxf(health, 0.0), raw_damage)
+	if actual_damage > 0:
+		_regeneration = 0.0
 	health = maxf(0.0, health - actual_damage)
 	return actual_damage
 
 
 ## 傷害依顆數分攤；一顆融合元素仍是一顆，不還原成兩份原料。
-func apply(elements: Array[int], damage: float) -> Dictionary:
+func apply(elements: Array[int], damage: float, stone_bonus := 0.0) -> Dictionary:
 	var result := {"damage": 0.0, "blocked": false, "reaction": "", "healed": 0.0}
-	if elements.is_empty() or elements.size() > 4 or not is_finite(damage) or damage < 0.0:
+	if elements.is_empty() or elements.size() > 4 or not is_finite(damage) or damage < 0.0 \
+			or not is_finite(stone_bonus) or stone_bonus < 0.0 or stone_bonus > damage:
 		result["reaction"] = "invalid"
 		return result
 	for element: int in elements:
@@ -275,7 +349,7 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 	var reactions := PackedStringArray()
 	if result["blocked"]:
 		reactions.append("blocked")
-	if active.is_empty():
+	if active.is_empty() and stone_bonus == 0.0:
 		result["reaction"] = "+".join(reactions)
 		return result
 
@@ -290,7 +364,8 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 	var has_ice := active.has(Elements.Type.ICE)
 	var has_earth := active.has(Elements.Type.EARTH)
 	var has_heat := active.has(Elements.Type.FIRE) or active.has(Elements.Type.LAVA)
-	var portion := damage / float(elements.size())
+	# 蓄力增傷屬於石塊物傷，元素盾只攔截對應的基礎份額。
+	var portion := (damage - stone_bonus) / float(elements.size())
 
 	# 石甲弱點：遇水迅速消融護甲血量，破甲瞬間坍塌成「泥濘」（rules.md 第 4 節）。
 	if has_stone_armor() and has_water:
@@ -299,7 +374,7 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 			had_mud = true
 			reactions.append("armor_melted")
 
-	var bonus_damage := 0.0
+	var bonus_damage := stone_bonus
 
 	# 脆冰受重土撞擊 → 碎冰高傷並立即解凍（rules.md 第 7 節）。
 	if had_frozen and has_earth and not has_water:
@@ -334,13 +409,18 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 			had_mud = true
 			reactions.append("mud")
 	if has_water or has_ice:
+		_heat_hits = 0
 		var put_out := statuses.erase("burning")
 		put_out = statuses.erase("heavy_burning") or put_out
 		if put_out:
 			reactions.append("extinguished")
-	if has_heat and statuses.erase("frozen"):
-		statuses["wet"] = PROTOTYPE_BALANCE["wet_seconds"]
-		reactions.append("melted")
+	var dried := has_heat and not has_water and (is_wet_conductive() or has_status("frozen"))
+	if has_heat:
+		_clear_frost()
+		if statuses.erase("frozen"):
+			reactions.append("melted")
+		if dried:
+			statuses.erase("wet")
 
 	# 泥濘遇火 → 烤硬石化（陶岩殼 5 秒）。
 	var petrified_now := false
@@ -354,28 +434,33 @@ func apply(elements: Array[int], damage: float) -> Dictionary:
 		petrified_now = true
 		reactions.append("petrified")
 
-	if not petrified_now and has_ice and is_wet_conductive() and not has_heat:
-		statuses["frozen"] = PROTOTYPE_BALANCE["frozen_seconds"]
-		reactions.append("frozen")
-	if not petrified_now and has_heat and not has_water and not has_ice and not is_wet_conductive():
-		if has_status("heavy_burning"):
-			statuses["heavy_burning"] = PROTOTYPE_BALANCE["heavy_burning_seconds"]
-		else:
-			statuses["burning"] = PROTOTYPE_BALANCE["burning_seconds"]
-		_burning_element = Elements.Type.LAVA if active.has(Elements.Type.LAVA) else Elements.Type.FIRE
-		reactions.append("burning")
+	if not petrified_now and has_ice and not has_heat:
+		_chill(elements, reactions)
+	if not petrified_now and has_heat and not has_water and not has_ice and not dried:
+		_heat_hits += 1
+		if _heat_hits >= ignition_threshold or has_status("burning") or has_status("heavy_burning"):
+			_heat_hits = 0
+			if has_status("heavy_burning"):
+				statuses["heavy_burning"] = PROTOTYPE_BALANCE["heavy_burning_seconds"]
+			else:
+				statuses["burning"] = PROTOTYPE_BALANCE["burning_seconds"]
+				_burning_element = Elements.Type.LAVA if active.has(Elements.Type.LAVA) else Elements.Type.FIRE
+			reactions.append("burning")
 	if active.has(Elements.Type.POISON):
 		statuses["poisoned"] = PROTOTYPE_BALANCE["poisoned_seconds"]
 		reactions.append("poisoned")
 
-	var life_count: int = active.get(Elements.Type.LIFE, 0)
+	var life_count: int = 0 if undead else active.get(Elements.Type.LIFE, 0)
 	var raw_damage := portion * float(active_count - life_count) + bonus_damage
 	if active.has(Elements.Type.LIGHTNING) and is_wet_conductive():
 		raw_damage += portion * int(active[Elements.Type.LIGHTNING]) * (float(PROTOTYPE_BALANCE["wet_lightning_multiplier"]) - 1.0)
 		reactions.append("electrified")
 
 	var actual_damage := _take_damage(raw_damage, reactions)
-	var actual_healing := minf(maxf(0.0, max_health - health), portion * float(life_count))
+	var healing := portion * float(life_count)
+	if life_count > 0 and elements.size() == 2 and has_water:
+		healing = 2.0
+	var actual_healing := minf(maxf(0.0, max_health - health), healing) if health > 0 else 0.0
 	health += actual_healing
 	if actual_healing > 0.0:
 		reactions.append("healed")
@@ -392,6 +477,7 @@ func rain_exposure(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0 or _shield_blocks(Elements.Type.WATER):
 		return
 	var previous_statuses := statuses.duplicate(true)
+	_heat_hits = 0
 	statuses["wet"] = PROTOTYPE_BALANCE["wet_seconds"]
 	statuses.erase("burning")
 	statuses.erase("heavy_burning")

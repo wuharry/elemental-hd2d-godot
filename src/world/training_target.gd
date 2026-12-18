@@ -212,10 +212,10 @@ func take_physical(damage: float) -> void:
 		_reset_after = 0.35
 
 
-func take_spell(elements: Array[int], damage: float) -> Dictionary:
+func take_spell(elements: Array[int], damage: float, stone_bonus := 0.0) -> Dictionary:
 	if combat_state.health <= 0:
 		return {}
-	var result := combat_state.apply(elements, damage)
+	var result := combat_state.apply(elements, damage, stone_bonus)
 	_reset_after = 0.35
 	_refresh()
 	return result

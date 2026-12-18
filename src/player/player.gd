@@ -16,6 +16,9 @@ const Action := PhysicalCombat.Action
 const BLADE := preload("res://assets/weapons/amber_blade.res")
 
 const SPEED := 5.2
+const AIM_INNER_RATIO := 0.55
+const CHARGE_SECONDS := 1.0
+const MUZZLE_OFFSET := 0.5
 const CharacterAnimation := preload("res://src/player/character_animation.gd")
 const PaperDoll := preload("res://src/player/paper_doll.gd")
 const WARDROBE: PaperDoll = preload("res://assets/characters/wardrobe.res")
@@ -54,6 +57,10 @@ var physical_step_allowed: Callable
 var _orbit: Node3D
 var _previous_weapon: WeaponAppearance
 var armed_shortcut := -1
+var spell_rejection: Callable
+var charge_progress := 0.0
+var _charge_id := ""
+var _keyboard_charge := false
 var shield_hold_seconds := 1.5:
 	set(value):
 		shield_hold_seconds = clampf(value, 1.0, 3.0) if is_finite(value) else 1.5
@@ -293,8 +300,10 @@ func _movement_input() -> Vector2:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
+	knowledge.tick_cooldowns(delta)
 	combat_state.tick(delta)
 	if combat_state.health <= 0.0:
+		_reset_charge()
 		cancel_physical()
 		cancel_element_holds()
 		velocity = Vector3.ZERO
@@ -307,6 +316,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_revive_time = 0.0
 	_tick_element_holds(delta)
+	_tick_charge(delta)
 	var input := _movement_input()
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	var move_speed := SPEED
@@ -452,6 +462,44 @@ func equip_weapon(appearance: WeaponAppearance) -> void:
 		_refresh_sprite()
 
 
+func prepared_spell() -> Dictionary:
+	if armed_shortcut >= 0:
+		return knowledge.shortcut_spell(armed_shortcut)
+	return knowledge.manual_spell(queue.slots)
+
+
+func _reset_charge() -> void:
+	charge_progress = 0.0
+	_charge_id = ""
+	_keyboard_charge = false
+
+
+func _tick_charge(delta: float) -> void:
+	if not _keyboard_charge and aim_input.length() < AIM_INNER_RATIO:
+		_reset_charge()
+		return
+	var spell := prepared_spell()
+	if not SpellRules.chargeable(spell) or (_charge_id != "" and _charge_id != spell.id):
+		_reset_charge()
+		return
+	_charge_id = spell.id
+	charge_progress = minf(1.0, charge_progress + delta / CHARGE_SECONDS)
+
+
+func mage_key(pressed: bool) -> void:
+	if pressed:
+		var spell := prepared_spell()
+		if SpellRules.chargeable(spell):
+			_charge_id = spell.id
+			_keyboard_charge = true
+		else:
+			mage_primary()
+	elif _keyboard_charge:
+		if prepared_spell().get("id") == _charge_id:
+			cast_queue(aim_dir)
+		_reset_charge()
+
+
 ## 法師空手動佇列且未選快捷時，以既有重擊代替施法。
 func mage_primary() -> void:
 	if physical_enabled:
@@ -466,21 +514,34 @@ func mage_primary() -> void:
 func cast_queue(direction: Vector3) -> void:
 	if physical_enabled or physical.action != PhysicalCombat.IDLE or combat_state.health <= 0.0:
 		return
-	var spell: Dictionary
-	if armed_shortcut >= 0:
-		spell = knowledge.shortcut_spell(armed_shortcut)
-	else:
-		spell = knowledge.manual_spell(queue.slots)
-	if spell.is_empty():
+	var spell := prepared_spell()
+	var flat := Vector3(direction.x, 0, direction.z)
+	if spell.is_empty() or not flat.is_finite() or flat.is_zero_approx():
 		return
-	if direction.length() > 0.01:
-		aim_dir = direction.normalized()
+	if spell_rejection.is_valid():
+		var reason: String = spell_rejection.call(spell, flat.normalized())
+		if not reason.is_empty():
+			cancel_cast_selection()
+			notice.emit(reason)
+			return
+	if _charge_id == spell.id and charge_progress > 0.0:
+		# 只增加石塊份額，冰雹的冰傷與冰凍累積量不隨蓄力變化。
+		var earth_ratio: float = float(spell.elements.count(Elements.Type.EARTH)) / spell.elements.size()
+		spell["stone_bonus"] = spell.damage * charge_progress * earth_ratio
+		spell.damage += spell.stone_bonus
+	_reset_charge()
+	aim_dir = flat.normalized()
 	_refresh_sprite()
 	if armed_shortcut < 0:
 		queue.clear()
+	elif knowledge.cooldown_left(spell.id) > 0.0:
+		cancel_cast_selection()
+		return
+	else:
+		knowledge.start_cooldown(spell)
 	armed_shortcut = -1
 	casting_changed.emit()
-	var origin := global_position + Vector3(0, 0.9, 0) + aim_dir * 0.5
+	var origin := global_position + Vector3(0, 0.9, 0) + aim_dir * MUZZLE_OFFSET
 	cast.emit(spell["elements"], origin, aim_dir)
 	spell_cast.emit(spell, origin, aim_dir)
 	notice.emit(spell["name"])
@@ -489,15 +550,20 @@ func cast_queue(direction: Vector3) -> void:
 func arm_shortcut(slot: int) -> bool:
 	if physical_enabled:
 		return false
-	if knowledge.shortcut_spell(slot).is_empty():
+	var spell := knowledge.shortcut_spell(slot)
+	if spell.is_empty():
 		notice.emit("快捷槽尚未封印法術")
 		return false
+	if knowledge.cooldown_left(spell.id) > 0.0:
+		return false
+	_reset_charge()
 	armed_shortcut = -1 if armed_shortcut == slot else slot
 	casting_changed.emit()
 	return true
 
 
 func cancel_cast_selection() -> void:
+	_reset_charge()
 	armed_shortcut = -1
 	casting_changed.emit()
 
@@ -554,6 +620,7 @@ func _tick_element_holds(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_reset_charge()
 		cancel_element_holds()
 		move_input = Vector2.ZERO
 		aim_input = Vector2.ZERO

@@ -16,6 +16,8 @@ var _catalog: Dictionary
 var _unlocked: Dictionary = {}
 var _uses: Dictionary = {}
 var _manual: Dictionary = {}
+# 僅屬於這次遊戲，跟法術 ID 走。換格、存檔及熟練更新都不重設計時。
+var _cooldowns: Dictionary[String, float] = {}
 var _shortcuts: Array[Dictionary] = [{}, {}, {}]
 
 
@@ -80,6 +82,23 @@ func shortcut_spell(slot: int) -> Dictionary:
 		return {}
 	var binding: Dictionary = _shortcuts[slot]
 	return _resolve_allowed(binding["elements"], binding["named_id"])
+
+
+func cooldown_left(id: String) -> float:
+	return _cooldowns.get(id, 0.0)
+
+
+func start_cooldown(spell: Dictionary) -> void:
+	_cooldowns[spell.id] = SpellRules.shortcut_seconds(spell)
+
+
+func tick_cooldowns(delta: float) -> void:
+	if _cooldowns.is_empty() or delta <= 0.0 or not is_finite(delta):
+		return
+	for id: String in _cooldowns.keys():
+		_cooldowns[id] -= delta
+		if _cooldowns[id] <= 0.000001:
+			_cooldowns.erase(id)
 
 
 ## 僅由實際命中、回復或有效降雨的呼叫點記錄，不在按下施法時累積。
