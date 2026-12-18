@@ -277,6 +277,16 @@ Harvey 指定普通怪重擊後殘血才開放處決。試玩值為剩餘生命 
 
 重拍用 `bash tools/capture.sh --scene=plaza --nohud --tag=plaza`，環境變數 `GODOT_BIN` 可指定 Windows Godot 路徑。錄影用 `godot --fixed-fps 60 --write-movie test_output/town_spells.avi --path . --script res://tools/capture_spells.gd -- --scene=market --pos=-3,0 --time=night --nohud`。詳見 [城鎮美術](harness/TOWN.md) 和 [路線](harness/ADVENTURE_PROGRESSION.md)。
 
+## 招式表補全（2026-12-14）
+
+[招式表](design/spell_table.md) 的 Q01–Q35、F13–F17、M02–M10 補了 49 招草案，F02、F03 只補名稱。51 個名稱以 `(codex)` 結尾，供 Harvey 辨識。生命融合產物仍待定，未變更 [玩法規則](design/rules.md) 或遊戲程式。
+
+| 驗證項目 | 結果 |
+| --- | --- |
+| 表格與配方 | PASS。125 列無空欄，單／雙／三／四元各 7／21／35／35 組且無重複，融合表排除四對相剋組合。51 個新名稱皆有署名，原有招式與配方保留。 |
+| 融合佇列 | PASS。以 Godot 的 `ElementQueue` 和 `SpellRules.hand_reachable` 排過 M01–M10。所列出戰元素皆足夠，最多占四格。M01、M02 同配方分屬不同層級。 |
+| 新招效果、平衡、畫面與音效 | NOT RUN。本輪僅補設計，尚未實作或實機驗收。 |
+
 ## 遊戲品質底線全面修正：純像素 HUD 與工坊、已定元素連鎖、七圖環境互動與無字引導（2026-12-10）
 
 依 [遊戲品質底線](harness/GAME_QUALITY.md) 體檢結果將所有可落地缺口一次修正完畢，消除「程式畫平滑向量／圓角框混搭像素圖示（HUD 與魔術師工坊）、除錯鍵堆滿右上角、AI 冗長說明字與開發備註口吻、紙面法術表與空場景斷層」等問題，並嚴守兩條紅線——不自行決定 `草案／待定` 規則、不用 LLM 程式合成廉價音效充數：
