@@ -48,6 +48,10 @@ const REGION_MEDALLION_GLOW := Rect2(156, 24, 36, 36)
 const REGION_MEDALLION_NEUTRAL := Rect2(196, 24, 32, 32)
 const REGION_STICK_BASE := Rect2(0, 62, 64, 64)
 const REGION_STICK_KNOB := Rect2(68, 62, 24, 24)
+const REGION_HEALTH := Rect2(0, 128, 192, 40)
+const REGION_THIN_RIM := Rect2(196, 128, 32, 32)
+const REGION_KEY := Rect2(196, 168, 18, 16)
+const REGION_WIDE_KEY := Rect2(216, 168, 32, 16)
 
 const SHORTCUT_LABELS := {
 	"go_plaza": "升至廣場",
@@ -152,6 +156,10 @@ var _supports_seasons := true
 var _season := "summer"
 var _outdoor := true
 var _anim_t := 0.0
+var _hp_fraction := 1.0
+var _damage_tail := 1.0
+var _damage_hold := 0.0
+var _show_keys := not OS.has_feature("mobile")
 ## 只在 DEV 模式建立驗收環境鍵。
 var _env_drawer_open := false
 
@@ -317,7 +325,24 @@ func _update_interact_widget() -> void:
 func _process(delta: float) -> void:
 	_anim_t += delta
 	_toast_time = maxf(0.0, _toast_time - delta)
+	_tick_health(delta)
 	_canvas.queue_redraw()
+
+
+## 血量立即更新，短暫留下這一擊失去的部分。回復或重生直接同步。
+func _tick_health(delta: float) -> void:
+	var state := _player.combat_state
+	var fraction := clampf(state.health / maxf(state.max_health, 1.0), 0.0, 1.0)
+	if fraction < _hp_fraction:
+		_damage_hold = 0.18
+	elif fraction > _hp_fraction:
+		_damage_tail = fraction
+		_damage_hold = 0.0
+	_hp_fraction = fraction
+	if _damage_hold > 0.0:
+		_damage_hold -= delta
+	else:
+		_damage_tail = move_toward(_damage_tail, fraction, delta * 1.45)
 
 
 func _input(event: InputEvent) -> void:
@@ -655,6 +680,15 @@ func _draw_glyph(glyph: int, center: Vector2, magnification: float, modulate: Co
 	_canvas.draw_texture_rect_region(HUD_ATLAS, dst, src, modulate)
 
 
+func _draw_key(center: Vector2, key: String) -> void:
+	if not _show_keys:
+		return
+	var src := REGION_KEY if key.length() == 1 else REGION_WIDE_KEY
+	var rect := Rect2(center.round() - src.size, src.size * 2)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, rect, src)
+	_draw_label(rect.get_center() - Vector2(0, 1), key, 19, Color("#fff1d4"))
+
+
 func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
 	var c: Vector2 = w["c"]
 	var r: float = w["r"]
@@ -701,12 +735,12 @@ func _draw_medallion_face(w: Dictionary, col: Color, glowing: bool = false, bras
 	_canvas.draw_texture_rect_region(HUD_ATLAS, shadow_dst, REGION_MEDALLION_WELL, Color(0.02, 0.01, 0.04, 0.58))
 	var well_col := col.darkened(0.08 if down else (0.14 if glowing else 0.30))
 	_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_WELL, well_col)
-	if brass_rim:
-		var rim_tint := Color.WHITE if glowing else Color(0.92, 0.88, 0.82, 1.0)
-		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_GOLD, rim_tint)
+	if glowing or w.get("kind", "") in ["settings", "env_toggle", "time", "season", "weather"]:
+		var rim := REGION_MEDALLION_GOLD if brass_rim else REGION_MEDALLION_NEUTRAL
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, rim, Color.WHITE if brass_rim else col.lightened(0.5))
 	else:
-		var elem_rim := col.lightened(0.32).lerp(COL_GOLD_BRIGHT, 0.38)
-		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_NEUTRAL, elem_rim)
+		var rim_tint := Color("#e9c07a") if brass_rim else col.lightened(0.45)
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_THIN_RIM, rim_tint)
 	if glowing:
 		var pulse := 0.5 + 0.5 * sin(_anim_t * 5.0)
 		var glow_sz := sz + Vector2.ONE * roundf(12.0 + pulse * 4.0)
@@ -1004,54 +1038,45 @@ func cancel_input() -> void:
 
 func _draw_combat_status() -> void:
 	var state := _player.combat_state
-	var hp_ratio := clampf(state.health / maxf(state.max_health, 1.0), 0.0, 1.0)
+	_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2(92, 14, 384, 80), REGION_HEALTH)
+	var bar := Rect2(168, 40, 264, 28)
+	if _damage_tail > _hp_fraction:
+		_draw_gauge(bar, _damage_tail, Color("#bd724b"))
+	_draw_gauge(bar, _hp_fraction, Color("#df3854"))
+	for i in range(1, 4):
+		var x := bar.position.x + i * bar.size.x * 0.25
+		_canvas.draw_rect(Rect2(x, bar.position.y, 2, 7), COL_PLAQUE)
+		_canvas.draw_rect(Rect2(x, bar.end.y - 7, 2, 7), COL_PLAQUE)
+	_draw_label(bar.get_center(), "%d / %d" % [ceili(state.health), int(state.max_health)], 22, Color("#fff5e6"))
+	if _hp_fraction <= 0.25 and _hp_fraction > 0.0:
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 6.0)
+		_draw_glyph(Glyph.STAR, Vector2(132, 54), 3.5, Color(1, 0.26, 0.24, 0.45 + 0.45 * pulse))
+	_draw_glyph(Glyph.HP_GEM, Vector2(132, 54), 2.5)
 
-	# 左上角像素九宮格鑲金生命量表＋像素紅寶石端扣
-	var bar_rect := _snap_rect(Rect2(114, 34, 242, 30))
-	_draw_pixel_plaque(bar_rect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.96))
-	var inner := _snap_rect(bar_rect.grow(-6.0))
-	_canvas.draw_rect(inner, Color("#150d20"))
-	if hp_ratio > 0.0:
-		var fill_w := roundf(inner.size.x * hp_ratio)
-		_canvas.draw_rect(Rect2(inner.position, Vector2(fill_w, inner.size.y)), Color("#c93c52"))
-		_canvas.draw_rect(Rect2(inner.position, Vector2(fill_w, 4.0)), Color("#ff98a4"))
-		_canvas.draw_rect(Rect2(inner.position + Vector2(0, inner.size.y - 4.0), Vector2(fill_w, 4.0)), Color("#781a2d"))
-	for tick: float in [0.25, 0.5, 0.75]:
-		var tx := roundf(inner.position.x + inner.size.x * tick)
-		_canvas.draw_rect(Rect2(tx, inner.position.y, 2.0, inner.size.y), Color(0.08, 0.04, 0.12, 0.65))
-	_draw_label(bar_rect.get_center() + Vector2(6, 0), "%d / %d" % [int(ceilf(state.health)), int(state.max_health)], 17, Color("#fff5e6"))
-	_draw_glyph(Glyph.HP_GEM, Vector2(114, 49), 2.0)
-
-	var status_y := 70.0
+	var status_y := 94.0
 	if state.shield_remaining > 0.0:
 		var se := state.shield_element
-		var scol := Elements.color(se)
-		var has_armor_hp := state.shield_max_hp > 0.0
-		var sratio := clampf(state.shield_hp / state.shield_max_hp, 0.0, 1.0) if has_armor_hp \
-			else clampf(state.shield_remaining / maxf(state.shield_duration, 0.01), 0.0, 1.0)
-		var srect := _snap_rect(Rect2(106, status_y, 274, 30))
-		_draw_pixel_plaque(srect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.95))
-		_draw_element_icon(se, Vector2(124, status_y + 15), 1.0)
-		var gauge := _snap_rect(Rect2(140, status_y + 7, 110, 16))
-		_canvas.draw_rect(gauge, Color("#150f22"))
-		var gw := roundf(gauge.size.x * sratio)
-		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, gauge.size.y)), scol)
-		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, 4.0)), scol.lightened(0.45))
-		var shield_txt := "石甲 %d · %.1fs" % [int(ceilf(state.shield_hp)), state.shield_remaining] if has_armor_hp \
+		var armor := state.shield_max_hp > 0.0
+		var ratio := state.shield_hp / state.shield_max_hp if armor \
+			else state.shield_remaining / maxf(state.shield_duration, 0.01)
+		var shield_txt := "石甲 %d · %.1fs" % [ceili(state.shield_hp), state.shield_remaining] if armor \
 			else "%s盾 %.1fs" % [Elements.display_name(se), state.shield_remaining]
-		_draw_label(Vector2(314, status_y + 15), shield_txt, 14, COL_GOLD_BRIGHT)
-		status_y += 34.0
+		_draw_pixel_plaque(Rect2(114, 84, 340, 40), REGION_PLAQUE_PLAIN)
+		_draw_element_icon(se, Vector2(137, 104), 2.0)
+		_draw_gauge(Rect2(160, 95, 134, 18), ratio, Elements.color(se))
+		_draw_label(Vector2(370, 104), shield_txt, 19, COL_GOLD_BRIGHT)
+		status_y = 130.0
 
 	var chips := _status_chips(state)
 	var cx := 106.0
 	for chip: Dictionary in chips:
 		var lbl: String = chip["label"]
 		var col: Color = chip["color"]
-		var w := roundf(_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 26.0)
-		var r := _snap_rect(Rect2(cx, status_y, w, 26.0))
+		var w := roundf(_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 32.0)
+		var r := _snap_rect(Rect2(cx, status_y, w, 32.0))
 		_draw_pixel_plaque(r, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.92))
-		_canvas.draw_rect(Rect2(cx + 8.0, status_y + 9.0, 8.0, 8.0), col)
-		_draw_label(Vector2(cx + w * 0.5 + 5.0, status_y + 13.0), lbl, 15, col.lightened(0.42))
+		_canvas.draw_rect(Rect2(cx + 10.0, status_y + 12.0, 8.0, 8.0), col)
+		_draw_label(r.get_center() + Vector2(6, 0), lbl, 18, col.lightened(0.42))
 		cx += w + 6.0
 
 	# 場上目標與野生怪物頭頂狀態／血條像素銘牌
@@ -1073,6 +1098,15 @@ func _draw_combat_status() -> void:
 			if is_named:
 				_draw_glyph(Glyph.STAR, Vector2(pr.position.x + 20.0, pr.get_center().y), 1.0)
 			_draw_formula_icons(elements, icons_center, 1.0, step)
+
+
+func _draw_gauge(rect: Rect2, ratio: float, color: Color) -> void:
+	var width := roundf(rect.size.x * clampf(ratio, 0.0, 1.0))
+	if width <= 0.0:
+		return
+	_canvas.draw_rect(Rect2(rect.position, Vector2(width, rect.size.y)), color)
+	_canvas.draw_rect(Rect2(rect.position, Vector2(width, 4)), color.lightened(0.46))
+	_canvas.draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 5), Vector2(width, 5)), color.darkened(0.4))
 
 
 func _draw_overhead_plates() -> void:
