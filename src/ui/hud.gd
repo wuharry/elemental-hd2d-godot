@@ -561,7 +561,8 @@ func _draw_hud() -> void:
 			"cycle":
 				_draw_medallion_face(w, Color("#494166"))
 				_draw_glyph(Glyph.ARROW_RIGHT, w.c, 2)
-				_draw_label(w.c + Vector2(0, 53), "換鏢" if OS.has_feature("mobile") else "Tab 換鏢", 18, COL_GOLD_BRIGHT)
+				_draw_key(w.c - Vector2(0, 37), "Tab")
+				_draw_label(w.c + Vector2(0, 53), "換鏢", 18, COL_GOLD_BRIGHT)
 			"move":
 				_draw_stick(w, 0.0)
 			"aim":
@@ -813,6 +814,12 @@ func _draw_guide_dot(point: Vector3, color: Color) -> void:
 		_canvas.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), color)
 
 
+## 上排的鍵帽靠右，下排靠左，避開前一格的技能名稱。換成道具時仍跟著格位。
+func _draw_field_key(w: Dictionary) -> void:
+	var side := 1.0 if w.slot in [1, 2] else -1.0
+	_draw_key(w.c + Vector2(side * 0.83, -0.74) * w.r, FieldKit.BUTTONS[w.slot])
+
+
 func _draw_field_button(w: Dictionary) -> void:
 	var sneak: bool = w.kind == "sneak"
 	var kit := _player.kit
@@ -824,7 +831,7 @@ func _draw_field_button(w: Dictionary) -> void:
 		Color("#628344"), Color("#365585"), Color("#864185")]
 	var color: Color = Color("#296f71") if sneak else colors[w.item]
 	var empty: bool = not sneak and kit.stock[w.item] == 0
-	_draw_medallion_face(w, Color("#383047") if empty else color, active)
+	_draw_medallion_face(w, Color("#383047") if empty else color, active, not empty)
 	var pos: Vector2 = w.c + Vector2.DOWN * (2 if _touches.values().has(w) else 0)
 	_draw_physical_icon(pos, SNEAK_ICON if sneak else FieldKit.MARKS[w.item], 3.0, Color("#847e91") if empty else Color.WHITE)
 	var locked: bool = not sneak and w.item not in kit.owned
@@ -835,8 +842,10 @@ func _draw_field_button(w: Dictionary) -> void:
 	var label: String = ("潛行中" if active else "潛行") if sneak else FieldKit.NAMES[w.item]
 	if locked and w.binding == "dart":
 		label = "飛鏢"
-	if not OS.has_feature("mobile"):
-		label = ("C" if sneak else FieldKit.BUTTONS[w.slot]) + "  " + label
+	if sneak:
+		_draw_key(w.c - Vector2(0.7, 0.61) * w.r, "C")
+	else:
+		_draw_field_key(w)
 	if not sneak and not locked:
 		label += " ×%d" % kit.stock[w.item]
 	_draw_label(w.c + Vector2(0, w.r + 10), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
@@ -854,23 +863,24 @@ func _draw_physical_button(w: Dictionary) -> void:
 	var cd := combat.cooldowns[action]
 	var active := execute or combat.action == action
 	var face: Color = Color("#218886") if ambush else colors[action]
-	_draw_medallion_face(w, face if cd <= 0 else Color("#423c52"), active)
+	_draw_medallion_face(w, face if cd <= 0 else Color("#423c52"), active, cd <= 0.0)
 	var dim := Color(0.45, 0.45, 0.5, 0.7) if cd > 0 else Color.WHITE
 	var shift := Vector2.DOWN * 2 if _touches.values().has(w) else Vector2.ZERO
 	_draw_physical_icon(center + shift, AMBUSH_ICON if ambush else action, 6.0 if primary else 3.0, dim)
 	if cd > 0.0:
-		_draw_label(center, "%.1f" % (ceilf(cd * 10.0) / 10.0), 25, Color.WHITE)
+		_draw_progress_ring(center, w.r - 7.0, 1.0 - cd / PhysicalCombat.MOVES[action].cd, COL_GOLD)
+		_draw_label(center, "%.1f" % (ceilf(cd * 10.0) / 10.0), 28, Color.WHITE)
 	var label: String = "背刺" if ambush else PhysicalCombat.MOVES[action].name
-	if not OS.has_feature("mobile"):
-		label = ("空白" if primary else FieldKit.BUTTONS[w.slot]) + "  " + label
+	if primary:
+		_draw_key(center - Vector2(0, 83), "空白")
+	else:
+		_draw_field_key(w)
 	_draw_label(center + Vector2(0, w.r + 9), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
 	if primary and combat.combo > 0 and not execute:
 		# 只在連段中點亮普攻鍵下緣的三枚金釘。
 		for i in 3:
-			var pos := center + Vector2((i - 1) * 21, 62)
-			_canvas.draw_rect(Rect2(pos - Vector2(7, 7), Vector2(14, 14)), Color("#3b1b29"))
-			var color := COL_GOLD_BRIGHT if i < combat.combo else Color("#815039")
-			_canvas.draw_rect(Rect2(pos - Vector2(5, 5), Vector2(10, 10)), color)
+			var pos := center + Vector2((i - 1) * 26, 60)
+			_draw_glyph(Glyph.STAR, pos, 1.5, Color.WHITE if i < combat.combo else Color("#69546a"))
 	elif execute and not ambush:
 		var count := ceili(combat.window_left / PhysicalCombat.WINDOW * 24)
 		for i in count:
