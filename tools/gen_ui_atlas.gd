@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path . --script res://tools/gen_ui_atlas.gd
-## 產生純像素風格的 HUD 圖集（res://assets/ui/hud_atlas.png，256×128，RGBA8），
+## 產生純像素風格的 HUD 圖集（res://assets/ui/hud_atlas.png，256×216，RGBA8），
 ## 與 element_icons.png 共用 #242336 墨色描邊與鍛金／深紫紅魔導書色盤（BLUEPRINT A2、A5）。
 ##
 ## 區域配置：
@@ -16,10 +16,11 @@ extends SceneTree
 ## - (196, 24, 32×32) 像素銀灰徽章外框（MEDALLION_RIM_NEUTRAL，元素鍵可乘元素色或古金）
 ## - (0, 62, 64×64)   像素星盤搖桿底座（STICK_BASE）
 ## - (68, 62, 24×24)  像素切面晶球搖桿頭（STICK_KNOB）
+## - y = 128 生命框與戰鬥按鈕細框，y = 168 四格組招帶與桌面鍵帽
 
 const OUT := "res://assets/ui/hud_atlas.png"
 const ATLAS_W := 256
-const ATLAS_H := 128
+const ATLAS_H := 216
 const TILE := 19
 
 const INK := Color("#242336")
@@ -318,6 +319,11 @@ func _init() -> void:
 	_draw_empty_socket(atlas, Vector2i(96, 92))
 	_draw_diamond_socket(atlas, Vector2i(132, 92))
 	_draw_slider_grabber(atlas, Vector2i(160, 92))
+	_draw_combat_trim(atlas)
+
+	if "--hud-only" in OS.get_cmdline_user_args():
+		quit(atlas.save_png(OUT))
+		return
 
 	var err := _physical_marks().save_png("res://assets/ui/physical.png")
 	if err == OK:
@@ -333,6 +339,83 @@ func _init() -> void:
 		quit(1)
 		return
 	quit(0)
+
+
+## 斜切兩端的鍛金飾帶，亮邊只留在上緣。
+func _ribbon(img: Image, rect: Rect2i, bevel: int, tone: Color) -> void:
+	for row in rect.size.y:
+		var inset := maxi(0, bevel - mini(row, rect.size.y - row - 1))
+		img.fill_rect(Rect2i(rect.position.x + inset, rect.position.y + row, rect.size.x - 2 * inset, 1), tone)
+
+
+func _draw_combat_trim(img: Image) -> void:
+	# 生命框。左側菱形鑲紅寶石，右側做成羽尖。
+	var rail := Rect2i(16, 136, 173, 24)
+	_ribbon(img, rail, 11, PLUM_DARK)
+	_ribbon(img, rail.grow(-2), 9, GOLD)
+	_ribbon(img, rail.grow(-3), 8, GOLD_DARK)
+	_ribbon(img, rail.grow(-4), 7, PLUM_DARK)
+	img.fill_rect(Rect2i(33, 138, 141, 1), GOLD_HI)
+	for i in 3:
+		var length := 28 - i * 6
+		img.fill_rect(Rect2i(21, 135 - i * 2, length, 2), PLUM_DARK)
+		img.fill_rect(Rect2i(21, 135 - i * 2, length - 2, 1), GOLD if i == 0 else GOLD_DARK)
+	for x in [20, 178]:
+		var r := 19 if x == 20 else 7
+		var diamond := Rect2i(x - r, 148 - r, r * 2, r * 2)
+		_ribbon(img, diamond, r - 1, INK)
+		_ribbon(img, diamond.grow(-2), r - 3, GOLD_HI)
+		_ribbon(img, diamond.grow(-3), r - 4, GOLD_DARK)
+		_ribbon(img, diamond.grow(-5), r - 6, PLUM if x == 20 else GOLD_WHITE)
+
+	# 四格共用深色凹槽，兩端收成展翼；讓亮色留給排入的元素。
+	var band := Rect2i(6, 173, 180, 38)
+	_ribbon(img, band, 18, PLUM_DARK)
+	_ribbon(img, band.grow(-2), 16, GOLD)
+	_ribbon(img, band.grow(-3), 15, GOLD_DARK)
+	_ribbon(img, band.grow(-4), 14, PLUM_MID)
+	for i in 4:
+		var socket := Rect2i(26 + 36 * i, 177, 32, 30)
+		_ribbon(img, socket, 8, PLUM_HI)
+		_ribbon(img, socket.grow(-1), 7, PLUM_DARK)
+		_ribbon(img, socket.grow(-3), 6, INK)
+		img.fill_rect(Rect2i(socket.position.x + 11, 175, 10, 1), GOLD_HI)
+	for sign_x in [-1, 1]:
+		var tip := 0 if sign_x == 1 else 191
+		for row in 3:
+			for i in 17 - 3 * row:
+				var x: int = tip + sign_x * (2 + i + 4 * row)
+				var y := 179 + row * 6 + floori(i / 2.0)
+				img.fill_rect(Rect2i(x, y, 1, 5), INK)
+				img.set_pixel(x, y + 1, GOLD_HI)
+				img.set_pixel(x, y + 2, GOLD)
+				img.set_pixel(x, y + 3, GOLD_DARK)
+	for x in [20, 60, 96, 132, 172]:
+		_ribbon(img, Rect2i(x - 3, 188, 6, 8), 2, PLUM_DARK)
+		_ribbon(img, Rect2i(x - 2, 189, 4, 6), 1, GOLD)
+		img.fill_rect(Rect2i(x - 1, 190, 2, 2), GOLD_WHITE)
+
+	# 使用灰階讓同一圈細邊可染元素色、古金或冷卻時的灰紫。
+	for y in 32:
+		for x in 32:
+			var dx := absf(x - 15.5)
+			var dy := absf(y - 15.5)
+			var d := maxf(maxf(dx, dy), (dx + dy) * 0.7071)
+			if d > 15.2 or d < 11.5:
+				continue
+			var col := PLUM_DARK
+			if d < 14.2 and d >= 12.8:
+				col = Color.WHITE if x + y < 32 else Color("#968290")
+			elif d < 12.8:
+				col = Color("#4c415c")
+			if minf(dx, dy) < 1.0 and d > 12.0:
+				col = Color.WHITE
+			img.set_pixel(196 + x, 128 + y, col)
+	for rect: Rect2i in [Rect2i(196, 168, 18, 16), Rect2i(216, 168, 32, 16)]:
+		_ribbon(img, rect, 3, PLUM_DARK)
+		_ribbon(img, rect.grow(-1), 2, GOLD_DARK)
+		_ribbon(img, rect.grow(-2), 1, INK)
+		img.fill_rect(Rect2i(rect.position.x + 3, rect.position.y + 1, rect.size.x - 6, 1), GOLD)
 
 
 func _blit_glyph(atlas: Image, ox: int, oy: int, rows: Array, pal: Dictionary) -> void:
@@ -470,20 +553,21 @@ func _draw_stick_base(img: Image, origin: Vector2i) -> void:
 			var oct := maxf(maxf(adx, ady), (adx + ady) * 0.7071)
 			if oct > 30.6:
 				continue
-			if oct >= 29.4:
-				img.set_pixelv(origin + Vector2i(x, y), Color(INK.r, INK.g, INK.b, 0.72))
-			elif oct >= 27.6:
-				var hi := (x + y) < 62
-				var col := GOLD_HI if hi else GOLD_DARK
-				img.set_pixelv(origin + Vector2i(x, y), Color(col.r, col.g, col.b, 0.82))
+			if oct >= 27.4 and absf(adx - ady) > 3.0:
+				var edge := Color(PLUM_DARK, 0.82)
+				if oct >= 28.3 and oct < 29.4:
+					edge = GOLD_HI if x + y < 62 else GOLD
+				img.set_pixelv(origin + Vector2i(x, y), edge)
 			elif absf(oct - 16.2) < 0.75 and ((x / 3 + y / 3) % 2 == 0):
 				img.set_pixelv(origin + Vector2i(x, y), Color(GOLD_HI.r, GOLD_HI.g, GOLD_HI.b, 0.42))
 			else:
 				img.set_pixelv(origin + Vector2i(x, y), Color(PLUM_DARK.r, PLUM_DARK.g, PLUM_DARK.b, 0.36))
-	# 四向羅盤像素菱星
-	for p: Vector2i in [Vector2i(31, 2), Vector2i(32, 2), Vector2i(31, 61), Vector2i(32, 61),
-			Vector2i(2, 31), Vector2i(2, 32), Vector2i(61, 31), Vector2i(61, 32)]:
-		img.set_pixelv(origin + p, GOLD_HI)
+	# 指向外圈的四枚羅盤尖，斜角留白以透出地形。
+	for p: Vector2i in [Vector2i(32, 4), Vector2i(32, 60), Vector2i(4, 32), Vector2i(60, 32)]:
+		var r := Rect2i(origin + p - Vector2i(3, 3), Vector2i(6, 6))
+		_ribbon(img, r, 2, PLUM_DARK)
+		_ribbon(img, r.grow(-1), 1, GOLD)
+		_ribbon(img, r.grow(-2), 0, GOLD_WHITE)
 
 
 ## 24×24 像素切面晶球搖桿頭（灰階白晶芯＋古金邊框，繪製時可染瞄準元素色）
