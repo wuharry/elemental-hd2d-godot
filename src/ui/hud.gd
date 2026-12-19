@@ -53,6 +53,8 @@ const REGION_BELT := Rect2(0, 168, 192, 48)
 const REGION_THIN_RIM := Rect2(196, 128, 32, 32)
 const REGION_KEY := Rect2(196, 168, 18, 16)
 const REGION_WIDE_KEY := Rect2(216, 168, 32, 16)
+const REGION_TARGET := Rect2(196, 184, 60, 16)
+const REGION_MINOR := Rect2(216, 200, 26, 7)
 const QUICK_KEYS := ["Z", "X", "C"]
 
 const SHORTCUT_LABELS := {
@@ -150,6 +152,7 @@ var _widgets: Array[Dictionary] = []
 var _touches: Dictionary = {}
 var _toast := ""
 var _toast_time := 0.0
+var _plate_layout := preload("res://src/ui/enemy_plate_layout.gd").new()
 var _interaction := ""
 var _via_shortcut := false
 var _altar_element := -1
@@ -1167,6 +1170,7 @@ func _draw_prepared_spell(bottom: float, spell: Dictionary) -> float:
 
 func _draw_overhead_plates() -> void:
 	var vis := get_viewport().get_visible_rect().grow(-30)
+	var training: Array[Rect2] = []
 	for target: Node3D in get_tree().get_nodes_in_group("training_targets"):
 		var at := target.global_position + Vector3.UP * 2.25
 		if _rig.camera.is_position_behind(at) or target.global_position.distance_to(_player.global_position) > 14.0:
@@ -1178,76 +1182,165 @@ func _draw_overhead_plates() -> void:
 		if not status.is_empty():
 			var sw := roundf(_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
 			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 14.0, sw, 26.0))
+			training.append(sr.grow(4.0))
 			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
 			_draw_label(sr.get_center(), status, 16, Color("#fff4dc"))
 
-	for enemy: ElementalEnemy in get_tree().get_nodes_in_group("elemental_enemies"):
-		var cs := enemy.combat_state
-		if not enemy.active():
-			continue
-		var at := enemy.global_position + Vector3.UP * 1.95
-		if _rig.camera.is_position_behind(at) or enemy.global_position.distance_to(_player.global_position) > 16.0:
-			continue
-		var point := _rig.camera.unproject_position(at).round()
-		if not vis.has_point(point):
-			continue
-		var status := _status_label(cs)
-		var damaged := cs.health < cs.max_health or cs.shield_remaining > 0.0
-		var has_bar := damaged or not status.is_empty()
-		if _player.physical.target_id == enemy.get_instance_id():
-			var ready := _player.physical.prompt_id() != 0
-			var tint := Color.WHITE if ready else Color(1.0, 0.75, 0.75, 0.65)
-			var icon := AMBUSH_ICON if _player.physical.ambush else Action.EXECUTE
-			_draw_physical_icon(point + Vector2(0, -62 if not status.is_empty() else -35), icon, 3, tint)
-		elif enemy.notice_time > 0.0 and not cs.is_immobilized():
-			_draw_awareness(enemy, point, has_bar, vis)
-		if not has_bar:
-			continue
-		var bw := 68.0
-		var br := _snap_rect(Rect2(point.x - bw * 0.5, point.y - 6.0, bw, 12.0))
-		_canvas.draw_rect(br.grow(2.0), Color("#160e20"))
-		_canvas.draw_rect(br, Color("#2a1c36"))
-		var ratio := clampf(cs.health / maxf(cs.max_health, 1.0), 0.0, 1.0)
-		_canvas.draw_rect(Rect2(br.position, Vector2(roundf(bw * ratio), br.size.y)), Color("#d94458"))
-		if cs.shield_max_hp > 0.0 and cs.shield_remaining > 0.0:
-			var ar := clampf(cs.shield_hp / cs.shield_max_hp, 0.0, 1.0)
-			_canvas.draw_rect(Rect2(br.position.x, br.position.y - 5.0, roundf(bw * ar), 4.0), Color("#dfb15b"))
-		if not status.is_empty():
-			var sw := roundf(_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 18.0)
-			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 34.0, sw, 22.0))
-			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
-			_draw_label(sr.get_center(), status, 14, Color("#fff4dc"))
+	for plate in _enemy_plates(vis, training):
+		if plate.bounds.has_area():
+			_draw_enemy_plate(plate)
 
 	if not _player.physical_enabled:
 		_draw_diegetic_icon_hints(vis)
 
 
-## 與狀態條共用螢幕座標。優先貼近頭頂，避開觸控鍵和血條。
-func _draw_awareness(enemy: ElementalEnemy, point: Vector2, has_bar: bool, vis: Rect2) -> void:
-	var tile := Vector2.ONE * GLYPH_TILE
-	var frame := int(enemy.awareness.state == EnemyAwareness.State.CHASE)
-	var src := Rect2(Vector2(frame * GLYPH_TILE, 0), tile)
-	var dst := Rect2(Vector2.ZERO, tile * 3.0)
-	var center := point + Vector2(0, -66 if has_bar else 0)
-	for offset: Vector2 in [center - point, Vector2(-63, -12), Vector2(63, -12), Vector2(-63, -66), Vector2(63, -66)]:
-		var candidate := point + offset
-		if not vis.has_point(candidate):
+func _reserve_hud(vis: Rect2) -> void:
+	_plate_layout.begin(vis)
+	_plate_layout.occupied.append(Rect2(0, 0, 482, 168))
+	for w in _widgets:
+		if w.get("hidden", false):
 			continue
-		var blocked := false
-		for w in _widgets:
-			if w.get("hidden", false):
-				continue
-			if w.has("extent"):
-				blocked = Rect2(w.c - w.extent, w.extent * 2.0).grow(28).has_point(candidate)
-			else:
-				blocked = candidate.distance_to(w.c) < w.r + 28.0
-			if blocked:
-				break
-		if not blocked:
-			center = candidate
-			break
-	dst.position = (center - dst.size * 0.5).round()
-	_canvas.draw_texture_rect_region(AWARENESS_MARKS, dst, src, Color(1, 1, 1, minf(1.0, enemy.notice_time * 6.0)))
+		var half: Vector2 = w.extent if w.has("extent") else Vector2.ONE * w.r
+		var control := Rect2(w.c - half, half * 2)
+		if w.kind in ["quick", "physical", "item", "cycle", "sneak"]:
+			control = control.grow_individual(12, 12, 12, 32)
+		_plate_layout.occupied.append(control.grow(6.0))
+	var size := get_viewport().get_visible_rect().size
+	var h := 32.0
+	if _player.has_prepared_spell():
+		h += 104.0 if not _player.queue.is_empty() else 0.0
+		h += 70.0 if _player.armed_shortcut >= 0 else 0.0
+	if _altar_element >= 0:
+		h += 104.0
+	if _toast_time > 0.0:
+		h += 50.0
+	_plate_layout.occupied.append(Rect2(size.x * 0.5 - 205, size.y - h, 410, h))
+	var hero := _rig.camera.unproject_position(_player.global_position + Vector3.UP * 0.9)
+	_plate_layout.heads.append(Rect2(hero - Vector2(60, 74), Vector2(120, 122)))
+
+
+func _enemy_plates(vis: Rect2, training: Array[Rect2] = []) -> Array[Dictionary]:
+	_reserve_hud(vis)
+	_plate_layout.occupied.append_array(training)
+	var plates: Array[Dictionary] = []
+	for enemy: ElementalEnemy in get_tree().get_nodes_in_group("elemental_enemies"):
+		if not enemy.active() or not enemy.is_visible_in_tree() or enemy.global_position.distance_squared_to(_player.global_position) > 256.0:
+			continue
+		var slime := enemy.kind == "mire_slime"
+		var at := enemy.global_position + Vector3.UP * (1.0 if slime else 1.6)
+		if _rig.camera.is_position_behind(at):
+			continue
+		var point := _rig.camera.unproject_position(at).round()
+		var face := _rig.camera.unproject_position(enemy.global_position + Vector3.UP * (0.46 if slime else 1.1))
+		if not vis.has_point(point) and not vis.has_point(face):
+			continue
+		_plate_layout.heads.append(Rect2(face - Vector2(27, 20), Vector2(54, 40)))
+		var cs := enemy.combat_state
+		var notice := enemy.notice_time > 0.0 and not cs.is_immobilized()
+		var status := _status_label(cs)
+		plates.append({"enemy": enemy, "point": point, "status": status, "focus": false,
+			"notice": notice, "bar": Rect2(), "tag": Rect2(), "mark": Rect2(), "bounds": Rect2(),
+			"has_bar": notice or cs.health < cs.max_health or cs.shield_remaining > 0.0 or not status.is_empty()})
+	var focus := _focus_plate(plates)
+	if focus.is_empty():
+		return plates
+	focus.focus = true
+	focus.has_bar = true
+	plates.erase(focus)
+	_place_enemy_plate(focus)
+	# 同優先度依實例順序排，兩隻怪交換前後位置時不交換版位。
+	plates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.notice != b.notice:
+			return a.notice
+		return a.enemy.get_instance_id() < b.enemy.get_instance_id())
+	for plate in plates:
+		if plate.has_bar:
+			_place_enemy_plate(plate)
+	plates.append(focus)
+	return plates
+
+
+func _place_enemy_plate(plate: Dictionary) -> void:
+	var focus: bool = plate.focus
+	var enemy: ElementalEnemy = plate.enemy
+	var center: Vector2 = plate.point - Vector2(0, 46 if focus else 15)
+	var size := Vector2(80, 8) if focus else Vector2(40, 6)
+	var bar := Rect2(center - size * 0.5, size)
+	# 金框、護甲、標籤與警戒／處決圖示一起避讓。
+	var box := Rect2(center - Vector2(60, 16), Vector2(120, 32)) if focus \
+		else Rect2(center - Vector2(26, 10), Vector2(52, 18))
+	var tag := Rect2()
+	var mark := Rect2()
+	if focus and not plate.status.is_empty():
+		var width := ceilf(_font.get_string_size(plate.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 24
+		tag = Rect2(center.x - floorf(width / 2), center.y - 46, width, 28)
+		box = box.merge(tag)
+	var finisher := _player.physical.target_id == enemy.get_instance_id()
+	if finisher or plate.notice:
+		var pixels := 48 if finisher else (38 if focus else 30)
+		mark = Rect2(center.x - (56 if focus else 24) - pixels, center.y - pixels * 0.5, pixels, pixels)
+		box = box.merge(mark)
+	var shift := _plate_layout.place(enemy.get_instance_id(), box, focus)
+	if not shift.is_finite():
+		return
+	plate.bounds = Rect2(box.position + shift, box.size)
+	plate.bar = Rect2(bar.position + shift, bar.size)
+	if mark.has_area():
+		plate.mark = Rect2(mark.position + shift, mark.size)
+	if tag.has_area():
+		plate.tag = Rect2(tag.position + shift, tag.size)
+
+
+## 優先保留處決或背刺目標的完整血條，平時顯示身邊最近的一隻。
+func _focus_plate(plates: Array[Dictionary]) -> Dictionary:
+	var best := {}
+	var lowest := INF
+	for plate in plates:
+		var enemy: ElementalEnemy = plate.enemy
+		var id := enemy.get_instance_id()
+		if _player.physical.target_id == id:
+			return plate
+		var offset := enemy.global_position - _player.global_position
+		offset.y = 0.0
+		var score := offset.length()
+		if score < lowest:
+			lowest = score
+			best = plate
+	return best
+
+
+func _draw_enemy_plate(plate: Dictionary) -> void:
+	var enemy: ElementalEnemy = plate.enemy
+	var cs := enemy.combat_state
+	var bar: Rect2 = plate.bar
+	var center := bar.get_center()
+	var frame := REGION_TARGET if plate.focus else REGION_MINOR
+	_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2(center - frame.size, frame.size * 2), frame)
+	var ratio := clampf(cs.health / maxf(cs.max_health, 1.0), 0.0, 1.0)
+	var width := maxf(1.0, roundf(bar.size.x * ratio))
+	_canvas.draw_rect(Rect2(bar.position, Vector2(width, bar.size.y)), Color("#ec4760") if plate.focus else Color("#c55063"))
+	_canvas.draw_rect(Rect2(bar.position, Vector2(width, 2)), Color("#ffaaa1") if plate.focus else Color("#f78279"))
+	if cs.shield_max_hp > 0.0 and cs.shield_remaining > 0.0:
+		var armor := clampf(cs.shield_hp / cs.shield_max_hp, 0.0, 1.0)
+		var thick := 4.0 if plate.focus else 2.0
+		var strip := Rect2(bar.position.x, bar.position.y - thick - 3, bar.size.x, thick)
+		_canvas.draw_rect(strip.grow(1.0), COL_PLAQUE)
+		_canvas.draw_rect(Rect2(strip.position, Vector2(roundf(strip.size.x * armor), thick)), COL_GOLD_BRIGHT)
+	if plate.tag.has_area():
+		_draw_pixel_plaque(plate.tag, REGION_PLAQUE_PLAIN, 1.5)
+		_draw_label(plate.tag.get_center(), plate.status, 17, Color("#fff4dc"))
+	if not plate.mark.has_area():
+		return
+	if _player.physical.target_id == enemy.get_instance_id():
+		var ready := _player.physical.prompt_id() != 0
+		var tint := Color.WHITE if ready else Color(1.0, 0.75, 0.75, 0.65)
+		var icon := AMBUSH_ICON if _player.physical.ambush else Action.EXECUTE
+		_draw_physical_icon(plate.mark.get_center(), icon, plate.mark.size.x / GLYPH_TILE, tint)
+	else:
+		var alert := int(enemy.awareness.state == EnemyAwareness.State.CHASE)
+		var src := Rect2(alert * GLYPH_TILE, 0, GLYPH_TILE, GLYPH_TILE)
+		var opacity := minf(1.0, enemy.notice_time * 6.0)
+		_canvas.draw_texture_rect_region(AWARENESS_MARKS, plate.mark, src, Color(1, 1, 1, opacity))
 
 
 ## 無字像素圖示環境引導（ELEMENT_HUD.md + GAME_QUALITY 克制與引導）：
@@ -1306,6 +1399,9 @@ func _draw_icon_hint_bubble(screen_pt: Vector2, tokens: Array) -> void:
 	var step := 23.0
 	var bw := roundf(float(tokens.size()) * step + 14.0)
 	var rect := _snap_rect(Rect2(screen_pt.x - bw * 0.5, screen_pt.y - 16.0 + bob, bw, 30.0))
+	if not _plate_layout.free_at(rect.grow(4.0)):
+		return
+	_plate_layout.occupied.append(rect.grow(4.0))
 	_draw_pixel_plaque(rect, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.92))
 	var start_x := rect.get_center().x - float(tokens.size() - 1) * step * 0.5
 	for i in tokens.size():

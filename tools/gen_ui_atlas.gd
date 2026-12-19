@@ -17,6 +17,7 @@ extends SceneTree
 ## - (0, 62, 64×64)   像素星盤搖桿底座（STICK_BASE）
 ## - (68, 62, 24×24)  像素切面晶球搖桿頭（STICK_KNOB）
 ## - y = 128 生命框與戰鬥按鈕細框，y = 168 四格組招帶與桌面鍵帽
+## - (196, 184) 主要血條、(216, 200) 小血條
 
 const OUT := "res://assets/ui/hud_atlas.png"
 const ATLAS_W := 256
@@ -320,6 +321,7 @@ func _init() -> void:
 	_draw_diamond_socket(atlas, Vector2i(132, 92))
 	_draw_slider_grabber(atlas, Vector2i(160, 92))
 	_draw_combat_trim(atlas)
+	_draw_target_trim(atlas)
 
 	if "--hud-only" in OS.get_cmdline_user_args():
 		quit(atlas.save_png(OUT))
@@ -416,6 +418,23 @@ func _draw_combat_trim(img: Image) -> void:
 		_ribbon(img, rect.grow(-1), 2, GOLD_DARK)
 		_ribbon(img, rect.grow(-2), 1, INK)
 		img.fill_rect(Rect2i(rect.position.x + 3, rect.position.y + 1, rect.size.x - 6, 1), GOLD)
+
+
+func _draw_target_trim(img: Image) -> void:
+	var rail := Rect2i(198, 186, 56, 12)
+	_ribbon(img, rail, 5, PLUM_DARK)
+	_ribbon(img, rail.grow(-1), 4, GOLD_DARK)
+	_ribbon(img, rail.grow(-2), 3, GOLD)
+	_ribbon(img, rail.grow(-3), 2, PLUM_DARK)
+	img.fill_rect(Rect2i(203, 187, 46, 1), GOLD_HI)
+	for x in [201, 251]:
+		_ribbon(img, Rect2i(x - 5, 187, 10, 10), 4, INK)
+		_ribbon(img, Rect2i(x - 3, 189, 6, 6), 2, GOLD_HI)
+		_ribbon(img, Rect2i(x - 2, 190, 4, 4), 1, GOLD_DARK)
+		img.fill_rect(Rect2i(x - 1, 191, 2, 2), GOLD_WHITE)
+	_ribbon(img, Rect2i(216, 200, 26, 7), 3, PLUM_DARK)
+	_ribbon(img, Rect2i(217, 201, 24, 5), 2, Color("#635064"))
+	img.fill_rect(Rect2i(219, 202, 20, 3), INK)
 
 
 func _blit_glyph(atlas: Image, ox: int, oy: int, rows: Array, pal: Dictionary) -> void:
