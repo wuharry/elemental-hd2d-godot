@@ -49,9 +49,11 @@ const REGION_MEDALLION_NEUTRAL := Rect2(196, 24, 32, 32)
 const REGION_STICK_BASE := Rect2(0, 62, 64, 64)
 const REGION_STICK_KNOB := Rect2(68, 62, 24, 24)
 const REGION_HEALTH := Rect2(0, 128, 192, 40)
+const REGION_BELT := Rect2(0, 168, 192, 48)
 const REGION_THIN_RIM := Rect2(196, 128, 32, 32)
 const REGION_KEY := Rect2(196, 168, 18, 16)
 const REGION_WIDE_KEY := Rect2(216, 168, 32, 16)
+const QUICK_KEYS := ["Z", "X", "C"]
 
 const SHORTCUT_LABELS := {
 	"go_plaza": "升至廣場",
@@ -159,6 +161,7 @@ var _anim_t := 0.0
 var _hp_fraction := 1.0
 var _damage_tail := 1.0
 var _damage_hold := 0.0
+var _slot_flash := 0.0
 var _show_keys := not OS.has_feature("mobile")
 ## 只在 DEV 模式建立驗收環境鍵。
 var _env_drawer_open := false
@@ -183,6 +186,8 @@ func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_canvas.draw.connect(_draw_hud)
 	add_child(_canvas)
 	_player.queue.changed.connect(_canvas.queue_redraw.unbind(1))
+	_player.queue.added.connect(_flash_last_slot.unbind(2))
+	_player.queue.fused.connect(_flash_last_slot.unbind(1))
 	_player.style_changed.connect(_layout)
 	_player.kit.changed.connect(_sync_belt)
 	_player.kit.layout_changed.connect(_layout)
@@ -322,9 +327,14 @@ func _update_interact_widget() -> void:
 	_widgets.push_front(_interact_widget)
 
 
+func _flash_last_slot() -> void:
+	_slot_flash = 0.22
+
+
 func _process(delta: float) -> void:
 	_anim_t += delta
 	_toast_time = maxf(0.0, _toast_time - delta)
+	_slot_flash = maxf(0.0, _slot_flash - delta)
 	_tick_health(delta)
 	_canvas.queue_redraw()
 
@@ -530,9 +540,16 @@ func _draw_hud() -> void:
 	_draw_aim_world_guide()
 	_draw_item_guide()
 	_draw_combat_status()
+	# 組招、快捷、祭壇與通知由下往上排，任何組合都不佔用右搖桿。
+	var bottom := get_viewport().get_visible_rect().size.y - 32.0
+	var prepared := {}
+	if _player.has_prepared_spell():
+		prepared = _player.prepared_spell()
+		bottom = _draw_prepared_spell(bottom, prepared)
 	var equipped_slot := _player.loadout.find(_altar_element)
 	if _altar_element >= 0:
-		_draw_altar_hint(equipped_slot)
+		_draw_altar_hint(equipped_slot, bottom - 48.0)
+		bottom -= 104.0
 	for w in _widgets:
 		if w.get("hidden", false):
 			continue
@@ -548,7 +565,7 @@ func _draw_hud() -> void:
 			"move":
 				_draw_stick(w, 0.0)
 			"aim":
-				_draw_stick(w, AIM_INNER_RATIO)
+				_draw_stick(w, AIM_INNER_RATIO, prepared)
 			"element":
 				_draw_element_button(w, _altar_element >= 0 and (equipped_slot < 0 or equipped_slot == w["slot"]))
 			"fuse":
@@ -574,7 +591,7 @@ func _draw_hud() -> void:
 				var label: String = SHORTCUT_LABELS[_interaction] if _via_shortcut else INTERACTION_LABELS[_interaction]
 				_draw_tablet(w, _interaction, "森林河谷" if _player.physical_enabled and _interaction == "to_altar" else label)
 	if _toast_time > 0.0:
-		_draw_toast()
+		_draw_toast(bottom)
 
 
 ## 右搖桿推入外圈瞄準時，在角色前方畫像素點線射程／落點預覽（rules.md 第 5 節射程回饋）。
@@ -625,11 +642,11 @@ static func _snap_rect(r: Rect2) -> Rect2:
 	return Rect2(r.position.round(), r.size.round())
 
 
-func _draw_toast() -> void:
+func _draw_toast(bottom: float) -> void:
 	var size := get_viewport().get_visible_rect().size
 	var a := clampf(_toast_time / 0.35, 0.0, 1.0)
 	var tw := _font.get_string_size(_toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-	var rect := _snap_rect(Rect2((size.x - tw - 48.0) * 0.5, size.y - 98.0, tw + 48.0, 42.0))
+	var rect := _snap_rect(Rect2((size.x - tw - 48.0) * 0.5, bottom - 42.0, tw + 48.0, 42.0))
 	_draw_pixel_plaque(rect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.94 * a))
 	_draw_label(rect.get_center(), _toast, 21, Color(1, 0.95, 0.84, a))
 
@@ -689,37 +706,40 @@ func _draw_key(center: Vector2, key: String) -> void:
 	_draw_label(rect.get_center() - Vector2(0, 1), key, 19, Color("#fff1d4"))
 
 
-func _draw_stick(w: Dictionary, inner_ratio: float) -> void:
+func _draw_stick(w: Dictionary, inner_ratio: float, spell: Dictionary = {}) -> void:
 	var c: Vector2 = w["c"]
 	var r: float = w["r"]
 	var v: Vector2 = w["v"]
 	var armed := inner_ratio > 0.0 and v.length() >= inner_ratio
-	var accent := COL_GOLD_BRIGHT
-	if inner_ratio > 0.0 and _player.has_prepared_spell():
-		var spell := _player.prepared_spell()
-		if not spell.is_empty():
-			accent = Elements.color(spell["dominant"]).lightened(0.32)
+	var dominant: int = spell.get("dominant", -1)
+	var accent := COL_GOLD_BRIGHT if dominant < 0 else Elements.color(dominant).lightened(0.32)
 	var base_sz := Vector2.ONE * roundf(r * 2.0)
 	var base_rect := Rect2((c - base_sz * 0.5).round(), base_sz)
-	var base_mod := accent if armed else Color(1, 1, 1, 0.88)
+	var base_mod := accent if armed else Color(1, 1, 1, 0.56 if v.is_zero_approx() else 0.9)
 	_canvas.draw_texture_rect_region(HUD_ATLAS, base_rect, REGION_STICK_BASE, base_mod)
 	if armed:
 		var glow_sz := base_sz + Vector2(16, 16)
 		_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2((c - glow_sz * 0.5).round(), glow_sz), REGION_MEDALLION_GLOW, Color(accent.r, accent.g, accent.b, 0.78))
 	var knob := (c + v * r).round()
-	var knob_sz := Vector2.ONE * (84.0 if r >= 130.0 else 76.0)
-	var shadow_rect := Rect2((knob + Vector2(0, 4) - knob_sz * 0.5).round(), knob_sz)
-	_canvas.draw_texture_rect_region(HUD_ATLAS, shadow_rect, REGION_STICK_KNOB, Color(0.03, 0.015, 0.05, 0.52))
-	var knob_tint := accent.lerp(Color.WHITE, 0.35) if armed else Color("#f5ecd8")
-	_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2((knob - knob_sz * 0.5).round(), knob_sz), REGION_STICK_KNOB, knob_tint)
-	if inner_ratio > 0.0 and _player.charge_progress > 0.0:
+	if inner_ratio <= 0.0:
+		var opacity := 0.72 if v.is_zero_approx() else 1.0
+		_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2(knob - Vector2(36, 36), Vector2(72, 72)), REGION_STICK_KNOB, Color(1, 0.94, 0.81, opacity))
+		_draw_glyph(Glyph.STAR, knob, 1.5, Color(1, 0.92, 0.72, opacity))
+		return
+	_draw_medallion_face({"c": knob, "r": 44.0}, COL_PLAQUE_HI if dominant < 0 else Elements.color(dominant), armed, dominant < 0)
+	if _player.charge_progress > 0.0:
 		_draw_progress_ring(c, r - 9.0, _player.charge_progress, COL_GOLD)
-	if inner_ratio > 0.0 and not _player.has_prepared_spell():
+	if dominant >= 0:
+		_draw_element_icon(dominant, knob, 3.0)
+	else:
 		var cd := _player.physical.cooldowns[Action.HEAVY]
 		if cd > 0.0:
+			_draw_progress_ring(knob, 38.0, 1.0 - cd / PhysicalCombat.MOVES[Action.HEAVY].cd, COL_GOLD)
 			_draw_label(knob, "%.1f" % (ceilf(cd * 10.0) / 10.0), 24, Color.WHITE)
 		else:
 			_draw_physical_icon(knob, STAFF_ICON, 3.0)
+	if v.is_zero_approx():
+		_draw_key(c + Vector2(0, 82), "空白")
 
 
 ## 純像素八角鍛金圓章按鍵（以像素圖集組裝切面寶石凹槽＋鍛金邊框＋像素光環）
@@ -864,6 +884,7 @@ func _draw_fusion(w: Dictionary) -> void:
 	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
 	_draw_medallion_face(w, Color("#9650cc") if ready else Color("#4e4260"), ready, true)
 	_draw_glyph(Glyph.FUSE_READY if ready else Glyph.FUSE_IDLE, center, 3.0)
+	_draw_key(center + Vector2(40, 34), "F")
 
 
 func _draw_quick_slot(w: Dictionary) -> void:
@@ -874,12 +895,14 @@ func _draw_quick_slot(w: Dictionary) -> void:
 	var center := (c + Vector2(0, 2.0 if down else 0.0)).round()
 	var spell := _player.knowledge.shortcut_spell(slot)
 	var armed := _player.armed_shortcut == slot
-	var has_spell := not spell.is_empty()
-	var face_col := COL_GOLD if armed else (Elements.color(spell["dominant"]) if has_spell else Color("#4c405e"))
-	_draw_medallion_face(w, face_col, armed, true)
-	if not has_spell:
-		_draw_glyph(Glyph.LOCKED, center, 2.0, Color(1, 1, 1, 0.88))
+	if spell.is_empty():
+		# 空槽縮小的是圖案，觸控區仍保留原本的 40px 半徑。
+		var dst := Rect2(center - Vector2(30, 30), Vector2(60, 60))
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_MEDALLION_WELL, Color(0.24, 0.21, 0.36, 0.8))
+		_canvas.draw_texture_rect_region(HUD_ATLAS, dst, REGION_THIN_RIM, Color(0.79, 0.73, 0.75, 0.7))
+		_draw_glyph(Glyph.LOCKED, center, 1.5, Color(0.8, 0.76, 0.88, 0.94))
 	else:
+		_draw_medallion_face(w, COL_GOLD if armed else Elements.color(spell.dominant), armed)
 		var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
 		var left := _player.knowledge.cooldown_left(spell.id)
 		var tint := Color("#514660") if left > 0 else Color.WHITE
@@ -895,6 +918,7 @@ func _draw_quick_slot(w: Dictionary) -> void:
 		var pill := _snap_rect(Rect2(c.x - strip_w * 0.5, c.y + r + 4.0, strip_w, 26.0))
 		_draw_pixel_plaque(pill, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.94))
 		_draw_formula_icons(elements, pill.get_center(), 1.0, step)
+		_draw_key(center - Vector2(35, 31), QUICK_KEYS[slot])
 
 
 func _draw_formula_icons(elements: Array, center: Vector2, mag: float, step: float) -> void:
@@ -967,8 +991,8 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	_draw_label(center + Vector2(20, 0), label, 23, COL_GOLD_BRIGHT)
 
 
-func _draw_altar_hint(equipped_slot: int) -> void:
-	var center := (get_viewport().get_visible_rect().size - Vector2(765, 143)).round()
+func _draw_altar_hint(equipped_slot: int, y: float) -> void:
+	var center := Vector2(get_viewport().get_visible_rect().size.x * 0.5, y).round()
 	var rect := _snap_rect(Rect2(center - Vector2(166, 48), Vector2(332, 96)))
 	_draw_pixel_plaque(rect, REGION_PLAQUE_DARK, 2.0, Color(1, 1, 1, 0.96))
 	var icon_c := (center + Vector2(-108, 0)).round()
@@ -990,6 +1014,7 @@ func _draw_element_button(w: Dictionary, highlighted: bool) -> void:
 	var progress := _player.hold_progress(w["slot"])
 	if progress > 0.0:
 		_draw_progress_ring(center, r + 7.0, progress, Elements.color(element).lightened(0.38))
+	_draw_key(center + Vector2(-38, 32), str(w.slot + 1))
 
 
 func _draw_progress_ring(center: Vector2, radius: float, progress: float, col: Color) -> void:
@@ -1082,23 +1107,6 @@ func _draw_combat_status() -> void:
 	# 場上目標與野生怪物頭頂狀態／血條像素銘牌
 	_draw_overhead_plates()
 
-	# 右搖桿下方待發法術像素牌匾（純元素像素圖示＋具名秘術星徽）
-	if _player.has_prepared_spell():
-		var spell := _player.prepared_spell()
-		if not spell.is_empty():
-			var size := get_viewport().get_visible_rect().size
-			var elements: Array = spell.get("elements", [])
-			var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
-			var step := 30.0
-			var extra_star := 24.0 if is_named else 0.0
-			var pw := roundf(maxf(78.0, elements.size() * step + 34.0 + extra_star))
-			var pr := _snap_rect(Rect2(size.x - 320.0 - pw * 0.5, size.y - 114.0, pw, 40.0))
-			_draw_pixel_plaque(pr, REGION_PLAQUE_HI if is_named else REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.96))
-			var icons_center := pr.get_center() + Vector2(extra_star * 0.45, 0)
-			if is_named:
-				_draw_glyph(Glyph.STAR, Vector2(pr.position.x + 20.0, pr.get_center().y), 1.0)
-			_draw_formula_icons(elements, icons_center, 1.0, step)
-
 
 func _draw_gauge(rect: Rect2, ratio: float, color: Color) -> void:
 	var width := roundf(rect.size.x * clampf(ratio, 0.0, 1.0))
@@ -1107,6 +1115,44 @@ func _draw_gauge(rect: Rect2, ratio: float, color: Color) -> void:
 	_canvas.draw_rect(Rect2(rect.position, Vector2(width, rect.size.y)), color)
 	_canvas.draw_rect(Rect2(rect.position, Vector2(width, 4)), color.lightened(0.46))
 	_canvas.draw_rect(Rect2(rect.position + Vector2(0, rect.size.y - 5), Vector2(width, 5)), color.darkened(0.4))
+
+
+## 手動佇列保留實際按鍵順序。快捷另起一行，玩家可以看見施放後會留下哪些元素。
+func _draw_prepared_spell(bottom: float, spell: Dictionary) -> float:
+	var mid := roundf(get_viewport().get_visible_rect().size.x * 0.5)
+	var named := not spell.is_empty() and not str(spell.id).begins_with(SpellRules.ORDINARY_PREFIX)
+	var quick := _player.armed_shortcut
+	var queue := _player.queue
+	if not queue.is_empty():
+		var center := Vector2(mid, bottom - 48)
+		var tint := Color.WHITE if quick < 0 else Color(0.74, 0.75, 0.84, 0.88)
+		var belt := Rect2(center - REGION_BELT.size, REGION_BELT.size * 2)
+		_canvas.draw_texture_rect_region(HUD_ATLAS, belt, REGION_BELT, tint)
+		var ready := queue.can_fuse()
+		for i in ElementQueue.CAPACITY:
+			var pos := center + Vector2((i - 1.5) * 72.0, 0)
+			if i >= queue.slots.size():
+				_draw_glyph(Glyph.STAR, pos, 1.0, Color(0.56, 0.49, 0.68, 0.46))
+				continue
+			var last := i == queue.slots.size() - 1
+			if last and _slot_flash > 0.0:
+				pos.y -= roundf(_slot_flash * 28.0)
+			_draw_element_icon(queue.slots[i], pos, 3.0, tint)
+			if last and ready:
+				_draw_glyph(Glyph.FUSE_READY, center + Vector2((i - 2) * 72, 0), 1.5)
+		if named and quick < 0:
+			_draw_glyph(Glyph.STAR, center + Vector2(-152, 0), 2)
+		bottom -= 104
+	if quick >= 0 and not spell.is_empty():
+		var elements: Array = spell.elements
+		var width := elements.size() * 44 + 80
+		var row := Rect2(mid - width * 0.5, bottom - 62, width, 62)
+		_draw_pixel_plaque(row, REGION_PLAQUE_HI)
+		var badge := row.get_center() + Vector2(35 - width * 0.5, 0)
+		_draw_glyph(Glyph.STAR if named else Glyph.ARROW_RIGHT, badge, 2)
+		_draw_formula_icons(elements, row.get_center() + Vector2(22, 0), 2.0, 44.0)
+		bottom -= 70
+	return bottom
 
 
 func _draw_overhead_plates() -> void:
