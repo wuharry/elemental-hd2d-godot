@@ -40,11 +40,14 @@ var workshop: CanvasLayer
 var court: CanvasLayer
 var tactics: CanvasLayer
 var wardrobe: CanvasLayer
+var title_menu: CanvasLayer
 var job_menu: CanvasLayer
 var _keyboard_holds: Dictionary = {}
 var _input_altar := -1
 var _save_timer: Timer
 var _persist_profile := false
+var _profile_path := MageProfile.PATH
+var _camera_shake := true
 
 
 func _ready() -> void:
@@ -57,7 +60,41 @@ func _ready() -> void:
 	if _options.is_empty():
 		get_tree().quit(2)
 		return
+	if not _dev_mode and not args.has("--capture") and not OS.get_cmdline_args().has("--script"):
+		_open_title()
+	else:
+		_start_game(args)
 
+
+# 只準備讀檔與試裝用的角色。停在標題或返回重選時不建村莊、不啟動存檔計時器。
+func _open_title(profile_path := MageProfile.PATH, settings_path := "user://title.cfg") -> void:
+	_profile_path = profile_path
+	set_process_unhandled_key_input(false)
+	player = Player.new()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(player)
+	_persist_profile = MageProfile.restore(player, profile_path)
+	title_menu = load("res://src/ui/title_menu.gd").new()
+	add_child(title_menu)
+	title_menu.start_requested.connect(_start_adventure)
+	title_menu.open(settings_path, FileAccess.file_exists(profile_path), _persist_profile)
+
+
+func _start_adventure() -> void:
+	if _persist_profile and not player.job_locked:
+		title_menu.suspend()
+		_open_job_menu(_profile_path)
+		return
+	_camera_shake = title_menu.camera_shake
+	await title_menu.depart()
+	title_menu.queue_free()
+	title_menu = null
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	set_process_unhandled_key_input(true)
+	_start_game(PackedStringArray())
+
+
+func _start_game(args: PackedStringArray) -> void:
 	var preview_altar: bool = args.has("--capture") and _options.has("altar_preview")
 	current_season = _options["season"]
 	var start: String = "forest" if preview_altar else _options["scene"]
@@ -75,17 +112,15 @@ func _ready() -> void:
 		ambience = RouteAmbience.new()
 		add_child(ambience)
 
-	player = Player.new()
+	if not player:
+		player = Player.new()
+		if args.has("--physical"):
+			player.set_physical_enabled(true)
+			player.equip_outfit(Player.PaperDoll.SHADOW_DEFAULT)
+		add_child(player)
 	player.position = def.player_start
-	if args.has("--physical"):
-		player.set_physical_enabled(true)
-		player.equip_outfit(Player.PaperDoll.SHADOW_DEFAULT)
-	add_child(player)
 	player.style_changed.connect(_cancel_input)
 	player.spell_cast.connect(_on_spell_cast)
-	var use_profile := not _dev_mode and not args.has("--capture") and not OS.get_cmdline_args().has("--script")
-	if use_profile:
-		_persist_profile = MageProfile.restore(player)
 	world.def.apply_routes(player.routes)
 	_refresh_archstone_visuals()
 	_save_timer = Timer.new()
@@ -118,8 +153,6 @@ func _ready() -> void:
 			hud.season_requested.connect(set_season)
 			hud.weather_toggled.connect(toggle_weather)
 		hud.settings_requested.connect(_open_workshop.bind(true))
-		if use_profile and not _persist_profile:
-			player.notice.emit("存檔無法讀取，已保留原檔；本次不覆寫")
 
 	workshop = preload("res://src/ui/mage_workshop.gd").new()
 	add_child(workshop)
@@ -151,9 +184,7 @@ func _ready() -> void:
 	_sync_hud_environment()
 	_update_window_title()
 
-	if _persist_profile and not player.job_locked:
-		_open_job_menu()
-	elif args.has("--capture"):
+	if args.has("--capture"):
 		_lock_capture_input()
 		_capture_all.call_deferred()
 
@@ -599,7 +630,7 @@ func _setup_combat() -> void:
 		_awareness_debug.watch(spell_runtime)
 	spell_runtime.feedback.connect(player.notice.emit)
 	spell_runtime.impact.connect(func(strength: float) -> void:
-		if is_instance_valid(rig):
+		if _camera_shake and is_instance_valid(rig):
 			rig.shake(strength))
 
 
@@ -613,7 +644,15 @@ func _open_job_menu(path: String = MageProfile.PATH) -> void:
 	job_menu = preload("res://src/ui/job_menu.gd").new()
 	add_child(job_menu)
 	job_menu.confirmed.connect(_confirm_job.bind(path))
+	if title_menu:
+		job_menu.back_requested.connect(_return_to_title)
 	job_menu.open(player, MageProfile.shadow_outfit(player, path))
+
+
+func _return_to_title() -> void:
+	job_menu.finish()
+	job_menu = null
+	title_menu.resume()
 
 
 func _confirm_job(physical: bool, path: String) -> void:
@@ -624,6 +663,9 @@ func _confirm_job(physical: bool, path: String) -> void:
 		return
 	job_menu.finish()
 	job_menu = null
+	if title_menu:
+		_start_adventure()
+		return
 	_update_interaction()
 	if hud:
 		hud.show()
@@ -675,11 +717,13 @@ func _schedule_save() -> void:
 
 
 func _save_profile() -> void:
-	if _persist_profile and player.job_locked and MageProfile.save(player) != OK:
+	if _persist_profile and player.job_locked and MageProfile.save(player, _profile_path) != OK:
 		player.notice.emit("設定儲存失敗；本次遊戲仍可繼續使用")
 
 
 func _notification(what: int) -> void:
+	if title_menu:
+		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(player):
 		_cancel_input()
 		_save_profile()

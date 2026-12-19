@@ -1,6 +1,7 @@
 extends "res://src/ui/portrait_menu.gd"
 ## 森林石台。兩位角色共用試衣骨架，演示不操作世界裡的角色，也不消耗技能。
 signal confirmed(physical: bool)
+signal back_requested
 
 const STAGE := preload("res://assets/ui/job_views.png")
 const SIGN := preload("res://assets/ui/job_plank.png")
@@ -27,6 +28,10 @@ func open(player: Player, shadow_outfit: Dictionary) -> void:
 	panel.draw.connect(_draw_stage.bind(panel))
 	_maps = [Player.WARDROBE.textures(player.outfit), Player.WARDROBE.textures(shadow_outfit)]
 	_caption(panel, "選擇職業", Rect2(682, 42, 556, 122), 53)
+	if back_requested.has_connections():
+		var back := _button(panel, "Back", "返回標題", Rect2(70, 60, 224, 90), back_requested.emit)
+		back.add_theme_font_size_override("font_size", 33)
+		_wood_style(back)
 	for i in 2:
 		var hero := Button.new()
 		hero.name = "Mage" if i == 0 else "Shadow"
@@ -45,16 +50,20 @@ func open(player: Player, shadow_outfit: Dictionary) -> void:
 	_message = _caption(panel, "確認後，這份存檔就不能更換職業。", Rect2(80, 832, 1760, 60), 30)
 	_confirm = _button(panel, "Confirm", "", Rect2(676, 901, 568, 120), _submit)
 	_confirm.add_theme_font_size_override("font_size", 37)
-	_confirm.add_theme_constant_override("outline_size", 6)
-	_confirm.add_theme_color_override("font_outline_color", Color("#4b2324"))
-	_confirm.add_theme_color_override("font_disabled_color", Color("#ffe8be"))
+	_wood_style(_confirm)
+	_select(-1)
+
+
+func _wood_style(button: Button) -> void:
+	button.add_theme_constant_override("outline_size", 6)
+	button.add_theme_color_override("font_outline_color", Color("#4b2324"))
+	button.add_theme_color_override("font_disabled_color", Color("#ffe8be"))
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxTexture.new()
 		style.texture = SIGN
 		style.modulate_color = {"normal": Color.WHITE, "hover": Color(1.2, 1.2, 1.15),
 			"pressed": Color("#ccad96"), "disabled": Color("#aca6ab")}[state]
-		_confirm.add_theme_stylebox_override(state, style)
-	_select(-1)
+		button.add_theme_stylebox_override(state, style)
 
 
 func _caption(parent: Control, text: String, box: Rect2, pixels: int) -> Label:
@@ -100,7 +109,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode if event.keycode else event.physical_keycode:
 		KEY_LEFT, KEY_A: _select(0)
 		KEY_RIGHT, KEY_D: _select(1)
-		KEY_ESCAPE: _select(-1)
+		KEY_ESCAPE:
+			if _selection < 0 and back_requested.has_connections():
+				back_requested.emit()
+			else:
+				_select(-1)
 		KEY_ENTER, KEY_KP_ENTER: _submit()
 		_: return
 	get_viewport().set_input_as_handled()
