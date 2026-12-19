@@ -28,12 +28,15 @@ func _clear(plates: Array[Dictionary], vis: Rect2) -> bool:
 		for part: Rect2 in [plate.bar, plate.mark, plate.tag]:
 			if part.has_area() and not box.encloses(part):
 				return false
-		if not vis.encloses(box):
-			return false
-		for other in taken:
-			if box.intersects(other):
+		for area: Rect2 in [box, plate.pointer]:
+			if not area.has_area():
+				continue
+			if not vis.encloses(area):
 				return false
-		taken.append(box)
+			for other in taken:
+				if area.intersects(other):
+					return false
+			taken.append(area)
 	return true
 
 
@@ -69,24 +72,46 @@ func _run() -> void:
 	var enemies: Array[ElementalEnemy] = scene.spell_runtime.enemies
 	for mob in enemies:
 		mob.position.x += 80
+	var pack: Array[ElementalEnemy] = []
 	for i in 10:
 		scene.spell_runtime._spawn_enemy({"kind": "mire_slime", "pos": Vector2(25.5, -4.0)})
+		pack.append(enemies.back())
 		if i in [1, 2]:
 			enemies.back().notice_time = 1.0
 	var plates: Array[Dictionary] = hud._enemy_plates(vis)
 	_check(plates.size() == 10 and plates.back().focus, "十隻怪只突出最上層目標")
-	_check(_clear(plates, vis), "同一位置的血條、警戒與狀態都不能相交")
+	_check(_clear(plates, vis), "同一位置的血條、警戒、狀態與金箭頭都不能相交")
 	_check(plates.filter(func(p: Dictionary) -> bool: return p.bounds.has_area()).size() >= 8, "密集群仍保留大部分血條")
 	_check(plates.filter(func(p: Dictionary) -> bool: return p.mark.has_area()).size() == 2, "警戒符號優先保留")
 	var target: ElementalEnemy = plates.back().enemy
+	var other := pack[0] if pack[0] != target else pack[1]
+	other.position.x -= 0.1
+	_check(hud._enemy_plates(vis).back().enemy == target, "輕微交錯維持原目標")
+	other.position = hero.position + Vector3.BACK * 3.5
+	other.combat_state.statuses.clear()
+	other.notice_time = 0.0
+	hero.aim_dir = Vector3.BACK
+	hero.aim_input = Vector2.DOWN
+	plates = hud._enemy_plates(vis)
+	_check(plates.back().enemy == other and plates.back().bar.has_area(), "瞄準無狀態滿血怪仍顯示血條")
 	hero.physical.offer_execution(target.get_instance_id())
 	plates = hud._enemy_plates(vis)
-	_check(plates.back().enemy == target and plates.back().mark.has_area() and _clear(plates, vis), "處決圖示參與避讓")
+	_check(plates.back().enemy == target and plates.back().mark.has_area() and _clear(plates, vis), "處決圖示優先於瞄準並參與避讓")
 	hero.physical.clear_window()
 	hero.physical.toggle_sneak()
 	hero.physical.offer_ambush(target.get_instance_id(), Vector3.RIGHT)
 	plates = hud._enemy_plates(vis)
 	_check(plates.back().enemy == target and plates.back().mark.has_area(), "背刺指向實際可刺殺目標")
+	hud._sync_focus_ring()
+	_check(hud._focus_ring.visible and hud._focus_ring.position.distance_to(target.position) < 0.1, "地面標記緊貼目標")
+	hud.hide()
+	_check(not hud._focus_ring.visible, "選單隱藏 HUD 同步收起地面標記")
+	hud.show()
+	for mob in pack:
+		mob.combat_state.health = 0.0
+	_check(hud._enemy_plates(vis).is_empty() and hud._focus_id == 0, "目標死亡後清除鎖定")
+	hud._sync_focus_ring()
+	_check(not hud._focus_ring.visible, "沒有敵人時不殘留選取環")
 	scene.free()
 	await process_frame
 	print("Enemy plates: %d passed, %d failed" % [passed, failed])

@@ -17,7 +17,7 @@ extends SceneTree
 ## - (0, 62, 64×64)   像素星盤搖桿底座（STICK_BASE）
 ## - (68, 62, 24×24)  像素切面晶球搖桿頭（STICK_KNOB）
 ## - y = 128 生命框與戰鬥按鈕細框，y = 168 四格組招帶與桌面鍵帽
-## - (196, 184) 主要血條、(216, 200) 小血條
+## - (196, 184) 鎖定血條、(196, 200) 鎖定箭頭、(216, 200) 小血條、(192, 92) 腳下選取環
 
 const OUT := "res://assets/ui/hud_atlas.png"
 const ATLAS_W := 256
@@ -432,9 +432,40 @@ func _draw_target_trim(img: Image) -> void:
 		_ribbon(img, Rect2i(x - 3, 189, 6, 6), 2, GOLD_HI)
 		_ribbon(img, Rect2i(x - 2, 190, 4, 4), 1, GOLD_DARK)
 		img.fill_rect(Rect2i(x - 1, 191, 2, 2), GOLD_WHITE)
+	# 中心菱光和向下的雙翼。暗色外輪廓保證雪地也能辨認。
+	var rows := [
+		".......k.......",
+		"kk....khk....kk",
+		"khkk.khwhk.kkhk",
+		"kghhkkkhkkkhhgk",
+		".kdghhkkkhhgdk.",
+		"..kdgghhhggdk..",
+		"...kddghgddk...",
+		"....kkghgkk....",
+		"......kgk......",
+		".......k.......",
+	]
+	var palette := {"k": PLUM_DARK, "g": GOLD, "h": GOLD_HI, "w": GOLD_WHITE, "d": GOLD_DARK}
+	for y in rows.size():
+		for x in rows[y].length():
+			var key: String = rows[y][x]
+			if key != ".":
+				img.set_pixel(196 + x, 200 + y, palette[key])
 	_ribbon(img, Rect2i(216, 200, 26, 7), 3, PLUM_DARK)
 	_ribbon(img, Rect2i(217, 201, 24, 5), 2, Color("#635064"))
 	img.fill_rect(Rect2i(219, 202, 20, 3), INK)
+	# 四枚黃銅箭簇圍住腳底。保留斷口，不蓋住地面法術。
+	for y in 32:
+		for x in 32:
+			var dx := absf(x - 15.5)
+			var dy := absf(y - 15.5)
+			var distance := Vector2(dx, dy).length()
+			var at := Vector2i(192 + x, 92 + y)
+			if distance > 11.6 and distance < 14.6 and minf(dx, dy) > 3.0:
+				img.set_pixelv(at, GOLD_HI if absf(distance - 13.1) < 0.66 else Color(INK, 0.84))
+			var tip := minf(dx, dy) + absf(maxf(dx, dy) - 13.0)
+			if tip < 3.8:
+				img.set_pixelv(at, INK if tip > 2.0 else (GOLD_WHITE if tip < 1.5 else GOLD))
 
 
 func _blit_glyph(atlas: Image, ox: int, oy: int, rows: Array, pal: Dictionary) -> void:

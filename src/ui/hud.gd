@@ -54,6 +54,7 @@ const REGION_THIN_RIM := Rect2(196, 128, 32, 32)
 const REGION_KEY := Rect2(196, 168, 18, 16)
 const REGION_WIDE_KEY := Rect2(216, 168, 32, 16)
 const REGION_TARGET := Rect2(196, 184, 60, 16)
+const REGION_POINTER := Rect2(196, 200, 15, 10)
 const REGION_MINOR := Rect2(216, 200, 26, 7)
 const QUICK_KEYS := ["Z", "X", "C"]
 
@@ -152,6 +153,9 @@ var _widgets: Array[Dictionary] = []
 var _touches: Dictionary = {}
 var _toast := ""
 var _toast_time := 0.0
+var _focus_id := 0
+var _focus_enemy: ElementalEnemy
+var _focus_ring := Sprite3D.new()
 var _plate_layout := preload("res://src/ui/enemy_plate_layout.gd").new()
 var _interaction := ""
 var _via_shortcut := false
@@ -188,6 +192,14 @@ func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_canvas.draw.connect(_draw_hud)
 	add_child(_canvas)
+	_focus_ring.texture = HUD_ATLAS
+	_focus_ring.region_enabled = true
+	_focus_ring.region_rect = Rect2(192, 92, 32, 32)
+	_focus_ring.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_focus_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_focus_ring.hide()
+	add_child(_focus_ring)
+	visibility_changed.connect(_sync_focus_ring)
 	_player.queue.changed.connect(_canvas.queue_redraw.unbind(1))
 	_player.queue.added.connect(_flash_last_slot.unbind(2))
 	_player.queue.fused.connect(_flash_last_slot.unbind(1))
@@ -339,7 +351,20 @@ func _process(delta: float) -> void:
 	_toast_time = maxf(0.0, _toast_time - delta)
 	_slot_flash = maxf(0.0, _slot_flash - delta)
 	_tick_health(delta)
+	_sync_focus_ring()
 	_canvas.queue_redraw()
+
+
+## 用世界座標標出真正被鎖定的怪。前景會遮住環，血條避讓時環仍貼著腳。
+func _sync_focus_ring() -> void:
+	if not visible or not is_instance_valid(_focus_enemy) or not _focus_enemy.active() or not _focus_enemy.is_visible_in_tree():
+		_focus_ring.hide()
+		return
+	_focus_ring.global_position = _focus_enemy.global_position + Vector3.UP * 0.055
+	_focus_ring.rotation = Vector3(-PI * 0.5, _rig.yaw(), 0.0)
+	_focus_ring.pixel_size = 0.063 if _focus_enemy.kind == "stone_golem" else 0.051
+	_focus_ring.modulate = Color(1, 1, 1, 0.92 + 0.08 * sin(_anim_t * 5.0))
+	_focus_ring.show()
 
 
 ## 血量立即更新，短暫留下這一擊失去的部分。回復或重生直接同步。
@@ -1239,11 +1264,14 @@ func _enemy_plates(vis: Rect2, training: Array[Rect2] = []) -> Array[Dictionary]
 		var notice := enemy.notice_time > 0.0 and not cs.is_immobilized()
 		var status := _status_label(cs)
 		plates.append({"enemy": enemy, "point": point, "status": status, "focus": false,
-			"notice": notice, "bar": Rect2(), "tag": Rect2(), "mark": Rect2(), "bounds": Rect2(),
+			"notice": notice, "bar": Rect2(), "tag": Rect2(), "mark": Rect2(), "bounds": Rect2(), "pointer": Rect2(),
 			"has_bar": notice or cs.health < cs.max_health or cs.shield_remaining > 0.0 or not status.is_empty()})
 	var focus := _focus_plate(plates)
+	_focus_enemy = focus.get("enemy")
+	_focus_id = 0
 	if focus.is_empty():
 		return plates
+	_focus_id = focus.enemy.get_instance_id()
 	focus.focus = true
 	focus.has_bar = true
 	plates.erase(focus)
@@ -1266,9 +1294,14 @@ func _place_enemy_plate(plate: Dictionary) -> void:
 	var center: Vector2 = plate.point - Vector2(0, 46 if focus else 15)
 	var size := Vector2(80, 8) if focus else Vector2(40, 6)
 	var bar := Rect2(center - size * 0.5, size)
-	# 金框、護甲、標籤與警戒／處決圖示一起避讓。
+	# 指標固定朝向頭頂，金框、護甲、標籤與警戒／處決圖示一起避讓。
 	var box := Rect2(center - Vector2(60, 16), Vector2(120, 32)) if focus \
 		else Rect2(center - Vector2(26, 10), Vector2(52, 18))
+	if focus:
+		var pointer := Rect2(plate.point - Vector2(15, 28), Vector2(30, 24))
+		if _plate_layout.free_at(pointer, false):
+			plate.pointer = pointer
+			_plate_layout.occupied.append(pointer)
 	var tag := Rect2()
 	var mark := Rect2()
 	if focus and not plate.status.is_empty():
@@ -1291,10 +1324,12 @@ func _place_enemy_plate(plate: Dictionary) -> void:
 		plate.tag = Rect2(tag.position + shift, tag.size)
 
 
-## 優先保留處決或背刺目標的完整血條，平時顯示身邊最近的一隻。
+## 處決或背刺目標優先，其次是瞄準方向上最近的，沒有瞄準就取身邊最近的。
+## 現任目標有少許優勢，避免兩隻怪距離相近時來回跳動。
 func _focus_plate(plates: Array[Dictionary]) -> Dictionary:
 	var best := {}
 	var lowest := INF
+	var aiming := _player.aim_input.length() > 0.2
 	for plate in plates:
 		var enemy: ElementalEnemy = plate.enemy
 		var id := enemy.get_instance_id()
@@ -1303,6 +1338,10 @@ func _focus_plate(plates: Array[Dictionary]) -> Dictionary:
 		var offset := enemy.global_position - _player.global_position
 		offset.y = 0.0
 		var score := offset.length()
+		if aiming:
+			score += offset.angle_to(_player.aim_dir) * 12.0
+		if id == _focus_id:
+			score -= 0.8
 		if score < lowest:
 			lowest = score
 			best = plate
@@ -1326,6 +1365,9 @@ func _draw_enemy_plate(plate: Dictionary) -> void:
 		var strip := Rect2(bar.position.x, bar.position.y - thick - 3, bar.size.x, thick)
 		_canvas.draw_rect(strip.grow(1.0), COL_PLAQUE)
 		_canvas.draw_rect(Rect2(strip.position, Vector2(roundf(strip.size.x * armor), thick)), COL_GOLD_BRIGHT)
+	if plate.pointer.has_area():
+		var tip: Vector2 = plate.pointer.get_center() + Vector2(0, roundf(2.0 * sin(_anim_t * 5.0)))
+		_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2(tip - REGION_POINTER.size, REGION_POINTER.size * 2), REGION_POINTER)
 	if plate.tag.has_area():
 		_draw_pixel_plaque(plate.tag, REGION_PLAQUE_PLAIN, 1.5)
 		_draw_label(plate.tag.get_center(), plate.status, 17, Color("#fff4dc"))
