@@ -1,7 +1,8 @@
 class_name MageProfile
 extends RefCounted
-## 儲存法術知識、工坊綁定、輸入設定、外觀 ID、捷徑與職業；測試及截圖不使用玩家存檔。
+## 角色和世界時鐘一起寫入。舊版第 4 版存檔沒有時鐘欄位，沿用夏季晴天正午。
 
+const WorldClock := preload("res://src/world/world_clock.gd")
 const PATH := "user://mage_profile.json"
 const VERSION := 4
 const MAGE := "mage"
@@ -9,7 +10,7 @@ const SHADOW := "shadow"
 const MAX_BYTES := 131072
 
 
-static func restore(player: Player, path: String = PATH) -> bool:
+static func restore(player: Player, path: String = PATH, clock: WorldClock = null) -> bool:
 	if not FileAccess.file_exists(path):
 		return true
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -44,6 +45,8 @@ static func restore(player: Player, path: String = PATH) -> bool:
 		return false
 	player.restore_job(version == VERSION and job == SHADOW, version == VERSION)
 	player.kit.restore(data.get("belt") if player.physical_enabled else null)
+	if clock and data.has("world_clock") and not clock.restore(data.world_clock):
+		return false
 	return true
 
 
@@ -52,24 +55,24 @@ static func shadow_outfit(player: Player, path: String) -> Dictionary:
 	return player.outfit if FileAccess.file_exists(path) else Player.PaperDoll.SHADOW_DEFAULT
 
 
-static func choose_job(player: Player, physical: bool, path: String = PATH) -> Error:
+static func choose_job(player: Player, physical: bool, path: String = PATH, clock: WorldClock = null) -> Error:
 	if player.job_locked:
 		return ERR_ALREADY_IN_USE
 	var outfit := shadow_outfit(player, path) if physical else player.outfit
 	if Player.WARDROBE.textures(outfit).is_empty():
 		return ERR_INVALID_DATA
-	var error := _write(player, path, physical, outfit)
+	var error := _write(player, path, physical, outfit, clock)
 	if error == OK:
 		player.equip_outfit(outfit)
 		player.restore_job(physical, true)
 	return error
 
 
-static func save(player: Player, path: String = PATH) -> Error:
-	return _write(player, path, player.physical_enabled, player.outfit)
+static func save(player: Player, path: String = PATH, clock: WorldClock = null) -> Error:
+	return _write(player, path, player.physical_enabled, player.outfit, clock)
 
 
-static func _write(player: Player, path: String, physical: bool, outfit: Dictionary) -> Error:
+static func _write(player: Player, path: String, physical: bool, outfit: Dictionary, clock: WorldClock) -> Error:
 	var data := {
 		"version": VERSION, "job": SHADOW if physical else MAGE,
 		"routes": player.routes.export_data(), "outfit": outfit,
@@ -77,7 +80,9 @@ static func _write(player: Player, path: String, physical: bool, outfit: Diction
 	}
 	if physical:
 		data["belt"] = player.kit.export_data()
-	var encoded := JSON.stringify(data, "\t")
+	if clock:
+		data["world_clock"] = clock.export_data()
+	var encoded := JSON.stringify(data, "\t", true, true)
 	if encoded.to_utf8_buffer().size() > MAX_BYTES:
 		return ERR_OUT_OF_MEMORY
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)

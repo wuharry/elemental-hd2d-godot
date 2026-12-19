@@ -148,7 +148,7 @@ func populate(w: GameWorld) -> void:
 
 	# --- 東翼（x = +13 .. +31）：地下聖堂磚石階梯、赤紅掛旗與通往地下城西翼墓室的鐵柵門（對照 loop3 右景） ---
 	w.place(SetPieces.temple_facade(10.6, 6.8), Vector2(HALL.x, -1.0), -90.0)
-	w.place(SetPieces.portcullis_gate(3.0, 3.3), Vector2(HALL.x - 0.15, -1.0), -90.0)
+	w.place(SetPieces.portcullis_gate(3.0, 3.3, true), Vector2(play_half.x - 0.1, DUNGEON_GATE.y), -90.0)
 	w.place(SetPieces.decorative_stairs(3.8, 5, false), Vector2(26.5, -7.2), -90.0)
 	w.place(SetPieces.decorative_stairs(3.8, 5, false), Vector2(26.5, 5.4), -90.0)
 	w.place(SetPieces.brazier(), Vector2(26.4, -4.2))

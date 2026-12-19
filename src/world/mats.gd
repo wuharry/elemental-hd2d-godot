@@ -6,17 +6,24 @@ const TEX_DIR := "res://assets/textures/"
 ## 64px 貼圖鋪 2 公尺 → 全場 32 px／公尺。
 const TEXEL_SCALE := 0.5
 
-static var _cache: Dictionary = {}
-## 窗戶材質，分三種亮燈習慣；TimeOfDay 依時段調它們的發光強度。
-static var window_mats: Array[StandardMaterial3D] = []
-## 路燈燈罩這類「跟著人造光一起亮」的發光材質。
-static var glow_mats: Array[StandardMaterial3D] = []
+## 預先組裝的場景有自己的窗戶和燈罩，不能讓當前時段改到下一區的材質。
+class Palette:
+	var cache: Dictionary = {}
+	var windows: Array[StandardMaterial3D] = []
+	var lamps: Array[StandardMaterial3D] = []
+
+
+static var active := Palette.new()
+static var _cache: Dictionary:
+	get: return active.cache
+static var window_mats: Array[StandardMaterial3D]:
+	get: return active.windows
+static var glow_mats: Array[StandardMaterial3D]:
+	get: return active.lamps
 
 
 static func reset() -> void:
-	_cache.clear()
-	window_mats.clear()
-	glow_mats.clear()
+	active = Palette.new()
 
 
 static func tex(name: String) -> Texture2D:

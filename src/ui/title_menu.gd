@@ -9,7 +9,6 @@ const FOCUS := preload("res://assets/audio/mage/pick_ice.ogg")
 const PAGE := preload("res://assets/audio/mage/pick_life.ogg")
 const ACCEPT := preload("res://assets/audio/mage/fuse.ogg")
 const INK := Color("#10132e")
-const INDIGO := Color("#414183")
 const LAVENDER := Color("#8a8bdc")
 const CORAL := Color("#ff8969")
 const GOLD := Color("#ffe7a4")
@@ -56,10 +55,8 @@ func open(settings_path: String, has_profile: bool, readable: bool) -> void:
 	_column.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	view.resized.connect(_layout.bind(view))
 	_layout(view)
-	_add_palette()
 	_highlight.texture = RIBBON
 	_highlight.region_rect = Rect2(20, 224, 2140, 254)
-	_highlight.modulate_color = Color(1.85, 1.7, 1.7)
 	_sound.process_mode = Node.PROCESS_MODE_ALWAYS
 	_leaves.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_sound)
@@ -70,18 +67,6 @@ func open(settings_path: String, has_profile: bool, readable: bool) -> void:
 		_leaves.play()
 		create_tween().tween_property(_leaves, "volume_db", -15.0, 1.1)
 	_home()
-
-
-func _add_palette() -> void:
-	# 只處理這層的插畫和選單，後面的選角、轉場與遊戲 HUD 仍用原本色彩。
-	var palette := ShaderMaterial.new()
-	palette.shader = preload("res://shaders/title_palette.gdshader")
-	palette.set_shader_parameter("palette", PackedColorArray([INK, INDIGO, LAVENDER, CORAL, GOLD]))
-	var overlay := ColorRect.new()
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	overlay.material = palette
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(overlay)
 
 
 func _layout(view: Control) -> void:

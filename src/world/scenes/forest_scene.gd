@@ -110,6 +110,10 @@ func can_grow(p: Vector2) -> bool:
 	return super.can_grow(p)
 
 
+func placement_steps() -> Array[Callable]:
+	return [populate, _river, _trees, _understory, _shrine]
+
+
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	var snowy := season == "winter"
@@ -143,6 +147,9 @@ func populate(w: GameWorld) -> void:
 	for gm in [WEST_GLADE + Vector2(-2.2, -2.6), WEST_GLADE + Vector2(2.8, 1.2), Vector2(-34.0, 6.5), Vector2(-31.0, -10.5)]:
 		w.place(SetPieces.mushrooms(int(gm.x * 9.0 + gm.y * 5.0) + 400, true), gm)
 
+
+func _river(w: GameWorld) -> void:
+	var snowy := season == "winter"
 	# --- 河道、雙橋與瀑布（維持既有河床矩形契約） ---
 	w.place(PropBuilder.lamp_post(false), Vector2(12, -5.7))
 	w.add_child(SetPieces.water_fill(Rect2(-16, -48, 28, 96), -0.4, Vector2(0.15, 0.9), Color("#123038"), Color("#2a5c60"), true))
@@ -154,6 +161,8 @@ func populate(w: GameWorld) -> void:
 	for p in [Vector2(-2.6, -3.5), Vector2(-1.2, 4.0), Vector2(1.6, 11.0), Vector2(-9.4, -18.0), Vector2(-5.5, -10.5), Vector2(5.2, 18.5)]:
 		w.place(PropBuilder.rock(int(p.x * 7.0 + p.y * 13.0) + 99, 1.2), p, 0.0, -0.5)
 
+
+func _trees(w: GameWorld) -> void:
 	# --- 全區森林與植被分布（覆蓋擴大後的 88×50 範圍） ---
 	var spots: Array[Vector2] = []
 	var tries := 0
@@ -180,6 +189,10 @@ func populate(w: GameWorld) -> void:
 		# 河邊和回村路先開花，林地深處保留嫩綠樹冠。
 		var blossom := absf(p.x) < 10 or p.distance_to(SHRINE) < 11 or (p.x < 28 and spots.size() % 3 == 0)
 		season_tree(w, p, w.rng.randf_range(0.95, 1.45), tints[spots.size() % tints.size()], blossom)
+
+
+func _understory(w: GameWorld) -> void:
+	var snowy := season == "winter"
 	# 保留整片森林的抽樣結果，把遮住古石環的針葉樹移到環後。
 	var by_arch: Array[Node3D] = []
 	w.scatter(22, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, p: Vector2) -> Node3D:
@@ -200,6 +213,9 @@ func populate(w: GameWorld) -> void:
 	w.scatter(34, Rect2(-44, -24, 88, 48), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
 		return SetPieces.mushrooms(rng.randi(), rng.randf() < 0.38))
 
+
+func _shrine(w: GameWorld) -> void:
+	var snowy := season == "winter"
 	for bank: Vector2 in [Vector2(-5.4, 3.2), Vector2(-6.7, -4.4), Vector2(1.1, -5.8), Vector2(7.5, 16.2), Vector2(9.6, 18.3)]:
 		if snowy:
 			w.place(SetPieces.snow_mound(int(bank.x * 77), 0.8), bank)

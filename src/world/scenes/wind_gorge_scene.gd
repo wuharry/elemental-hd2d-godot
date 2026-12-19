@@ -29,7 +29,7 @@ func populate(w: GameWorld) -> void:
 	super.populate(w)
 	var snow := season == "winter"
 	TownPieces.street_gate(w, "go_dye_quay", 90, Color("#3d779a"), true)
-	w.place(SetPieces.root_door(), Vector2(22.65, 0), -66)
+	w.place(SetPieces.root_door(true), Vector2(22.65, 0), -66)
 	w.add_child(SetPieces.water_fill(Rect2(-5, -40, 10, 80), LEVEL, Vector2(0, 0.85), Color("#16244a"), Color("#318693")))
 	w.place(SetPieces.rope_bridge(10.6, 4, snow), Vector2.ZERO)
 	w.place(SetPieces.plank_bridge(10.6, 2, snow), Vector2(0, -10))
@@ -64,7 +64,8 @@ func populate(w: GameWorld) -> void:
 	for i in 5:
 		w.place(SetPieces.mushrooms(17 + i, true), Vector2(14.8 + i * 1.7, -3.95 - 0.6 * sin(i)))
 		w.place(SetPieces.basalt_needle(i, 4.8 + sin(i), 3.6, snow), Vector2(23.8, -6 - i * 2.5))
-	w.place(SetPieces.basalt_needle(21, 4.15, 3.9, snow), Vector2(25, -2.2))
-	w.place(SetPieces.basalt_needle(23, 2.7, 3.8, snow), Vector2(25.6, 0.78))
+	# 花門外的岩柱夾住土路，中央仍看得見延伸進根窟的路面。
+	w.place(SetPieces.basalt_needle(21, 4.15, 3.9, snow), Vector2(25, -4.2))
+	w.place(SetPieces.basalt_needle(23, 2.7, 3.8, snow), Vector2(25.6, 3.9))
 	w.place(SetPieces.basalt_needle(24, 5.9, 4.8, snow), Vector2(28.1, -3.6))
 	w.place(SetPieces.lantern_root(-1, 1.13, 12), Vector2(24.4, -3.6))

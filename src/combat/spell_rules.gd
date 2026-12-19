@@ -8,7 +8,7 @@ const ORDINARY_PREFIX := "ordinary:"
 const PROTOTYPE := {"damage_per_token": 12.0, "radius": 0.55, "duration": 4.0}
 const NAMED := {
 	"rain": {"name": "降雨", "recipe": [Elements.Type.MIST, Elements.Type.WATER, Elements.Type.WATER],
-		"kind": "rain", "damage": 0.0, "range": 0.0, "radius": 10.0, "duration": 10.0},
+		"kind": "rain", "damage": 0.0, "range": 0.0, "radius": 10.0, "duration": 30.0},
 }
 
 # 從施法者量到首次命中或落點。作用半徑、導電雙圈和召喚物自身的索敵距離獨立。

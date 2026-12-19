@@ -2,6 +2,8 @@ extends SceneTree
 ## 從市集繞進風峽再折返，經廣場、瀑谷、森林與祭壇回村。逐季檢查天氣、碰撞及訓練狀態。
 ## godot --headless --path . --script res://tests/river_seasons_test.gd
 
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
+
 var main: Node
 var passed := 0
 var failed := 0
@@ -22,17 +24,10 @@ func _check(ok: bool, label: String) -> void:
 func _cross(target: String, action := "") -> bool:
 	var key := "go_" + target if action.is_empty() else action
 	var def: SceneDef = main.world.def
-	if not def.interactions.has(key):
-		_check(false, def.id + " 缺少 " + key)
-		return false
-	var gate: Vector2 = def.interactions[key]
-	main.player.position = Vector3(gate.x, 0, gate.y)
-	main._update_interaction()
-	main.interact()
-	if not action.is_empty():
-		await create_timer(main.GATE_CHARGE_SECONDS + 0.15).timeout
-	_check(main.world.def.id == target, def.id + " → " + target)
-	return main.world.def.id == target
+	var error := await AdventureRoute.cross_exit(main, key)
+	var arrived: bool = error.is_empty() and main.world.def.id == target
+	_check(arrived, "%s → %s %s" % [def.id, target, error])
+	return arrived
 
 
 func _collisions(world: GameWorld) -> Array[String]:

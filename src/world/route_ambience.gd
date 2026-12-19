@@ -29,6 +29,7 @@ const SEASON := {
 	"winter": {"birds": 0.16, "leaves": 0.09, "crickets": 0.0, "wind": 0.32},
 }
 const BIRD_ACTIVITY := {"morning": 1.0, "day": 0.78, "dusk": 0.35, "night": 0.0}
+const CRICKET_ACTIVITY := {"morning": 0.0, "day": 0.0, "dusk": 0.46, "night": 1.0}
 const SHRINE_GATE := {"birds": 0.85, "leaves": 0.78, "water": 0.18}
 const FALLS_GATE := {"birds": 0.63, "leaves": 0.86, "water": 0.34, "roar": 0.36}
 const MARKET_GATE := {"water": 0.55}
@@ -131,7 +132,7 @@ func _levels(scene: SceneDef, at: Vector2, sky: TimeOfDay = null) -> Dictionary:
 				_gate(mix, at, scene.interactions.go_sunken_crypt, CRYPT_GATE)
 		"sewer":
 			_gate(mix, at, scene.interactions.go_root_hollow, SEWER_GATE, 7.5)
-	if scene.id in ["village", "forest", "falls"]:
+	if scene.supports_seasons and (sky or not mix.is_empty()):
 		_apply_weather(mix, scene.season, sky)
 	return mix
 
@@ -144,18 +145,24 @@ func _river_distance(at: Vector2) -> float:
 	return distance
 
 
-## 使用畫面實際的雨雪強度，天氣漸變途中也同步。雨雪分流由 TimeOfDay 負責。
+## 自然時鐘下沿用天空的混合進度。手動驗收仍可直接聽各時段的音量。
+func _activity(levels: Dictionary, sky: TimeOfDay) -> float:
+	if sky and sky.cycle_active:
+		return lerpf(levels[sky.cycle_from], levels[sky.cycle_to], sky.cycle_weight)
+	return levels[sky.current if sky else "day"]
+
+
+## 四季區共用實際雨雪強度。保留橋頭與山口的風，鳥蟲只出現在有林葉聲的地方。
 func _apply_weather(mix: Dictionary, season: String, sky: TimeOfDay) -> void:
 	var profile: Dictionary = SEASON[season]
-	var time := sky.current if sky else "day"
 	var rain := sky.rain_intensity if sky else 0.0
 	var snow := sky.snow_intensity if sky else 0.0
-	var calm := 1.0 - maxf(rain, snow)
-	var evening := 1.0 if time == "night" else (0.46 if time == "dusk" else 0.0)
-	mix.crickets = mix.leaves * profile.crickets * evening * calm
-	mix.birds *= profile.birds * BIRD_ACTIVITY[time] * calm
-	mix.leaves *= profile.leaves * (1.0 - 0.48 * rain)
-	mix.wind = profile.wind + snow * 0.32
+	if mix.has("leaves"):
+		var calm := 1.0 - maxf(rain, snow)
+		mix.crickets = mix.leaves * profile.crickets * _activity(CRICKET_ACTIVITY, sky) * calm
+		mix.birds *= profile.birds * _activity(BIRD_ACTIVITY, sky) * calm
+		mix.leaves *= profile.leaves * (1.0 - 0.48 * rain)
+	mix.wind = maxf(mix.get("wind", 0.0), profile.wind + snow * 0.32)
 	mix.rain = rain
 	if mix.has("roar"):
 		mix.roar *= 1.0 + rain * 0.12 - snow * 0.2

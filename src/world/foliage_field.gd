@@ -9,11 +9,14 @@ const CARD_MARGIN := 0.6
 
 
 static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
-	var root := Node3D.new()
+	return instantiate_tiles(def, sample(def, extra_flower_spots))
+
+
+## 只計算資料，不建算繪物件。保留草、花和房屋花槽原本的種植順序及亂數序列。
+static func sample(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Array:
 	var GRASS_COUNT: int = def.grass_count
 	var FLOWER_COUNT: int = def.flower_count
 	var tints: Array = def.grass_tints
-	var mesh := _cross_mesh(0.5, 0.5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261117
 	var area := AREA
@@ -42,7 +45,7 @@ static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
 		c = c.lerp(tints[2], _patch(p, 0.05, 9.7) * 0.3)
 		grass_col.append(c * rng.randf_range(0.88, 1.06))
 		grass_var.append(float(rng.randi() % 2))
-	_add_tiles(root, mesh, def.grass_atlas, 2.0, grass_xf, grass_col, grass_var, 0.11)
+	var grass := _tiles(grass_xf, grass_col, grass_var)
 
 	# --- 花：成片出現，而不是平均撒 ---
 	var flower_xf: Array[Transform3D] = []
@@ -69,7 +72,14 @@ static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
 		flower_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), spot))
 		flower_col.append(Color.WHITE)
 		flower_var.append(float(rng.randi() % 4))
-	_add_tiles(root, mesh, def.flower_atlas, 4.0, flower_xf, flower_col, flower_var, 0.08)
+	return [grass, _tiles(flower_xf, flower_col, flower_var)]
+
+
+static func instantiate_tiles(def: SceneDef, tiles: Array) -> Node3D:
+	var root := Node3D.new()
+	var mesh := _cross_mesh(0.5, 0.5)
+	_add_tiles(root, mesh, def.grass_atlas, 2.0, tiles[0], 0.11)
+	_add_tiles(root, mesh, def.flower_atlas, 4.0, tiles[1], 0.08)
 	return root
 
 
@@ -86,8 +96,7 @@ static func _patch(p: Vector2, freq: float, offset: float) -> float:
 	return clampf(v / 3.8 + 0.5, 0.0, 1.0)
 
 
-static func _add_tiles(parent: Node3D, mesh: Mesh, atlas: String, cols: float, xfs: Array[Transform3D],
-		colors: Array[Color], variants: Array[float], wind: float) -> void:
+static func _tiles(xfs: Array[Transform3D], colors: Array[Color], variants: Array[float]) -> Array:
 	var tiles := {}
 	for i in xfs.size():
 		var at := xfs[i].origin
@@ -96,27 +105,40 @@ static func _add_tiles(parent: Node3D, mesh: Mesh, atlas: String, cols: float, x
 			tiles[cell] = []
 		tiles[cell].append(i)
 
+	# MultiMesh 每筆為 3 × 4 列優先矩陣、RGBA 和四個自訂欄位，整塊一次上傳。
+	var result := []
+	for indices: Array in tiles.values():
+		var bounds := AABB(xfs[indices[0]].origin, Vector3.ZERO)
+		var buffer := PackedFloat32Array()
+		for i: int in indices:
+			var xf := xfs[i]
+			var p := xf.origin
+			var c := colors[i]
+			bounds = bounds.expand(p)
+			buffer.append_array(PackedFloat32Array([
+				xf.basis.x.x, 0, xf.basis.z.x, p.x, 0, 1, 0, p.y, xf.basis.x.z, 0, xf.basis.z.z, p.z,
+				c.r, c.g, c.b, c.a, variants[i], 0, 0, 0]))
+		result.append([bounds.grow(CARD_MARGIN), buffer])
+	return result
+
+
+static func _add_tiles(parent: Node3D, mesh: Mesh, atlas: String, cols: float, tiles: Array, wind: float) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/foliage_card.gdshader")
 	mat.set_shader_parameter("atlas", Mats.tex(atlas))
 	mat.set_shader_parameter("cols", cols)
 	mat.set_shader_parameter("wind", wind)
-	for indices: Array in tiles.values():
+	for tile: Array in tiles:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = mesh
-		mm.instance_count = indices.size()
-		var bounds := AABB(xfs[indices[0]].origin, Vector3.ZERO)
-		for j in indices.size():
-			var i: int = indices[j]
-			mm.set_instance_transform(j, xfs[i])
-			mm.set_instance_color(j, colors[i])
-			mm.set_instance_custom_data(j, Color(variants[i], 0, 0, 0))
-			bounds = bounds.expand(xfs[i].origin)
+		var buffer: PackedFloat32Array = tile[1]
+		mm.instance_count = buffer.size() / 20
+		mm.buffer = buffer
 		# 保留交叉面片的高度與最強雨風位移，避免格子邊緣的花草跳出畫面。
-		mm.custom_aabb = bounds.grow(CARD_MARGIN)
+		mm.custom_aabb = tile[0]
 
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = mm

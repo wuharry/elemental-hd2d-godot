@@ -1,5 +1,8 @@
 extends SceneTree
 ## 用實際互動資料量路程，再從機關前沿路走，鍵盤與觸控各走一趟。
+
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
+
 var passed := 0
 var failed := 0
 var main: Node
@@ -157,10 +160,10 @@ func _cross(target: String, touch: bool) -> void:
 		return
 	_use(touch)
 	_check(main._gate_charging and paused and not main.hud.visible, origin + " 進入過場並凍結戰鬥")
-	var timeout := create_timer(5.0)
+	var deadline := Time.get_ticks_msec() + AdventureRoute.TRANSITION_TIMEOUT_MS
 	var altitude := {}
 	var on_platform := true
-	while main._gate_charging and timeout.time_left > 0:
+	while main._gate_charging and Time.get_ticks_msec() < deadline:
 		var id: String = main.world.def.id
 		if not altitude.has(id):
 			main.interact()
@@ -259,7 +262,7 @@ func _archstones() -> void:
 
 	# 由戰區界碑傳回主殿
 	_use(true)
-	await create_timer(main.GATE_CHARGE_SECONDS + 0.2).timeout
+	await AdventureRoute.wait_for_transition(main)
 	await _frames(4)
 	_check(main.world.def.id == "astral_nexus" and main._nearest_interaction() == ""
 		and main.world.def.interactions.has("warp_arch_belfry"),
@@ -268,7 +271,7 @@ func _archstones() -> void:
 	# 由主殿霜藍拱心碑傳回霜鐘斷崖
 	await _walk(main.world.def.interactions["warp_arch_belfry"])
 	_use(false)
-	await create_timer(main.GATE_CHARGE_SECONDS + 0.2).timeout
+	await AdventureRoute.wait_for_transition(main)
 	await _frames(4)
 	_check(main.world.def.id == "frost_belfry" and main._nearest_interaction() == "",
 		"由主殿拱心碑傳送回霜鐘斷崖界碑前且不連環觸發")

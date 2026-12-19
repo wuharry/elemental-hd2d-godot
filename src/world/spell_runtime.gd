@@ -6,6 +6,7 @@ extends Node3D
 signal feedback(message: String)
 signal impact(strength: float)
 signal noise_emitted(at: Vector3, radius: float)
+signal rain_requested
 
 var sounds := preload("res://src/world/mage_audio.gd").new()
 var _next_hit_kick := 0.0
@@ -645,7 +646,11 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			return
 		var changed_weather := time_of_day.weather != "rain"
 		sounds.release(spell, origin)
-		time_of_day.set_weather("rain")
+		# 遊戲由跨區時鐘接手。單獨執行的訓練場仍可使用獨立光影節點。
+		if rain_requested.has_connections():
+			rain_requested.emit()
+		else:
+			time_of_day.set_weather("rain")
 		if changed_weather:
 			_credit(context)
 		fx.cast_circle(Elements.Type.WATER, player.global_position)
@@ -700,7 +705,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(time_of_day):
 		return
 	_clock += delta
-	var rain := _def.outer_ground and time_of_day.rain_intensity > 0.15
+	# 放晴後仍有雨絲淡出與濕地反光，但不再累計雨淋時間。
+	var rain := _def.outer_ground and time_of_day.weather == "rain" and time_of_day.rain_intensity > 0.15
 	player.combat_state.is_concealed = is_in_mist(player.global_position)
 	if rain:
 		player.combat_state.rain_exposure(delta)

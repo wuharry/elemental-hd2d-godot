@@ -24,6 +24,8 @@ var player_start := Vector3.ZERO
 var interactions: Dictionary = {}
 ## 狹窄入口可指定沿路往場內的方向，其他入口預設朝出生點。
 var entry_directions: Dictionary[String, Vector2] = {}
+## 崖壁、洞口等邊界早於矩形外框的地方，指定實際門檻。interactions 保留造景和回程站位。
+var walk_thresholds: Dictionary[String, Vector2] = {}
 ## 捷徑的門檻（面朝 +Z），互動與落地在門外。吊籠井下挖，仍保留防墜碰撞。
 var shortcut_id := ""
 var threshold := Vector2.ZERO
@@ -78,6 +80,33 @@ var outer_ground := true
 ## 會動的東西的開關與數量（BLUEPRINT A10：每個場景至少要有四種）。
 var ambient := {"dust": true, "fireflies": true, "clouds": true, "birds": 5, "snow": false}
 ## 場景的光影微調以 id 對應 TimeOfDay.PRESETS.scene_overrides，不在這裡另放數值。
+
+
+## 一般路口和橋直接走過去。井梯、職業結界、符文門及已開通的機關仍由玩家操作。
+func is_walk_exit(action: String) -> bool:
+	if not action.begins_with("go_") or not interactions.has(action):
+		return false
+	var target := action.trim_prefix("go_")
+	return target != shortcut_target and id not in ["workshop", "shadow_court", "ash_foundry"] \
+		and target not in ["workshop", "shadow_court", "ash_foundry"] \
+		and not (id == "village" and target == "sewer" or id == "sewer" and target == "village")
+
+
+func exit_normal(action: String) -> Vector2:
+	if walk_thresholds.has(action):
+		return -entry_directions[action].normalized()
+	var gate: Vector2 = interactions[action]
+	var gap := play_half - gate.abs()
+	return Vector2(signf(gate.x), 0) if gap.x < gap.y else Vector2(0, signf(gate.y))
+
+
+func exit_point(action: String) -> Vector2:
+	if walk_thresholds.has(action):
+		return walk_thresholds[action]
+	var gate: Vector2 = interactions[action]
+	var normal := exit_normal(action)
+	# 留下角色碰撞半徑與一步的餘量，避免必須頂著邊界才會觸發。
+	return gate + normal * (play_half.dot(normal.abs()) - 0.65 - gate.dot(normal))
 
 
 func define_shortcut(key: String, edge: Vector2, inward := Vector2.DOWN) -> void:
@@ -136,7 +165,7 @@ func is_void(p: Vector2) -> bool:
 	return shaft.has_point(p) or (river_side != 0 and absf(p.y - river_center()) < 4.0)
 
 
-## 南北兩岸共用八公尺寬河道。場景分界在橋心，兩端各多留一公尺供互動。
+## 南北兩岸共用八公尺寬河道。走過橋心後，在可走邊界前換區。
 var river_side := 0
 
 
@@ -155,11 +184,81 @@ func populate(_world: GameWorld) -> void:
 	pass
 
 
-## 到最近一條路中心線的距離，以及那條路的寬度。回傳 Vector2(距離, 寬度)。
-func path_info(p: Vector2) -> Vector2:
+## 大場景可按原本的擺放順序切段，預載時才分到不同幀。
+func placement_steps() -> Array[Callable]:
+	return [populate]
+
+
+## 地面遮罩和花草會取樣數十萬次。格子只篩掉範圍外的物件，格內仍用原座標算精確距離。
+class TerrainCell:
+	var roads: Array[Dictionary] = []
+	var soil: Array[Dictionary] = []
+	var buildings: Array[Dictionary] = []
+
+
+const CELL_SIZE := 4.0
+const DIRT_REACH := 1.3
+const HOUSE_MARGIN := 0.4
+var _terrain: Dictionary[Vector2i, TerrainCell] = {}
+var _terrain_ready := false
+var _sample_pos := Vector2.INF
+var _sample_cell: TerrainCell
+var _sample_path := 0.0
+var _sample_dirt := 0.0
+
+
+## 路徑、裸土與房屋定案後建立。重新編排這三份資料時也要重建。
+func prepare_terrain() -> void:
+	_terrain.clear()
+	_sample_pos = Vector2.INF
+	for path: Dictionary in paths:
+		var pts: Array = path["pts"]
+		var width: float = path["width"]
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var segment := {"pts": [a, b], "width": width}
+			for cell in _cells_in(Rect2(a, b - a).abs().grow(width * 0.5 + DIRT_REACH)):
+				cell.roads.append(segment)
+	for spot: Dictionary in dirt_spots:
+		_index_soil(spot["c"], spot["r"] - 0.8, spot["r"] + 0.4)
+	for h: Dictionary in houses:
+		var c: Vector2 = h["pos"]
+		var half := Vector2(h["w"] * 0.5 + HOUSE_MARGIN + 0.2, h["d"] * 0.5 + HOUSE_MARGIN + 0.2)
+		for cell in _cells_in(Rect2(c, Vector2.ZERO).grow(half.length())):
+			cell.buildings.append(h)
+		if not h.get("shed", false):
+			var door := c + Vector2(0, h["d"] * 0.5 + 0.9).rotated(-deg_to_rad(h["rot"]))
+			_index_soil(door, 0.5, 1.6)
+	_terrain_ready = true
+
+
+func _index_soil(center: Vector2, inner: float, outer: float) -> void:
+	var spot := {"c": center, "inner": inner, "outer": outer}
+	for cell in _cells_in(Rect2(center, Vector2.ZERO).grow(outer)):
+		cell.soil.append(spot)
+
+
+func _cells_in(bounds: Rect2) -> Array[TerrainCell]:
+	var cells: Array[TerrainCell] = []
+	# 粗篩保留 1 mm 餘裕，避免向量運算捨入後略過剛好貼在格線上的邊緣。
+	bounds = bounds.grow(0.001)
+	var start := Vector2i((bounds.position / CELL_SIZE).floor())
+	var end := Vector2i((bounds.end / CELL_SIZE).floor())
+	for y in range(start.y, end.y + 1):
+		for x in range(start.x, end.x + 1):
+			var key := Vector2i(x, y)
+			if not _terrain.has(key):
+				_terrain[key] = TerrainCell.new()
+			cells.append(_terrain[key])
+	return cells
+
+
+## 到最近一條路中心線的距離，以及那條路的寬度。遠離道路的樹木擺放仍需全圖最近距離。
+func path_info(p: Vector2, roads: Array = paths) -> Vector2:
 	var best := 1e9
 	var best_w := 2.0
-	for path in paths:
+	for path: Dictionary in roads:
 		var pts: Array = path["pts"]
 		var w: float = path["width"]
 		for i in pts.size() - 1:
@@ -174,29 +273,36 @@ func path_info(p: Vector2) -> Vector2:
 	return Vector2(best + best_w * 0.5, best_w)
 
 
+## 遮罩的紅綠兩層、草的生長資格與密度都會連續查同一點。每個 SceneDef 只留上一次取樣。
+func _sample_ground(p: Vector2) -> void:
+	if not _terrain_ready:
+		prepare_terrain()
+	_sample_pos = p
+	_sample_cell = _terrain.get(Vector2i((p / CELL_SIZE).floor()))
+	_sample_path = 0.0
+	_sample_dirt = 0.0
+	if not _sample_cell:
+		return
+	if not _sample_cell.roads.is_empty():
+		var info := path_info(p, _sample_cell.roads)
+		_sample_path = 1.0 - smoothstep(info.y * 0.5 - 0.5, info.y * 0.5 + 0.5, info.x)
+		_sample_dirt = 1.0 - smoothstep(info.y * 0.5 + 0.2, info.y * 0.5 + DIRT_REACH, info.x)
+	for spot in _sample_cell.soil:
+		_sample_dirt = maxf(_sample_dirt, 1.0 - smoothstep(spot["inner"], spot["outer"], p.distance_to(spot["c"])))
+
+
 ## 路面覆蓋率 0..1（1 = 路中央）。
 func path_at(p: Vector2) -> float:
-	if paths.is_empty():
-		return 0.0
-	var info := path_info(p)
-	return 1.0 - smoothstep(info.y * 0.5 - 0.5, info.y * 0.5 + 0.5, info.x)
+	if _sample_pos != p:
+		_sample_ground(p)
+	return _sample_path
 
 
 ## 裸土覆蓋率 0..1：路的兩側 + 裸土圓 + 每間屋子門口。
 func dirt_at(p: Vector2) -> float:
-	var v := 0.0
-	if not paths.is_empty():
-		var info := path_info(p)
-		v = 1.0 - smoothstep(info.y * 0.5 + 0.2, info.y * 0.5 + 1.3, info.x)
-	for spot in dirt_spots:
-		var d: float = p.distance_to(spot["c"])
-		v = maxf(v, 1.0 - smoothstep(spot["r"] - 0.8, spot["r"] + 0.4, d))
-	for h in houses:
-		if h.get("shed", false):
-			continue
-		var door: Vector2 = h["pos"] + Vector2(0, h["d"] * 0.5 + 0.9).rotated(-deg_to_rad(h["rot"]))
-		v = maxf(v, 1.0 - smoothstep(0.5, 1.6, p.distance_to(door)))
-	return v
+	if _sample_pos != p:
+		_sample_ground(p)
+	return _sample_dirt
 
 
 func in_pond(p: Vector2, margin: float = 0.0) -> bool:
@@ -206,8 +312,17 @@ func in_pond(p: Vector2, margin: float = 0.0) -> bool:
 	return false
 
 
-func in_house(p: Vector2, margin: float = 0.4) -> bool:
-	for h in houses:
+func in_house(p: Vector2, margin: float = HOUSE_MARGIN) -> bool:
+	if houses.is_empty():
+		return false
+	var candidates := houses
+	if margin <= HOUSE_MARGIN:
+		if _sample_pos != p:
+			_sample_ground(p)
+		if not _sample_cell:
+			return false
+		candidates = _sample_cell.buildings
+	for h: Dictionary in candidates:
 		var c: Vector2 = h["pos"]
 		var half := Vector2(h["w"] * 0.5 + margin + 0.2, h["d"] * 0.5 + margin + 0.2)
 		var local := (p - c).rotated(deg_to_rad(h["rot"]))

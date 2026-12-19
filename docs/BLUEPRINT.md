@@ -48,7 +48,8 @@ main.tscn ── src/main.gd（組裝根：只負責把下面的東西接起來�
    │    ├─ FoliageField    花草 MultiMesh + 風 shader
    │    └─ AmbientLife     落葉、蝴蝶、鳥、煙、塵埃、螢火蟲、雲影
    │    完成組裝後由 MeshBatcher 合併可安全合併的靜態網格，保留碰撞與動態子樹
-   ├─ TimeOfDay      src/world/time_of_day.gd      四個時段與過場
+   ├─ WorldClock     src/world/world_clock.gd      全區共用的遊玩時間、季節、自然天氣與《降雨》倒數
+   ├─ TimeOfDay      src/world/time_of_day.gd      按時刻連續混合光影、雨雪與濕地，保留手動驗收
    ├─ Player         src/player/player.gd          移動、像素角色、元素佇列與周身的元素小靈
    ├─ CameraRig      src/player/camera_rig.gd      跟隨 + 景深對焦
    └─ Hud            src/ui/hud.gd                 元素配裝、雙搖桿、四元素圖示鍵、融合鍵
@@ -103,7 +104,7 @@ godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫�
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
-godot --headless --path . --script res://tests/river_route_test.gd # 十六區出口、橋心與地圖邊界，含開通後的四個端點
+godot --headless --path . --script res://tests/river_route_test.gd # 二十區出口、橋心與地圖邊界，含開通後的捷徑端點
 godot --headless --path . --script res://tests/route_ambience_test.gd # 兩條環線的循環、遠近、過門、四季與雨雪
 godot --headless --path . --script res://tools/record_route_ambience.gd # 輸出 test_output/route_ambience.wav，從市集一路試聽到村井
 godot --headless --path . --script res://tools/record_route_ambience.gd -- --seasons # 輸出 test_output/season_ambience.wav，村莊、森林與瀑谷四季
@@ -113,6 +114,11 @@ godot --headless --path . --script res://tests/mesh_batch_test.gd # 合併前後
 godot --headless --path . --script res://tests/water_reflection_test.gd # 水底、反射覆蓋及日夜／場景切換
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd # 村莊四季、雨天濕地與角色 3D 光照
 godot --headless --path . --script res://tests/season_weather_lighting_test.gd -- --dev # 驗收快捷鍵與截圖鎖定
+godot --headless --path . --script res://tests/world_clock_test.gd # 48 分鐘日夜、跨年、天氣序列、存讀檔
+godot --headless --path . --script res://tests/world_cycle_integration_test.gd # 暫停、跨橋、交戰換季、法術覆蓋
+godot --headless --path . --script res://tests/natural_light_test.gd # 日照、燈光、雨勢與地表變乾
+godot --headless --path . --script res://tests/season_ambience_test.gd # 季末景物與日夜雨雪聲
+godot --path . --script res://tools/capture_cycle.gd # 同一局的八張實窗截圖與環境錄音 test_output/cycle_mix.wav
 godot --headless --path . --script res://tests/river_seasons_test.gd -- --dev # 跨區換季時檢查天象鈕同步
 bash tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
 godot --path . --script res://tools/benchmark.gd                # 固定路線效能基準（視窗要在前景；BENCH_LABEL／BENCH_COMPARE／BENCH_OFF 見檔頭）

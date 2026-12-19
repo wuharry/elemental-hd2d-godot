@@ -7,10 +7,21 @@ const CELL := 1.0
 const THICKNESS := 8.0
 
 
-static func build(def: SceneDef) -> Node3D:
-	var root := Node3D.new()
-	var mat := _material(def)
+static func steps(root: Node3D, def: SceneDef, mat: ShaderMaterial) -> Array[Callable]:
+	var plan: Array[Callable] = [_floor.bind(root, def, mat), _perimeter.bind(root, def), _void_colliders.bind(root, def)]
+	match def.backdrop.get("kind", "none"):
+		"terraces":
+			# 每層接續同一顆亂數種子，分幀不改樹形及位置。
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 777
+			for layer in 3:
+				plan.append(_terrace.bind(root, def, rng, layer))
+		"walls":
+			plan.append(_walls.bind(root, def))
+	return plan
 
+
+static func _floor(root: Node3D, def: SceneDef, mat: ShaderMaterial) -> void:
 	# --- 核心區：逐列找出「不是空洞」的連續區段，上下相同的區段合併成一塊 ---
 	var half := int(def.world_size * 0.5)
 	var open: Dictionary = {}   # "x0:x1" → 起始列 z
@@ -51,18 +62,9 @@ static func build(def: SceneDef) -> Node3D:
 	shape.shape = WorldBoundaryShape3D.new()
 	floor_body.add_child(shape)
 	root.add_child(floor_body)
-	_perimeter(root, def)
-	_void_colliders(root, def)
-
-	match def.backdrop.get("kind", "none"):
-		"terraces":
-			_terraces(root, def)
-		"walls":
-			_walls(root, def)
-	return root
 
 
-static func _material(def: SceneDef) -> ShaderMaterial:
+static func material(def: SceneDef) -> ShaderMaterial:
 	var g: Dictionary = def.ground
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/ground.gdshader")
@@ -71,7 +73,6 @@ static func _material(def: SceneDef) -> ShaderMaterial:
 		mat.set_shader_parameter(layer + "_tex", Mats.tex(name))
 		mat.set_shader_parameter(layer + "_n", Mats.normal_or_flat(name))
 		mat.set_shader_parameter(layer + "_tint", g[layer + "_tint"])
-	mat.set_shader_parameter("mask_tex", _mask(def))
 	mat.set_shader_parameter("world_size", def.world_size)
 	mat.set_shader_parameter("texel_scale", Mats.TEXEL_SCALE)
 	mat.set_shader_parameter("path_roughness", g.get("path_roughness", 0.78))
@@ -116,24 +117,22 @@ static func _void_colliders(root: Node3D, def: SceneDef) -> void:
 
 
 ## 路徑遮罩：R = 路面、G = 裸土。核心區擴大時同步拉高解析度，維持約 2.7–3.0 px／公尺。
-static func _mask(def: SceneDef) -> ImageTexture:
+static func mask_image(def: SceneDef) -> Image:
 	var res := 384 if def.world_size > 100.0 else 256
 	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
 	for y in res:
 		for x in res:
 			var p := Vector2((x + 0.5) / res - 0.5, (y + 0.5) / res - 0.5) * def.world_size
 			img.set_pixel(x, y, Color(def.path_at(p), def.dirt_at(p), 0.0))
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 ## 背景台地：畫面深處一層一層墊高，上面種針葉林，擋住地平線。
-static func _terraces(root: Node3D, def: SceneDef) -> void:
+static func _terrace(root: Node3D, def: SceneDef, rng: RandomNumberGenerator, layer: int) -> void:
 	var b: Dictionary = def.backdrop
 	var cliff := Mats.tri("stone_wall", b["cliff_tint"], 0.95, 1.5)
 	var top := Mats.tri(b["top"])
 	var snow: bool = b.get("snow", false)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 777
 	var z_push := maxf(0.0, def.play_half.y - 19.0) + (4.0 if def.river_side < 0 else 0.0)
 	var x_span := maxf(70.0, def.play_half.x + 42.0)
 	var steps := [
@@ -141,24 +140,24 @@ static func _terraces(root: Node3D, def: SceneDef) -> void:
 		{"z": -35.0 - z_push, "h": 4.5, "depth": 12.0},
 		{"z": -46.0 - z_push, "h": 8.0, "depth": 20.0},
 	]
-	for st in steps:
-		var z: float = st["z"]
-		var h: float = st["h"]
-		var depth: float = st["depth"]
-		# 分段錯開，邊緣才不會是一條直線
-		var x := -x_span
-		while x < x_span:
-			var seg := rng.randf_range(7.0, 14.0)
-			var zo := snappedf(rng.randf_range(-1.5, 1.5), 0.5)
-			var ho := snappedf(rng.randf_range(-0.5, 0.5), 0.25)
-			Build.box(root, Vector3(seg, h + ho, depth), Vector3(x + seg * 0.5, (h + ho) * 0.5, z + zo - depth * 0.5), cliff)
-			Build.box(root, Vector3(seg + 0.2, 0.3, depth + 0.2), Vector3(x + seg * 0.5, h + ho + 0.1, z + zo - depth * 0.5), top)
-			for i in int(seg * 0.5):
-				var tint: Color = (b["tree_tint_a"] as Color).lerp(b["tree_tint_b"], rng.randf())
-				var tree := TreeBuilder.conifer(rng.randi(), rng.randf_range(1.2, 1.9), tint, snow)
-				tree.position = Vector3(x + rng.randf() * seg, h + ho + 0.2, z + zo - rng.randf_range(1.0, depth - 1.0))
-				root.add_child(tree)
-			x += seg
+	var st: Dictionary = steps[layer]
+	var z: float = st["z"]
+	var h: float = st["h"]
+	var depth: float = st["depth"]
+	# 分段錯開，邊緣才不會是一條直線
+	var x := -x_span
+	while x < x_span:
+		var seg := rng.randf_range(7.0, 14.0)
+		var zo := snappedf(rng.randf_range(-1.5, 1.5), 0.5)
+		var ho := snappedf(rng.randf_range(-0.5, 0.5), 0.25)
+		Build.box(root, Vector3(seg, h + ho, depth), Vector3(x + seg * 0.5, (h + ho) * 0.5, z + zo - depth * 0.5), cliff)
+		Build.box(root, Vector3(seg + 0.2, 0.3, depth + 0.2), Vector3(x + seg * 0.5, h + ho + 0.1, z + zo - depth * 0.5), top)
+		for i in int(seg * 0.5):
+			var tint: Color = (b["tree_tint_a"] as Color).lerp(b["tree_tint_b"], rng.randf())
+			var tree := TreeBuilder.conifer(rng.randi(), rng.randf_range(1.2, 1.9), tint, snow)
+			tree.position = Vector3(x + rng.randf() * seg, h + ho + 0.2, z + zo - rng.randf_range(1.0, depth - 1.0))
+			root.add_child(tree)
+		x += seg
 
 
 ## 室內的牆：後牆與兩側牆，每隔一段有壁柱；鏡頭那一側不蓋牆。
@@ -170,11 +169,24 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 	var hx: float = def.play_half.x
 	var hz: float = def.play_half.y
 	var h: float = b.get("height", 9.0)
+	# 北門讓開牆腳與壁柱，靠鏡頭的東門連矮牆也留出缺口。
+	var north_doors: Array[Rect2] = []
+	var east_doors: Array[Rect2] = []
+	for action: String in def.interactions:
+		if not def.is_walk_exit(action):
+			continue
+		var gate := def.exit_point(action)
+		match def.exit_normal(action):
+			Vector2.UP:
+				north_doors.append(Rect2(gate.x - 2.0, -hz, 4.0, 1.0))
+			Vector2.RIGHT:
+				east_doors.append(Rect2(hx, gate.y - 1.5, 2.0, 3.0))
 	Build.box(root, Vector3(hx * 2.0 + 4.0, h, 2.0), Vector3(0, h * 0.5, -hz - 1.0), wall)
 	Build.box(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(-hx - 1.0, h * 0.5, 0), wall)
 	# 斜俯視時東牆在鏡頭前。通路貼著東岸的房間可把牆切低，仍由上半截投下陰影。
 	var east_h: float = b.get("east_height", h)
-	Build.box(root, Vector3(2.0, east_h, hz * 2.0 + 2.0), Vector3(hx + 1.0, east_h * 0.5, 0), wall)
+	for piece in Build.subtract_rects(Rect2(hx, -hz - 1.0, 2.0, hz * 2.0 + 2.0), east_doors):
+		Build.box(root, Vector3(2.0, east_h, piece.size.y), Vector3(hx + 1.0, east_h * 0.5, piece.get_center().y), wall)
 	if east_h < h:
 		var upper := Build.box(root, Vector3(2.0, h - east_h, hz * 2.0 + 2.0), Vector3(hx + 1.0, (east_h + h) * 0.5, 0), wall)
 		upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -182,13 +194,14 @@ static func _walls(root: Node3D, def: SceneDef) -> void:
 	for side: float in [-1.0, 1.0]:
 		Build.collider(root, Vector3(2.0, h, hz * 2.0 + 2.0), Vector3(side * (hx + 1.0), h * 0.5, 0))
 	# 牆腳與壁柱
-	Build.box(root, Vector3(hx * 2.0, 0.6, 0.4), Vector3(0, 0.3, -hz + 0.2), trim)
-	var x := -hx + 3.0
-	while x < hx:
+	for piece in Build.subtract_rects(Rect2(-hx, -hz, hx * 2.0, 0.4), north_doors):
+		Build.box(root, Vector3(piece.size.x, 0.6, 0.4), Vector3(piece.get_center().x, 0.3, -hz + 0.2), trim)
+	for x in range(-int(hx) + 3, int(hx), 6):
+		if north_doors.any(func(r: Rect2) -> bool: return absf(r.get_center().x - x) < 3.0):
+			continue
 		Build.box(root, Vector3(1.0, h, 0.6), Vector3(x, h * 0.5, -hz + 0.3), trim)
 		Build.box(root, Vector3(1.3, 0.5, 0.9), Vector3(x, 0.25, -hz + 0.45), trim)
 		Build.box(root, Vector3(1.3, 0.4, 0.9), Vector3(x, 4.4, -hz + 0.45), trim)
-		x += 6.0
 	# 只投影子的天花板：四塊圍出一個天窗
 	var hole: Rect2 = b.get("skylight", Rect2(-3, -6, 6, 5))
 	var top_y := h + 1.0
@@ -218,16 +231,19 @@ static func _perimeter(root: Node3D, def: SceneDef) -> void:
 		var tangent := Vector2(absf(normal.y), absf(normal.x))
 		var limit := int(tangent.dot(def.play_half))
 		var extent := def.play_half.dot(normal.abs())
+		# 只為真正通往外緣的道路和橋留缺口，崖壁內的洞門由各自的造景處理。
+		var openings: Array[int] = []
+		for action: String in def.interactions:
+			if not def.is_walk_exit(action) or def.exit_normal(action) != normal:
+				continue
+			var gate := def.exit_point(action)
+			if extent - normal.dot(gate) <= CELL:
+				openings.append(roundi(tangent.dot(gate)) - 2)
 		var i := -limit
 		while i < limit:
 			var reach := rng.randi_range(3, 7)
-			# 門後的路仍可看見，路盡頭用橫木標明互動處。
 			var crossing := false
-			for action: String in def.interactions:
-				var gate: Vector2 = def.interactions[action]
-				if extent - normal.dot(gate) > 3.6:
-					continue
-				var start := roundi(tangent.dot(gate)) - 2
+			for start in openings:
 				if i < start:
 					reach = mini(reach, start - i)
 				elif i < start + 4:
@@ -245,16 +261,12 @@ static func _perimeter(root: Node3D, def: SceneDef) -> void:
 				i += 1
 				continue
 			i += span
-			if crossing and not room:
-				var end := origin + tangent * (span * 0.5) + normal * 0.08
-				var rail := Vector3(end.x, 0.63, end.y)
-				var bar := Vector3(tangent.x * span + absf(normal.x) * 0.16, 0.18, tangent.y * span + absf(normal.y) * 0.16)
-				var wood := Mats.tri("planks", Color("#966540"))
-				Build.box(root, bar, rail, wood)
-				for side: float in [-1, 1]:
-					var foot := end + tangent * side * (span * 0.5 - 0.12)
-					Build.box(root, Vector3(0.22, 0.92, 0.22), Vector3(foot.x, 0.46, foot.y), wood)
-				Build.collider(root, bar, rail)
+			if crossing:
+				# 路面延伸過門。換區線後只留保護碰撞，避免翻滾或擊退使角色越界。
+				if not room or normal == Vector2.DOWN:
+					var end := origin + tangent * (span * 0.5) + normal * 0.08
+					var size := tangent * span + normal.abs() * 0.16
+					Build.collider(root, Vector3(size.x, 2.0, size.y), Vector3(end.x, 1.0, end.y))
 				continue
 			var low := normal.y > 0
 			var height := rng.randf_range(0.55, 0.82) if low else rng.randf_range(1.15, 2.35)

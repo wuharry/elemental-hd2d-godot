@@ -2,6 +2,8 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 --path . --script res://tests/job_menu_test.gd
 ## 正式遊戲只選一次，測試以獨立路徑重播選職業、舊版升級與失敗重試。
 
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
+
 var passed := 0
 var failed := 0
 var path := "user://job_test_%s.json" % OS.get_process_id()
@@ -149,6 +151,7 @@ func _check_sewer(main: Node, physical: bool) -> void:
 	main._place_player(main.world.def.interactions.go_sewer)
 	main._update_interaction()
 	_key(KEY_E)
+	await AdventureRoute.wait_for_transition(main)
 	await physics_frame
 	_check(main.world.def.id == "sewer" and main._nearby_action.is_empty(), "石井下到水道，不連鎖返回")
 	var def: SceneDef = main.world.def
@@ -168,6 +171,7 @@ func _check_sewer(main: Node, physical: bool) -> void:
 		_touch_at(main.hud._interact_widget.c)
 	else:
 		_key(KEY_E)
+	await AdventureRoute.wait_for_transition(main)
 	await process_frame
 	if physical:
 		_check(main.world.def.id == "shadow_court" and not court.is_open() and main._nearby_action.is_empty(), "先進庭院，不自動開交易")
@@ -224,6 +228,7 @@ func _check_sewer(main: Node, physical: bool) -> void:
 		await _check_tactics(main)
 		await _walk_to(main, main.world.def.interactions.go_sewer)
 		_key(KEY_E)
+		await AdventureRoute.wait_for_transition(main)
 		await physics_frame
 		_check(main.world.def.id == "sewer" and main._nearby_action.is_empty(), "返回銅閘外不連鎖進入")
 	else:
@@ -234,6 +239,7 @@ func _check_sewer(main: Node, physical: bool) -> void:
 	await _walk_to(main, Vector2(-6, 0.5))
 	await _walk_to(main, def.interactions.go_village)
 	_key(KEY_E)
+	await AdventureRoute.wait_for_transition(main)
 	await physics_frame
 	var at := Vector2(p.position.x, p.position.z)
 	_check(main.world.def.id == "village" and not main.world.def.in_pond(at, 0.35)
@@ -265,6 +271,7 @@ func _check_forest(main: Node, physical: bool) -> void:
 		_touch_at(main.hud._interact_widget.c)
 	else:
 		_key(KEY_E)
+	await AdventureRoute.wait_for_transition(main)
 	await process_frame
 	if physical:
 		main.switch_scene("workshop")
@@ -282,6 +289,7 @@ func _check_forest(main: Node, physical: bool) -> void:
 		_key(KEY_ESCAPE)
 		await _walk_to(main, main.world.def.interactions.go_forest)
 		_key(KEY_E)
+		await AdventureRoute.wait_for_transition(main)
 		await physics_frame
 		_check(main.world.def.id == "forest" and main._nearby_action.is_empty(), "返回古石環外不連鎖傳送")
 		def = main.world.def

@@ -4,6 +4,8 @@ extends SceneTree
 ## 加上 -- --dev 另驗開發工具。
 ## 只驗證「按了會發生對的事」；手感與畫面要實機看。
 
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
+
 var _failed := 0
 var _passed := 0
 var _casts := 0
@@ -54,13 +56,13 @@ func _tap(pos: Vector2) -> void:
 	await _frames(2)
 
 
-func _tap_portal(pos: Vector2, taps := 1) -> void:
+func _tap_portal(main: Node, pos: Vector2, taps := 1) -> void:
 	# 同一個遊戲更新內連點，驗證過場不會重入或誤開落點的祭壇。
 	for i in taps:
 		_touch(0, pos, true)
 		_touch(0, pos, false)
 		Input.flush_buffered_events()
-	await create_timer(0.4).timeout
+	await AdventureRoute.wait_for_transition(main)
 	await _frames(2)
 
 
@@ -313,7 +315,7 @@ func _run() -> void:
 	if portal.is_empty():
 		quit(1)
 		return
-	await _tap_portal(portal["c"], 2)
+	await _tap_portal(main, portal["c"], 2)
 	_check(main.world.def.id == "forest" and hud.get("_altar_element") == Elements.Type.EARTH
 		and player.loadout == Elements.LOADOUT,
 		"連點傳送門後抵達土祭壇，出戰鍵自動提示但不會自動換裝")
@@ -375,7 +377,7 @@ func _run() -> void:
 	if return_portal.is_empty():
 		quit(1)
 		return
-	await _tap_portal(return_portal["c"])
+	await _tap_portal(main, return_portal["c"])
 	_check(main.world.def.id == "village" and hud.get("_altar_element") == -1, "回程傳送門返回村莊並清除祭壇提示")
 	var arrival := Vector2(player.position.x, player.position.z)
 	var arrival_distance := arrival.distance_to(gate)

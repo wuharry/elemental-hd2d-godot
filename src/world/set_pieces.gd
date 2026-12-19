@@ -467,25 +467,24 @@ static func dais(size: float) -> Node3D:
 
 
 
-## 正門：石框 + 鐵柵 + 門後一片黑。原點貼牆、面朝 +Z。
-static func portcullis_gate(width: float, height: float) -> Node3D:
+## 鐵柵收在門楣下，兩側門柱有碰撞，中央通行到牆／崖壁的換區線。原點貼牆、面朝 +Z。
+static func portcullis_gate(width: float, height: float, open_back := false) -> Node3D:
 	var root := Node3D.new()
 	var stone := Mats.tri("stone_wall", Color("#9d99a6"), 0.95, 1.4)
 	var iron := Mats.metal(Color("#4a4650"))
-	Build.box(root, Vector3(width + 0.4, height + 0.2, 0.3), Vector3(0, (height + 0.2) * 0.5, 0.0), Mats.flat(Color("#050507"), 1.0))
-	Build.box(root, Vector3(0.8, height + 0.6, 0.9), Vector3(-width * 0.5 - 0.4, (height + 0.6) * 0.5, 0.3), stone)
-	Build.box(root, Vector3(0.8, height + 0.6, 0.9), Vector3(width * 0.5 + 0.4, (height + 0.6) * 0.5, 0.3), stone)
+	if not open_back:
+		Build.box(root, Vector3(width + 0.4, height + 0.2, 0.3), Vector3(0, (height + 0.2) * 0.5, 0.0), Mats.flat(Color("#050507"), 1.0))
 	Build.box(root, Vector3(width + 1.6, 0.9, 0.9), Vector3(0, height + 0.45, 0.3), stone)
 	Build.box(root, Vector3(1.0, 0.7, 1.0), Vector3(0, height + 0.5, 0.38), Mats.tri("brick", Color("#c0b0b4"), 0.95, 1.3))
 	var bars := int(width / 0.45)
 	for i in bars:
 		var x := -width * 0.5 + (i + 0.5) * (width / bars)
-		Build.box(root, Vector3(0.1, height, 0.1), Vector3(x, height * 0.5, 0.35), iron)
-	for y in [height * 0.3, height * 0.7]:
-		Build.box(root, Vector3(width, 0.12, 0.12), Vector3(0, y, 0.38), iron)
+		Build.box(root, Vector3(0.1, 0.82, 0.1), Vector3(x, height - 0.41, 0.35), iron)
+	Build.box(root, Vector3(width, 0.12, 0.12), Vector3(0, height - 0.52, 0.38), iron)
 	for x in [-width * 0.5 - 0.4, width * 0.5 + 0.4]:
+		Build.box(root, Vector3(0.8, height + 0.6, 0.9), Vector3(x, (height + 0.6) * 0.5, 0.3), stone)
 		Build.box(root, Vector3(0.9, 0.3, 1.1), Vector3(x, 0.15, 0.4), stone)
-	Build.collider(root, Vector3(width + 1.6, 4.0, 1.0), Vector3(0, 2.0, 0.3))
+		Build.collider(root, Vector3(0.9, height + 0.6, 1.1), Vector3(x, (height + 0.6) * 0.5, 0.4))
 	return root
 
 
@@ -1358,12 +1357,13 @@ static func lantern_root(side: int, size: float, key: int) -> Node3D:
 	return root
 
 
-## 壁面的花門。最內側保留深色門洞，人在門口仍能看見兩側的花燈。
-static func root_door() -> Node3D:
+## 靠鏡頭側的花門留空，避免玩家走到門下時被深色背板蓋住。
+static func root_door(open_back := false) -> Node3D:
 	var root := Node3D.new()
 	var stone := Mats.tri("brick", Color("#806783"))
 	var copper := Mats.metal(Color("#c78154"))
-	Build.box(root, Vector3(3.1, 3.25, 0.15), Vector3(0, 1.55, 0), Mats.flat(Color("#140e23")))
+	if not open_back:
+		Build.box(root, Vector3(3.1, 3.25, 0.15), Vector3(0, 1.55, 0), Mats.flat(Color("#140e23")))
 	for side: float in [-1, 1]:
 		Build.box(root, Vector3(0.52, 3.3, 0.6), Vector3(side * 1.58, 1.62, 0.12), stone)
 		Build.box(root, Vector3(0.66, 0.21, 0.69), Vector3(side * 1.58, 2.72, 0.12), copper)

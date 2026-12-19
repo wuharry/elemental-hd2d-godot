@@ -309,11 +309,11 @@ static func snowstorm(region: Rect2 = Rect2(-38.0, -26.0, 76.0, 52.0)) -> GPUPar
 	return tag(p, "snowfall")
 
 
-## 春季隨風飄過全村的粉白櫻花花瓣。
-static func petals(half_xz: Vector2 = Vector2(28.0, 20.0)) -> GPUParticles3D:
+## 春季粉白櫻花瓣與夏末零星橙黃葉，沿同一股風飄過路面。
+static func petals(half_xz: Vector2 = Vector2(28.0, 20.0), autumn_leaves := false) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	var area_ratio := clampf((half_xz.x * half_xz.y) / (28.0 * 20.0), 1.0, 2.2)
-	p.amount = int(roundf(180.0 * area_ratio))
+	p.amount = roundi((42.0 if autumn_leaves else 180.0) * area_ratio)
 	p.lifetime = 8.5
 	p.preprocess = 8.5
 	p.visibility_aabb = AABB(Vector3(-half_xz.x - 14.0, -12, -half_xz.y - 12.0), Vector3((half_xz.x + 14.0) * 2.0, 18, (half_xz.y + 12.0) * 2.0))
@@ -334,12 +334,54 @@ static func petals(half_xz: Vector2 = Vector2(28.0, 20.0)) -> GPUParticles3D:
 	pm.turbulence_noise_scale = 2.2
 	pm.scale_min = 0.75
 	pm.scale_max = 1.15
-	pm.color_initial_ramp = _ramp([Color("#ffd2e4"), Color("#fff0f6"), Color("#f29cb8")], [0.0, 0.55, 1.0])
+	var colors := [Color("#ffd2e4"), Color("#fff0f6"), Color("#f29cb8")]
+	if autumn_leaves:
+		colors = [Color("#f6c648"), Color("#f0882e"), Color("#d9442a")]
+	pm.color_initial_ramp = _ramp(colors, [0.0, 0.55, 1.0])
 	p.process_material = pm
-	p.draw_pass_1 = _quad_mesh(0.2, _billboard("leaf", true, false))
+	p.draw_pass_1 = _quad_mesh(0.25 if autumn_leaves else 0.2, _billboard("leaf", true, false))
 	p.position = Vector3(0, 6.2, 0)
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return tag(p, "petals")
+	return tag(p, "leaves" if autumn_leaves else "petals")
+
+
+## 秋末初霜和冬末春花只在路肩成小簇出現。沿用既有交叉面片、風動與圖集，整區一批。
+static func season_verge(def: SceneDef, field: MultiMeshInstance3D) -> MultiMeshInstance3D:
+	var frost := def.season == "autumn"
+	var cols := 2 if frost else 4
+	var mat := field.material_override.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("atlas", Mats.tex("grass_tuft_frost" if frost else "flowers_spring"))
+	mat.set_shader_parameter("cols", float(cols))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(def.id + "_verge")
+	var spots: Array[Vector2] = []
+	for path: Dictionary in def.paths:
+		var pts: Array = path.pts
+		for i in pts.size() - 1:
+			var start: Vector2 = pts[i]
+			var end: Vector2 = pts[i + 1]
+			var side := start.direction_to(end).orthogonal()
+			for j in ceili(start.distance_to(end) / 4.0):
+				var offset := float(path.width) * 0.5 + rng.randf_range(1.2, 2.0)
+				var center := start.lerp(end, rng.randf()) + side * (offset if rng.randf() < 0.5 else -offset)
+				for k in (7 if frost else 4):
+					var pos := center + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.4, 0.4))
+					if absf(pos.x) < def.play_half.x and absf(pos.y) < def.play_half.y and def.can_grow(pos):
+						spots.append(pos)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = field.multimesh.mesh
+	batch.instance_count = spots.size()
+	for i in spots.size():
+		var p := spots[i]
+		batch.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(p.x, 0, p.y)))
+		batch.set_instance_custom_data(i, Color(rng.randi() % cols, 0, 0, 0))
+	var verge := MultiMeshInstance3D.new()
+	verge.multimesh = batch
+	verge.material_override = mat
+	verge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return tag(verge, "wind")
 
 
 ## 下雨：細長斜落的半透明方塊雨絲（A3），吃場景光並在路燈／營火旁映出暖光。

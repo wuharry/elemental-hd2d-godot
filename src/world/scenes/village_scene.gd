@@ -122,6 +122,10 @@ func _init() -> void:
 	interactions["wardrobe"] = _front(houses[TAILOR_HOUSE], 0.0, 0.65)
 
 
+func placement_steps() -> Array[Callable]:
+	return [populate, _town_dressing, _street, _tavern_yard, _castle_gate, _outskirts_dressing]
+
+
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	TownPieces.street_gate(w, "go_market", 90.0)
@@ -157,7 +161,6 @@ func populate(w: GameWorld) -> void:
 		var count := 4 if season == "autumn" else butterfly_pts.size()
 		for i in count:
 			w.butterfly_homes.append(w.v3(butterfly_pts[i]))
-	_town_dressing(w)
 
 
 ## 灌木、石頭、零星的針葉樹。
@@ -233,9 +236,6 @@ func _town_dressing(w: GameWorld) -> void:
 	_fountain_plaza(w)
 	_paved.append(Rect2(WELL + Vector2(-1.2, 0.7), Vector2(2.4, 1.85)))
 	w.place(SetPieces.sewer_hatch(), WELL)
-	_street(w)
-	_tavern_yard(w)
-	_castle_gate(w)
 
 
 func _fountain_plaza(w: GameWorld) -> void:
@@ -327,7 +327,6 @@ func _castle_gate(w: GameWorld) -> void:
 	_put(w, TownPieces.ivy(3.0, 3.0, 4), Vector2(-46.0, -5.66))
 	_put(w, TownPieces.banner_post(Color("#b8473a")), Vector2(-37.9, -0.3))
 	_put(w, TownPieces.banner_post(Color("#b8473a")), Vector2(-34.75, -0.2))
-	_outskirts_dressing(w)
 
 
 ## 擴建後的外圍東翼工匠市集與南側草甸步道，維持與中央同級細節密度（S11），四季碰撞一致。

@@ -94,11 +94,41 @@ func _run() -> void:
 	_check((merged.material_override as ShaderMaterial).get_shader_parameter("batched") == true, "Batched foliage enables its vertex metadata path")
 	_check(merged.extra_cull_margin >= 0.06, "Foliage bounds include maximum wind displacement")
 	trees.free()
+	_check_quads()
 	for wind: bool in [false, true]:
 		_check_rotor(wind)
 	Mats.reset()
 	print("mesh batching: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed else 0)
+
+
+func _check_quads() -> void:
+	var wall := Node3D.new()
+	var glass := Mats.flat(Color.WHITE)
+	var a := Build.quad(wall, Vector2(2, 0.5), Vector3(1, 2, 3), glass)
+	var b := Build.quad(wall, Vector2(0.3, 1.6), Vector3(4, 0, 1), glass, Vector3(0, 60, 0))
+	var c := Build.quad(wall, Vector2.ONE, Vector3(1, 1, 1), glass)
+	(c.mesh as QuadMesh).subdivide_width = 2
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for part: MeshInstance3D in [a, b, c]:
+		var arrays := part.mesh.surface_get_arrays(0)
+		for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			positions.append(part.transform * vertex)
+		for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
+			normals.append(part.basis * normal)
+		uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
+	var stats := Batcher.batch(wall)
+	_check(stats.sources == 3 and stats.batches == 1, "Distinct window sizes and a subdivided quad merge")
+	var merged := wall.get_node("StaticBatch") as MeshInstance3D
+	var data := merged.mesh.surface_get_arrays(0)
+	var matches: bool = positions.size() == data[Mesh.ARRAY_VERTEX].size()
+	for i in positions.size():
+		matches = matches and positions[i].distance_to(data[Mesh.ARRAY_VERTEX][i]) < 0.0001 \
+			and normals[i].distance_to(data[Mesh.ARRAY_NORMAL][i]) < 0.001
+	_check(matches and uvs == data[Mesh.ARRAY_TEX_UV], "Batched windows retain geometry, normals and texture coordinates")
+	wall.free()
 
 
 func _check_rotor(wind: bool) -> void:

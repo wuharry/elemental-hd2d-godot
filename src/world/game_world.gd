@@ -14,6 +14,25 @@ var leaf_emitters: Array[Vector3] = []
 var butterfly_homes: Array[Vector3] = []
 var fires: Array[Vector3] = []
 var _tree_seed := 1
+var _ground: ShaderMaterial
+var _foliage: Node3D
+var _petals: GPUParticles3D
+var _verge: MultiMeshInstance3D
+var terrain: Terrain
+
+
+## 回程只重用種植和路面資料。怪物、機關、燈具等有狀態的物件每次重新組裝。
+class Terrain:
+	var id: String
+	var season: String
+	var mask: Image
+	var tiles: Array
+
+	func sample(scene: SceneDef, spots: Array[Vector3]) -> void:
+		id = scene.id
+		season = scene.season
+		mask = GroundBuilder.mask_image(scene)
+		tiles = FoliageField.sample(scene, spots)
 
 
 func _init(scene_def: SceneDef = null) -> void:
@@ -21,19 +40,68 @@ func _init(scene_def: SceneDef = null) -> void:
 
 
 func _ready() -> void:
+	if terrain != null:
+		return
 	Mats.reset()
+	for step in construction_steps():
+		step.call()
+	var data := Terrain.new()
+	data.sample(def, flower_spots)
+	install_terrain(data)
+	build_ambient()
+
+
+func construction_steps() -> Array[Callable]:
 	rng.seed = hash(def.id)
-	add_child(GroundBuilder.build(def))
+	_ground = GroundBuilder.material(def)
+	var ground_root := Node3D.new()
+	add_child(ground_root)
+	var plan := GroundBuilder.steps(ground_root, def, _ground)
 	for cfg in def.houses:
-		_house(cfg)
-	def.populate(self)
+		plan.append(_house.bind(cfg))
+	for place_step in def.placement_steps():
+		plan.append(place_step.bind(self))
+	plan.append(_build_routes)
+	return plan
+
+
+func _build_routes() -> void:
 	if not def.shortcut_id.is_empty():
 		shortcut = ShortcutMachine.new()
 		place(SetPieces.shortcut(def, shortcut), def.threshold)
 	if def.river_side != 0:
 		TownPieces.riverside(self)
-	add_child(FoliageField.build(def, flower_spots))
-	_ambient()
+
+
+func install_terrain(data: Terrain) -> void:
+	terrain = data
+	_ground.set_shader_parameter("mask_tex", ImageTexture.create_from_image(data.mask))
+	_foliage = FoliageField.instantiate_tiles(def, data.tiles)
+	add_child(_foliage)
+
+
+## 季末半天只改沿路的花草與飄落物。積雪、降水和碰撞等換區才跟著新季節更新。
+func set_season_progress(progress: float) -> void:
+	if not def.supports_seasons:
+		return
+	var amount := smoothstep(5.0 / 6.0, 1.0, progress)
+	match def.season:
+		"spring":
+			if _petals:
+				_petals.amount_ratio = 1.0 - 0.85 * amount
+		"summer":
+			if not _petals and amount > 0.0:
+				_petals = AmbientLife.petals(def.play_half, true)
+				add_child(_petals)
+			if _petals:
+				_petals.amount_ratio = amount
+				_petals.emitting = amount > 0.0
+		"autumn", "winter":
+			if not _verge and amount > 0.0 and _foliage and _foliage.get_child_count() > 0:
+				_verge = AmbientLife.season_verge(def, _foliage.get_child(0))
+				add_child(_verge)
+			if _verge:
+				_verge.multimesh.visible_instance_count = roundi(_verge.multimesh.instance_count * amount)
 
 
 func v3(p: Vector2, y: float = 0.0) -> Vector3:
@@ -99,7 +167,7 @@ func _house(cfg: Dictionary) -> void:
 		chimneys.append(house.transform * (house.get_meta("chimney") as Vector3))
 
 
-func _ambient() -> void:
+func build_ambient() -> void:
 	var a: Dictionary = def.ambient
 	var hx := maxf(26.0, def.play_half.x)
 	var hz := maxf(16.0, def.play_half.y)
@@ -116,7 +184,8 @@ func _ambient() -> void:
 	if a.get("snow", false):
 		add_child(AmbientLife.snowfall(snow_region))
 	if a.get("petals", false):
-		add_child(AmbientLife.petals(Vector2(maxf(28.0, def.play_half.x), maxf(20.0, def.play_half.y))))
+		_petals = AmbientLife.petals(Vector2(maxf(28.0, def.play_half.x), maxf(20.0, def.play_half.y)))
+		add_child(_petals)
 	if def.outer_ground:
 		add_child(AmbientLife.rain(Vector2(maxf(32.0, def.play_half.x + 4.0), maxf(22.0, def.play_half.y + 4.0))))
 		add_child(AmbientLife.rain_splashes(Vector2(hx, maxf(18.0, def.play_half.y))))

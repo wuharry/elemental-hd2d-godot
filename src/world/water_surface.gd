@@ -50,6 +50,10 @@ static func _ensure_world_reflection(parent: Node3D, rects: Array, level: float)
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
 	var host := _find_owner(parent)
+	# 預組裝時水面會比 GameWorld 先 ready。等父節點完成子樹註冊，才能掛載共用倒影。
+	if not host.is_node_ready():
+		host.ready.connect(func() -> void: _ensure_world_reflection(parent, rects, level), CONNECT_ONE_SHOT)
+		return
 	var world_level := parent.to_global(Vector3(0.0, level, 0.0)).y
 	var area := _total_area(rects)
 	var existing: Reflection = null

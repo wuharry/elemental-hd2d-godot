@@ -31,7 +31,7 @@ func _init() -> void:
 	]
 	play_half = Vector2(31.0, 18.0)
 	paths = [
-		{"pts": [Vector2(0, 19), Vector2(0, -15)], "width": 3.4},
+		{"pts": [Vector2(0, HALL.y), Vector2(0, -HALL.y)], "width": 3.4},
 		{"pts": [Vector2(-32, -1), Vector2(32, -1)], "width": 2.4},
 		{"pts": [Vector2(-26, 11.5), Vector2(26, 11.5)], "width": 2.0},
 		{"pts": [Vector2(-24, -12), Vector2(24, -12)], "width": 2.0},
@@ -130,7 +130,7 @@ func populate(w: GameWorld) -> void:
 
 	# 北牆正門：通往深淵熔岩礦坑，兩側咬合銅齒輪與火把預告機關礦坑
 	w.place(SetPieces.temple_facade(11.6, 7.0), Vector2(0.0, -HALL.y))
-	w.place(SetPieces.portcullis_gate(3.4, 3.6), Vector2(0.0, -HALL.y + 0.15))
+	w.place(SetPieces.portcullis_gate(3.4, 3.6), Vector2(0.0, -play_half.y + 0.1))
 	for side: float in [-1.0, 1.0]:
 		var door_gear := w.place(SetPieces.gear(1.05, 0.26, Color("#b8863c"), side * 0.4), Vector2(side * 3.8, -HALL.y + 1.0), 0.0, 5.0)
 		door_gear.rotation_degrees.x = 90.0
@@ -154,7 +154,7 @@ func populate(w: GameWorld) -> void:
 		w.place(SetPieces.candles(54 + int(side)), threshold + Vector2(side * 2.2, 0.65))
 	w.place(SetPieces.puddle(Vector2(2.1, 1.0)), threshold + Vector2(0.3, 1.4), -12)
 	# 西翼石棺墓室（通往沉水古墓水脈的鐵柵側門與根鬚垂花預告）與東翼銅齒輪機關迴廊
-	w.place(SetPieces.portcullis_gate(2.8, 3.2), Vector2(-HALL.x + 0.15, -1.0), 90.0)
+	w.place(SetPieces.portcullis_gate(2.8, 3.2), Vector2(-play_half.x + 0.1, CRYPT_DOOR.y), 90.0)
 	w.place(SetPieces.mushrooms(881, true), Vector2(-30.2, -3.4))
 	w.place(SetPieces.mushrooms(882, true), Vector2(-30.2, 1.4))
 	w.place(SetPieces.sarcophagus(0.18), Vector2(-26.5, -8.5), 90.0)

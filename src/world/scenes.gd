@@ -27,6 +27,7 @@ static func make(id: String, season: String = "summer", routes: WorldRoutes = nu
 	if def.supports_seasons and SceneDef.SEASONS.has(season):
 		def.apply_season(season)
 	def.apply_routes(routes)
+	def.prepare_terrain()
 	return def
 
 

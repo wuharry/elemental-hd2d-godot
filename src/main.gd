@@ -22,10 +22,18 @@ const ALTAR_RADIUS := 1.25
 const GATE_CHARGE_SECONDS := 0.24
 
 const RouteAmbience := preload("res://src/world/route_ambience.gd")
+const WorldPreparation := preload("res://src/world/world_preparation.gd")
+const WorldClock := preload("res://src/world/world_clock.gd")
+const APPROACH_DISTANCE := 16.0
+const EXIT_HALF_WIDTH := 1.55
 
 var world: GameWorld
 var ambience: RouteAmbience
 var time_of_day: TimeOfDay
+var world_clock := WorldClock.new()
+var _focused := true
+var _suspended := false
+var _manual_sky := "clear"
 var player: Player
 var rig: CameraRig
 var hud: Node
@@ -34,6 +42,9 @@ var _dev_mode := false
 var _awareness_debug: Control
 var _nearby_action := ""
 var _gate_charging := false
+var _return_exit := ""
+var _pending: WorldPreparation
+var _previous_terrain: GameWorld.Terrain
 var current_season := "summer"
 var spell_runtime: Node3D
 var workshop: CanvasLayer
@@ -73,7 +84,7 @@ func _open_title(profile_path := MageProfile.PATH, settings_path := "user://titl
 	player = Player.new()
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(player)
-	_persist_profile = MageProfile.restore(player, profile_path)
+	_persist_profile = MageProfile.restore(player, profile_path, world_clock)
 	title_menu = load("res://src/ui/title_menu.gd").new()
 	add_child(title_menu)
 	title_menu.start_requested.connect(_start_adventure)
@@ -95,8 +106,11 @@ func _start_adventure() -> void:
 
 
 func _start_game(args: PackedStringArray) -> void:
+	# 在角色移動之後逐物理步檢查分界，繪製較慢時也不會略過跨線的那一步。
+	process_physics_priority = 1
 	var preview_altar: bool = args.has("--capture") and _options.has("altar_preview")
-	current_season = _options["season"]
+	var fixed_sky := args.has("--capture") or _options.has("fixed_sky")
+	current_season = _options["season"] if fixed_sky else world_clock.season()
 	var start: String = "forest" if preview_altar else _options["scene"]
 	if not Scenes.can_enter(start, args.has("--physical")):
 		start = "village"
@@ -110,6 +124,7 @@ func _start_game(args: PackedStringArray) -> void:
 	# 純截圖和無視窗回歸不啟動長時間播放。錄音工具會獨立掛載同一個混音器。
 	if DisplayServer.get_name() != "headless" and not args.has("--capture"):
 		ambience = RouteAmbience.new()
+		ambience.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(ambience)
 
 	if not player:
@@ -177,8 +192,12 @@ func _start_game(args: PackedStringArray) -> void:
 		rig.global_position = player.position + rig.look_offset
 	_update_interaction()
 	time_of_day.apply_scene(def)
-	time_of_day.set_weather(_options["weather"], true)
-	time_of_day.set_time(_options["time"], true)
+	if fixed_sky:
+		time_of_day.set_weather(_options["weather"], true)
+		time_of_day.set_time(_options["time"], true)
+	else:
+		time_of_day.sync_cycle(world_clock.hour(), world_clock.weather, world_clock.strength, true)
+		world.set_season_progress(world_clock.season_progress())
 	time_of_day.weather_changed.connect(_on_weather_changed)
 	_setup_combat()
 	_sync_hud_environment()
@@ -190,6 +209,7 @@ func _start_game(args: PackedStringArray) -> void:
 
 
 func _lock_capture_input() -> void:
+	_options["capture"] = true
 	set_process_unhandled_key_input(false)
 	player.accept_keyboard = false
 	if hud != null:
@@ -198,6 +218,7 @@ func _lock_capture_input() -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(rig):
+		_advance_world_clock(delta)
 		if ambience:
 			ambience.update_mix(world.def, player.position, delta, time_of_day)
 		player.camera_yaw = rig.yaw()
@@ -205,6 +226,117 @@ func _process(delta: float) -> void:
 		if world.shortcut:
 			world.shortcut.approach(player.position)
 		_update_interaction()
+		if not _gate_charging and not job_menu and not _options.has("capture"):
+			_preload_exit()
+
+
+func _advance_world_clock(delta: float) -> void:
+	if not _focused or _suspended or _gate_charging or get_tree().paused or _options.has("capture"):
+		return
+	var before := world_clock.elapsed
+	var spell_active := world_clock.rain_remaining > 0.0
+	world_clock.advance(delta, time_of_day.cycle_active)
+	if not time_of_day.cycle_active:
+		# 指定的拍攝／驗收時段保持固定，魔法倒數仍可在 DEV 試玩。
+		if spell_active and world_clock.rain_remaining == 0.0:
+			time_of_day.set_weather(_manual_sky)
+		return
+	time_of_day.sync_cycle(world_clock.hour(), world_clock.weather, world_clock.strength, false, delta)
+	if floori(before) != floori(world_clock.elapsed):
+		var progress := world_clock.season_progress() if current_season == world_clock.season() else 1.0
+		world.set_season_progress(progress)
+	if floori(before / 30.0) != floori(world_clock.elapsed / 30.0):
+		_schedule_save()
+
+
+func _cast_rain() -> void:
+	if not time_of_day.cycle_active and world_clock.rain_remaining <= 0.0:
+		_manual_sky = time_of_day.weather
+	world_clock.cast_rain()
+	if time_of_day.cycle_active:
+		time_of_day.sync_cycle(world_clock.hour(), world_clock.weather, world_clock.strength, false, 0.0)
+	else:
+		time_of_day.set_weather("rain")
+	_schedule_save()
+
+
+func _exit_tree() -> void:
+	if _pending:
+		_pending.discard()
+		_pending = null
+
+
+func _destination(action: String) -> String:
+	match action:
+		"to_altar": return "forest"
+		"to_village": return "village"
+		"warp_nexus": return "astral_nexus"
+	if action.begins_with("warp_"):
+		return WorldRoutes.ARCHSTONES.get(action.trim_prefix("warp_"), "")
+	if action.begins_with("go_"):
+		return action.trim_prefix("go_")
+	return ""
+
+
+## 停在門旁或沿邊橫移都不會過圖。
+func _physics_process(_delta: float) -> void:
+	if not world or _gate_charging or job_menu or player.combat_state.health <= 0.0:
+		return
+	var motion := Vector2(player.velocity.x, player.velocity.z)
+	var def := world.def
+	# 少數兩邊都朝北的洞門，按住原方向走到對面時，先等玩家放開或轉向。
+	if not _return_exit.is_empty() and motion.dot(def.exit_normal(_return_exit)) <= 0.01:
+		_return_exit = ""
+	if motion.is_zero_approx():
+		return
+	var at := Vector2(player.position.x, player.position.z)
+	for action: String in def.interactions:
+		if action == _return_exit or not def.is_walk_exit(action):
+			continue
+		var normal := def.exit_normal(action)
+		var offset := at - def.exit_point(action)
+		var depth := offset.dot(normal)
+		if depth >= 0.0 and depth < 0.8 and absf(offset.cross(normal)) < EXIT_HALF_WIDTH and motion.dot(normal) > 0.01:
+			_travel_to_scene(action.trim_prefix("go_"))
+			return
+
+
+## 還在走路時就開始組裝前方的鄰區。
+func _preload_exit() -> void:
+	var def := world.def
+	var at := Vector2(player.position.x, player.position.z)
+	var heading := Vector2(player.velocity.x, player.velocity.z).normalized()
+	var distance := APPROACH_DISTANCE
+	var next := ""
+	for action: String in def.interactions:
+		var target := _destination(action)
+		if target.is_empty() or not Scenes.can_enter(target, player.physical_enabled):
+			continue
+		var point: Vector2 = def.interactions[action]
+		if def.is_walk_exit(action):
+			point = def.exit_point(action)
+		var gap := point.distance_to(at)
+		if gap < distance and (gap < 2.0 or heading.dot(at.direction_to(point)) > 0.55):
+			distance = gap
+			next = target
+	if not next.is_empty():
+		_prepare_world(next)
+	elif _pending:
+		_pending.advance()
+
+
+## 每幀推進一次。轉向其他入口時，舊的背景工作收尾後才釋放它用到的資料。
+func _prepare_world(target: String) -> bool:
+	var season := world_clock.season() if time_of_day.cycle_active else current_season
+	if _pending and not _pending.matches(target, season, player.routes):
+		if _pending.busy():
+			return false
+		_pending.discard()
+		_pending = null
+	if not _pending:
+		_pending = WorldPreparation.new(target, season, player.routes, _options["batching"], _previous_terrain)
+	_pending.advance()
+	return _pending.finished()
 
 
 func _nearest_interaction() -> String:
@@ -212,6 +344,8 @@ func _nearest_interaction() -> String:
 	var nearest := ""
 	var distance_limit := INTERACTION_RADIUS * INTERACTION_RADIUS
 	for action: String in world.def.interactions:
+		if world.def.is_walk_exit(action):
+			continue
 		if action.begins_with("go_") and not Scenes.can_enter(action.trim_prefix("go_"), player.physical_enabled):
 			continue
 		if player.physical_enabled and action in ["rain_book", "mage_workshop"]:
@@ -287,21 +421,17 @@ func interact() -> void:
 		player.notice.emit(WorldRoutes.ARCH_CLUES.get(key, "古老碑文尚在沉睡"))
 		return
 	if _nearby_action == "warp_nexus" or _nearby_action.begins_with("warp_"):
-		_warp_archstone(_nearby_action)
+		_cross(_nearby_action)
 		return
 	if _nearby_action == "rest_hearth":
 		_rest_at_sanctuary("楔火溫暖身心 — 狀態已回滿")
 		return
 	if _nearby_action.begins_with("go_"):
-		var target := _nearby_action.trim_prefix("go_")
-		if target == world.def.shortcut_target:
-			_ride_shortcut(target)
-		else:
-			_travel_to_scene(target)
+		_cross(_nearby_action)
 		return
 	match _nearby_action:
 		"to_altar", "to_village":
-			_travel_through_gate(_nearby_action)
+			_cross(_nearby_action)
 		"mage_workshop":
 			_open_workshop()
 		"shadow_court", "wardrobe":
@@ -323,13 +453,31 @@ func interact() -> void:
 			spell_runtime.toggle_turret()
 
 
-func _ride_shortcut(target: String) -> void:
-	if not world.def.shortcut_open or world.shortcut.opening:
+## 一般出口、傳送門和機關共用同一條載入路徑。只有機關另有兩段實體升降。
+func _cross(action: String) -> void:
+	var target := _destination(action)
+	if _gate_charging or not Scenes.can_enter(target, player.physical_enabled):
 		return
+	var from := world.def.id
+	var outward := world.def.exit_normal(action) if world.def.is_walk_exit(action) else Vector2.ZERO
+	var ride := target == world.def.shortcut_target
+	if ride and (not world.def.shortcut_open or world.shortcut.opening):
+		return
+	var arch := ""
+	if action.begins_with("warp_"):
+		arch = WorldRoutes.arch_for_scene(from) if action == "warp_nexus" else action.trim_prefix("warp_")
+		if not WorldRoutes.ARCHSTONES.has(arch) or not player.routes.is_open(arch):
+			return
+	var pulse := not arch.is_empty() or action in ["to_altar", "to_village"]
 	_gate_charging = true
 	_cancel_input()
-	if hud:
-		hud.hide()
+	if pulse:
+		get_tree().call_group("waygate_fx", "pulse")
+		var charge := get_tree().create_timer(GATE_CHARGE_SECONDS)
+		while charge.time_left > 0.0:
+			_prepare_world(target)
+			await get_tree().process_frame
+
 	var curtain := CanvasLayer.new()
 	curtain.layer = 90
 	var shade := ColorRect.new()
@@ -339,47 +487,49 @@ func _ride_shortcut(target: String) -> void:
 	add_child(curtain)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().paused = true
-	await world.shortcut.travel(player, rig, shade, true)
-	_travel_to_scene(target)
-	await world.shortcut.travel(player, rig, shade, false)
-	get_tree().paused = false
-	curtain.queue_free()
-	if hud:
-		hud.show()
-	_gate_charging = false
-
-
-func _travel_through_gate(action: String) -> void:
-	_gate_charging = true
-	get_tree().call_group("waygate_fx", "pulse")
-	await get_tree().create_timer(GATE_CHARGE_SECONDS).timeout
-	if action == "to_altar":
-		switch_scene("forest")
-		_place_player(world.def.element_altars[Elements.Type.EARTH])
+	var fade: Tween
+	if ride:
+		if hud:
+			hud.hide()
+		await world.shortcut.travel(player, rig, shade, true)
 	else:
-		switch_scene("village")
-		_place_at_interaction("to_altar", 1.3)
-	_update_interaction()
-	get_tree().call_group("waygate_fx", "pulse")
-	_gate_charging = false
-
-
-func _warp_archstone(action: String) -> void:
-	var key := WorldRoutes.arch_for_scene(world.def.id) if action == "warp_nexus" else action.trim_prefix("warp_")
-	if key.is_empty() or not player.routes.is_open(key) or not WorldRoutes.ARCHSTONES.has(key):
-		return
-	var target: String = "astral_nexus" if action == "warp_nexus" else str(WorldRoutes.ARCHSTONES[key])
-	_gate_charging = true
-	get_tree().call_group("waygate_fx", "pulse")
-	await get_tree().create_timer(GATE_CHARGE_SECONDS).timeout
+		fade = _fade(shade, 1.0, 0.14)
+	while not _prepare_world(target):
+		await get_tree().process_frame
+	if fade and fade.is_running():
+		await fade.finished
 	switch_scene(target)
-	if world.def.archstones.has(key):
-		var stand: Vector2 = world.def.archstones[key] + Vector2(0, 1.45)
+	if action == "to_altar":
+		_place_player(world.def.element_altars[Elements.Type.EARTH])
+	elif action == "to_village":
+		_place_at_interaction("to_altar", 1.3)
+	elif not arch.is_empty():
+		var stand: Vector2 = world.def.archstones[arch] + Vector2(0, 1.45)
 		var inward: Vector2 = world.def.entry_directions.get(action, Vector2.DOWN)
 		_place_player(stand + inward.normalized() * (INTERACTION_RADIUS + 0.55))
+	else:
+		_arrive_from(from)
+		var back := "go_" + from
+		if world.def.is_walk_exit(back) and world.def.exit_normal(back) == outward:
+			_return_exit = back
 	_update_interaction()
-	get_tree().call_group("waygate_fx", "pulse")
+	if pulse:
+		get_tree().call_group("waygate_fx", "pulse")
+	if ride:
+		await world.shortcut.travel(player, rig, shade, false)
+		if hud:
+			hud.show()
+	else:
+		await _fade(shade, 0.0, 0.18).finished
+	get_tree().paused = false
+	curtain.queue_free()
 	_gate_charging = false
+
+
+func _fade(shade: ColorRect, alpha: float, duration: float) -> Tween:
+	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(shade, "modulate:a", alpha, duration)
+	return tween
 
 
 func _rest_at_sanctuary(message: String) -> void:
@@ -398,13 +548,14 @@ func _refresh_archstone_visuals() -> void:
 				(node as Node3D).visible = lit
 
 
-## 邊界過圖：在 go_<場景> 的門口互動就換到那張圖，落在對面那扇 go_<來源> 門往場內退一段的位置，
-## 一抵達不會立刻又站在互動範圍裡。
 func _travel_to_scene(target: String) -> void:
-	if not Scenes.can_enter(target, player.physical_enabled) or not world.def.interactions.has("go_" + target):
-		return
-	var from: String = world.def.id
-	switch_scene(target)
+	var action := "go_" + target
+	if world.def.interactions.has(action):
+		_cross(action)
+
+
+## 把落點留在門內，避免跨區後立即折返。
+func _arrive_from(from: String) -> void:
 	var back := "go_" + from
 	if world.def.interactions.has(back):
 		var gate: Vector2 = world.def.interactions[back]
@@ -442,11 +593,22 @@ func switch_scene(id: String) -> void:
 	_cancel_input()
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
+	_previous_terrain = world.terrain
+	_return_exit = ""
 	world.free()
-	var def := Scenes.make(id, current_season, player.routes)
-	world = GameWorld.new(def)
+	# 只在真正換區時套用新季節，不在原區重建敵人、碰撞及法術。
+	if time_of_day.cycle_active:
+		current_season = world_clock.season()
+	var prepared := _pending and _pending.finished() and _pending.matches(id, current_season, player.routes)
+	if prepared:
+		world = _pending.world
+		Mats.active = _pending.palette
+		_pending = null
+	else:
+		world = GameWorld.new(Scenes.make(id, current_season, player.routes))
+	var def := world.def
 	add_child(world)
-	_batch_world()
+	_batch_world(prepared)
 	_refresh_archstone_visuals()
 	if id in ["village", "astral_nexus"] and player.kit.refill() and player.physical_enabled:
 		player.notice.emit("戰術腰帶已補滿")
@@ -454,6 +616,8 @@ func switch_scene(id: String) -> void:
 	player.velocity = Vector3.ZERO
 	rig.global_position = player.position + rig.look_offset
 	time_of_day.apply_scene(def)
+	if time_of_day.cycle_active:
+		world.set_season_progress(world_clock.season_progress())
 	_setup_combat()
 	_update_interaction()
 	_sync_hud_environment()
@@ -463,6 +627,8 @@ func switch_scene(id: String) -> void:
 func set_season(season_name: String) -> void:
 	if not SceneDef.SEASONS.has(season_name) or season_name == current_season:
 		return
+	if time_of_day.cycle_active:
+		time_of_day.set_time(time_of_day.current, true)
 	current_season = season_name
 	if world.def.supports_seasons:
 		_cancel_input()
@@ -512,13 +678,15 @@ func _update_window_title() -> void:
 	DisplayServer.window_set_title("elemental-hd2d-godot — " + suffix)
 
 
-func _batch_world() -> void:
+func _batch_world(prepared := false) -> void:
 	if not _options["batching"]:
 		return
 	if world.shortcut:
 		world.shortcut.batch_parts()
 	for rotor: Node3D in get_tree().get_nodes_in_group("mill_rotors"):
 		MeshBatcher.batch(rotor, 16.0, true)
+	if prepared:
+		return
 	var counts := MeshBatcher.batch(world, 64.0, true)
 	print("mesh batching: %d primitives -> %d batches" % [counts["sources"], counts["batches"]])
 
@@ -624,6 +792,7 @@ func _setup_combat() -> void:
 	spell_runtime = preload("res://src/world/spell_runtime.gd").new()
 	world.add_child(spell_runtime)
 	spell_runtime.setup(player, time_of_day, player.knowledge)
+	spell_runtime.rain_requested.connect(_cast_rain)
 	if hud:
 		hud.aim_points = spell_runtime.aim_points
 	if _awareness_debug:
@@ -658,7 +827,7 @@ func _return_to_title() -> void:
 func _confirm_job(physical: bool, path: String) -> void:
 	if not job_menu:
 		return
-	if MageProfile.choose_job(player, physical, path) != OK:
+	if MageProfile.choose_job(player, physical, path, world_clock) != OK:
 		job_menu.show_save_error()
 		return
 	job_menu.finish()
@@ -717,14 +886,19 @@ func _schedule_save() -> void:
 
 
 func _save_profile() -> void:
-	if _persist_profile and player.job_locked and MageProfile.save(player, _profile_path) != OK:
+	if _persist_profile and player.job_locked and MageProfile.save(player, _profile_path, world_clock) != OK:
 		player.notice.emit("設定儲存失敗；本次遊戲仍可繼續使用")
 
 
 func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT: _focused = false
+		NOTIFICATION_APPLICATION_FOCUS_IN: _focused = true
+		NOTIFICATION_APPLICATION_PAUSED: _suspended = true
+		NOTIFICATION_APPLICATION_RESUMED: _suspended = false
 	if title_menu:
 		return
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(player):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(player):
 		_cancel_input()
 		_save_profile()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_instance_valid(player):
@@ -747,6 +921,8 @@ func _read_options(args: PackedStringArray) -> Dictionary:
 			push_error("Unknown option: " + arg)
 			return {}
 		var value := pair[1]
+		if pair[0] in ["--season", "--time", "--weather"]:
+			options["fixed_sky"] = true
 		match pair[0]:
 			"--scene":
 				if not Scenes.LIST.has(value):

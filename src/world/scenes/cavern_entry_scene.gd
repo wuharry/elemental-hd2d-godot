@@ -18,6 +18,9 @@ func _init() -> void:
 	play_half = Vector2(44.0, 22.0)
 	player_start = Vector3(6.0, 0.0, -0.8)
 	interactions = {"go_snow": WEST, "go_dungeon": GATE}
+	# 北側可走區止於崖壁，後方只留給洞頂與天光。
+	walk_thresholds["go_dungeon"] = Vector2(GATE.x, CLIFF_Z + 1.55)
+	entry_directions["go_dungeon"] = Vector2.DOWN
 	env_props = [
 		{"kind": "frost_crystal", "pos": Vector2(-21.5, -4.2)},
 		{"kind": "puddle", "pos": Vector2(19.5, 5.5), "radius": 1.45, "spawn_mesh": true},

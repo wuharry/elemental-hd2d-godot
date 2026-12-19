@@ -1,6 +1,7 @@
 extends SceneTree
 ## --headless --fixed-fps 60。先用真實碰撞校驗警戒與刺殺，再由 main 送鍵盤和觸控到森林遭遇。
 
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
 const Action := PhysicalCombat.Action
 const State := EnemyAwareness.State
 const Item := FieldKit.Item
@@ -420,7 +421,8 @@ func _input() -> void:
 	await frames()
 	_key(KEY_E)
 	_key(KEY_E, false)
-	await frames(24)
+	await AdventureRoute.wait_for_transition(main)
+	await frames()
 	check(main.world.def.id == "village" and player.kit.stock.slice(0, 2) == [3, 2], "森林傳送門按 E 回村才補滿")
 	_touch(mouse, true)
 	main.switch_scene("forest")

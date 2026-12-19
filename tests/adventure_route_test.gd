@@ -1,10 +1,11 @@
 extends SceneTree
-## 冒險主線路線測試：載入真正的 main 場景，從村莊一路互動走到熔岩礦坑再折返。
-## 每一站檢查：互動後真的換到目標場景、落點不在空洞裡、落點沒有卡在碰撞體中（至少三個方向走得動）、
+## 冒險主線路線測試：載入真正的 main 場景，走過路口與橋面，特殊入口仍按互動。
+## 每一站檢查：真的換到目標場景、落點不在空洞裡、落點沒有卡在碰撞體中（至少三個方向走得動）、
 ## 抵達後不在任何互動範圍內（不會原地連環觸發），而且從落點走得回那扇門。
 ## 用法：godot --headless --path . --script res://tests/adventure_route_test.gd
 
 const ROUTE := ["village", "forest", "frost_pass", "snow", "cavern_entry", "dungeon", "lava_mine"]
+const TRANSITION_TIMEOUT_MS := 30_000
 
 var _failed := 0
 var _passed := 0
@@ -35,16 +36,79 @@ func _free_directions(player: CharacterBody3D) -> int:
 	return free
 
 
-## 站到互動點上按互動，等過場結束。
-func _use(main: Node, action: String) -> void:
-	var point: Vector2 = main.world.def.interactions[action]
-	main.player.position = Vector3(point.x, main.world.def.player_start.y, point.y)
-	main.player.velocity = Vector3.ZERO
-	await _frames(3)
+## 過場可暫停物理，固定幀測試的遊戲時間也不代表載入耗時。
+static func wait_for_transition(main: Node) -> void:
+	var tree := main.get_tree()
+	var deadline := Time.get_ticks_msec() + TRANSITION_TIMEOUT_MS
+	while main._gate_charging:
+		if Time.get_ticks_msec() >= deadline:
+			printerr("FAIL: %s 過場逾時" % main.world.def.id)
+			tree.quit(1)
+			return
+		await tree.process_frame
+
+
+## 和四季測試共用同一條實走路徑。回傳空字串表示完成，否則說明卡在哪一步。
+static func cross_exit(main: Node, action: String) -> String:
+	var tree := main.get_tree()
+	var origin: SceneDef = main.world.def
+	if not origin.interactions.has(action):
+		return "缺少出口"
+	var player: Player = main.player
+	player.move_input = Vector2.ZERO
+	player.velocity = Vector3.ZERO
+	main._place_player(origin.interactions[action])
+	for i in 3:
+		await tree.physics_frame
+	if main._gate_charging or main.world.def != origin:
+		return "停在門內就觸發過圖"
 	main._update_interaction()
-	main.interact()
-	await create_timer(0.6).timeout
-	await _frames(3)
+	if origin.is_walk_exit(action):
+		if not main._nearest_interaction().is_empty() or not main.hud._interact_widget.is_empty():
+			return "步行出口仍顯示互動提示"
+		for down: bool in [true, false]:
+			var event := InputEventKey.new()
+			event.keycode = KEY_E
+			event.physical_keycode = KEY_E
+			event.pressed = down
+			tree.root.push_input(event)
+		await tree.physics_frame
+		if main._gate_charging or main.world.def != origin:
+			return "在門內按 E 就換區"
+		var outward := origin.exit_normal(action)
+		var edge := origin.exit_point(action)
+		var remaining := INF
+		for i in 180:
+			if main._gate_charging or main.world.def != origin:
+				break
+			var here := Vector2(player.position.x, player.position.z)
+			remaining = (edge - here).dot(outward)
+			player.move_input = outward.rotated(player.camera_yaw)
+			await tree.physics_frame
+		player.move_input = Vector2.ZERO
+		if main.world.def == origin and not main._gate_charging:
+			return "走向 %s 未換區，實際位置 %s" % [edge, player.position]
+		# 最後一次可觀察到的舊區位置，距離分界最多一個物理步。
+		if remaining > Player.SPEED / Engine.physics_ticks_per_second + 0.01:
+			return "距分界仍有 %.2f m 就觸發" % remaining
+	else:
+		if main._nearest_interaction() != action:
+			return "特殊入口沒有互動提示"
+		main.interact()
+	await wait_for_transition(main)
+	for i in 3:
+		await tree.physics_frame
+	if main._gate_charging or main.world.def == origin:
+		return "沒有抵達或原地連環換區"
+	return ""
+
+
+func _use(main: Node, action: String) -> void:
+	var origin: String = main.world.def.id
+	var error := await cross_exit(main, action)
+	_check(error.is_empty(), "%s %s %s" % [origin, action, error])
+	if not error.is_empty():
+		quit(1)
 
 
 func _arrival_checks(main: Node, expected: String, back_action: String) -> void:
@@ -60,18 +124,19 @@ func _arrival_checks(main: Node, expected: String, back_action: String) -> void:
 	if expected != "village" or back_action == "go_sewer":
 		_check(main._nearest_interaction() == "", "%s 抵達後不在互動範圍內（實際 %s）" % [expected, main._nearest_interaction()])
 	if back_action != "" and def.interactions.has(back_action):
-		# 朝回程的門走過去，確認真的走得到互動範圍。
+		# 只走到門內，保留與自動換區分界的距離。
 		var door: Vector2 = def.interactions[back_action]
 		for i in 240:
 			var here := Vector2(main.player.position.x, main.player.position.z)
-			if here.distance_to(door) < 1.2:
+			if here.distance_to(door) < 1.2 or main._gate_charging or main.world.def != def:
 				break
 			var dir := here.direction_to(door)
 			main.player.move_input = Vector2(dir.x, dir.y).rotated(main.player.camera_yaw)
 			await physics_frame
 		main.player.move_input = Vector2.ZERO
 		var here := Vector2(main.player.position.x, main.player.position.z)
-		_check(here.distance_to(door) < 1.85, "%s 從落點走得回 %s（距離 %.2f）" % [expected, back_action, here.distance_to(door)])
+		_check(here.distance_to(door) < 1.85 and not main._gate_charging and main.world.def == def,
+			"%s 從落點走得回 %s 且不會提前折返（距離 %.2f）" % [expected, back_action, here.distance_to(door)])
 
 
 func _run() -> void:

@@ -15,6 +15,9 @@ func _init() -> void:
 	play_half = Vector2(45.0, 25.0)
 	player_start = Vector3(-1.0, 0.0, 1.0)
 	interactions = {"go_frost_pass": WEST_PASS, "go_cavern_entry": CAVERN_DOOR, "go_frost_belfry": BELFRY_DOOR}
+	# 東岸古道在崖壁前轉向北，走進石門才換區。
+	walk_thresholds["go_cavern_entry"] = Vector2(CAVERN_DOOR.x, -6.3)
+	entry_directions["go_cavern_entry"] = Vector2.DOWN
 	entry_directions["go_frost_belfry"] = Vector2.DOWN
 	env_props = [
 		{"kind": "frost_crystal", "pos": Vector2(-21.5, -3.2)},

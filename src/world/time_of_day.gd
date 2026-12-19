@@ -19,6 +19,14 @@ const REFLECTION_CAPTURE_DISTANCE := 40.0
 ## sun_yaw／sun_pitch：太陽（夜晚是月亮）的方向，單位度。yaw 135 = 從右後方照向鏡頭。
 ## win0／win1／win2：三種窗戶的發光強度。lamps：路燈與門燈的強度倍率。
 const PRESETS := {
+	# 太陽、天空按這些時刻穿過四組原色。深夜保持原有月光，清晨提早熄燈，日落前才點燈。
+	"cycle": {
+		"hours": [3.5, 6.5, 12.0, 20.0, 22.5],
+		"periods": ["night", "morning", "day", "dusk", "night"],
+		"lights_off": 5.25, "lights_on": 17.75,
+		"cloud_seconds": 3.0, "rain_after_cover": 0.4, "rain_seconds": 1.8,
+		"wet_seconds": 4.0, "dry_seconds": 16.0, "lamp_fog_fade": Vector2(0.019, 0.02),
+	},
 	# 祭壇的局部魔法光只照亮近處石座；不投影、不注入體積霧。
 	"altar_fx": {
 		Elements.Type.FIRE: {"color": Color("#ff8a30"), "energy": 0.95, "range": 2.1},
@@ -293,6 +301,16 @@ const PRESETS := {
 
 var current := "day"
 var weather := "clear"
+## 環境音與天空共用插值進度，current 則在正式時段分界才變更。
+var cycle_active := false
+var cycle_from := "day"
+var cycle_to := "day"
+var cycle_weight := 0.0
+var _cycle_hour := -1.0
+var _weather_delta := 0.0
+var _cloud_cover := 0.0
+var _precipitation := 0.0
+var _wet_ground := 0.0
 var rain_wetness := 0.0
 var rain_intensity := 0.0
 ## 降雪強度 0–1。下雪時 rain_wetness 與 rain_intensity 都是 0：沒有雨絲、水窪和漣漪。
@@ -307,7 +325,9 @@ var env: Environment
 var sky_mat: ProceduralSkyMaterial
 
 ## 目前場景實際使用的數值 = 四時段基底 + PRESETS.scene_overrides。
-var _presets: Dictionary = _base_presets()
+var _clear_presets: Dictionary = _base_presets()
+var _rain_presets: Dictionary = resolve("village", "summer", "rain")
+var _rain_light: Dictionary = {}
 var _from: Dictionary = {}
 var _to: Dictionary = {}
 var _now: Dictionary = {}
@@ -420,8 +440,94 @@ func apply_scene(def: SceneDef) -> void:
 	_season = def.season if def.supports_seasons else "summer"
 	_outdoor = def.outer_ground
 	_cold = _season == "winter" or bool(def.ambient.get("snow", false))
-	_presets = resolve(_scene_id, _season, weather, _outdoor)
-	set_time(current, true)
+	_clear_presets = resolve(_scene_id, _season, "clear", _outdoor)
+	_rain_presets = resolve(_scene_id, _season, "rain", _outdoor)
+	if cycle_active:
+		_draw_cycle(_cycle_hour)
+		_refresh_water_reflections()
+	else:
+		set_time(current, true)
+
+
+static func period_at(hour: float) -> String:
+	if hour < 5.0 or hour >= 22.0:
+		return "night"
+	if hour < 9.0:
+		return "morning"
+	return "day" if hour < 19.0 else "dusk"
+
+
+## 由遊戲時鐘驅動，讀檔可直接定位。換區不重播雨前收暗及地面乾燥的過渡。
+func sync_cycle(hour: float, weather_name: String, strength: float, instant: bool = false, delta: float = -1.0) -> void:
+	if weather_name not in WEATHERS:
+		return
+	hour = fposmod(hour, 24.0)
+	var period := period_at(hour)
+	var period_changed := period != current
+	var sky_changed := weather_name != weather
+	# 每遊戲日 48 分鐘，平時約每 0.24 秒更新一次。降水變化快，單獨提高更新頻率。
+	var redraw := instant or not cycle_active or period_changed or sky_changed or absf(hour - _cycle_hour) >= 0.002
+	var target := clampf(strength, 0.0, 1.0) if weather_name == "rain" else 0.0
+	if instant:
+		_cloud_cover = target
+		_precipitation = target
+		_wet_ground = target
+		_weather_delta = 0.0
+	elif _cloud_cover != target or _precipitation != target or _wet_ground != target:
+		_weather_delta += delta if delta >= 0.0 else get_process_delta_time()
+		if _weather_delta >= 1.0 / 15.0:
+			_advance_weather(target, _weather_delta)
+			_weather_delta = 0.0
+			redraw = true
+	if not redraw:
+		return
+	cycle_active = true
+	_t = 1.0
+	current = period
+	weather = weather_name
+	_draw_cycle(hour)
+	if period_changed:
+		changed.emit(current)
+	if sky_changed:
+		weather_changed.emit(weather)
+
+
+func _advance_weather(target: float, delta: float) -> void:
+	var timing: Dictionary = PRESETS["cycle"]
+	# 先讓雲影遮住日光，雨滴出現後才累積地面水分。雨歇後濕地仍能短暫映出燈光。
+	var delay := 0.0
+	if _precipitation == 0.0:
+		delay = maxf(target * timing.rain_after_cover - _cloud_cover, 0.0) * timing.cloud_seconds
+	_cloud_cover = move_toward(_cloud_cover, target, delta / timing.cloud_seconds)
+	var falling := maxf(delta - delay, 0.0)
+	_precipitation = move_toward(_precipitation, target, falling / timing.rain_seconds)
+	var duration: float = timing.wet_seconds if _precipitation > _wet_ground else timing.dry_seconds
+	_wet_ground = move_toward(_wet_ground, _precipitation, falling / duration)
+
+
+func _draw_cycle(hour: float) -> void:
+	_cycle_hour = hour
+	var timing: Dictionary = PRESETS["cycle"]
+	var hours: Array = timing.hours
+	var index := clampi(hours.bsearch(hour) - 1, 0, hours.size() - 2)
+	cycle_from = timing.periods[index]
+	cycle_to = timing.periods[index + 1]
+	cycle_weight = smoothstep(hours[index], hours[index + 1], hour)
+	var lamps := cycle_weight
+	if cycle_from == "day":
+		lamps = smoothstep(timing.lights_on, hours[index + 1], hour)
+	elif cycle_from == "night":
+		lamps = smoothstep(hours[index], timing.lights_off, hour)
+	_blend(_now, _clear_presets[cycle_from], _clear_presets[cycle_to], cycle_weight, lamps)
+	if _outdoor and _cloud_cover > 0.0:
+		_blend(_rain_light, _rain_presets[cycle_from], _rain_presets[cycle_to], cycle_weight, lamps)
+		_blend(_now, _now, _rain_light, _cloud_cover, _cloud_cover)
+	# 森林晴晨的濃霧會和雨天亮燈重疊，混合途中同樣遵守 S5。
+	var fade: Vector2 = timing.lamp_fog_fade
+	_now.lamps *= 1.0 - smoothstep(fade.x, fade.y, _now.vol_density)
+	_now.rain_intensity = _precipitation if _outdoor else 0.0
+	_now.rain_wetness = _wet_ground if _outdoor else 0.0
+	_apply(_now)
 
 
 ## 目前的壞天氣是不是雪：露天、天冷，而且天氣是「雨」。陰天的光影照用雨天那一套。
@@ -437,7 +543,6 @@ func set_weather(weather_name: String, instant: bool = false) -> void:
 	if not WEATHERS.has(weather_name):
 		return
 	weather = weather_name
-	_presets = resolve(_scene_id, _season, weather, _outdoor)
 	set_time(current, instant)
 	weather_changed.emit(weather)
 
@@ -455,11 +560,12 @@ func _exit_tree() -> void:
 
 
 func set_time(time_name: String, instant: bool = false) -> void:
-	if not _presets.has(time_name):
+	if not ORDER.has(time_name):
 		return
+	cycle_active = false
 	current = time_name
 	_from = _now.duplicate()
-	_to = _presets[time_name]
+	_to = _rain_presets[time_name] if weather == "rain" else _clear_presets[time_name]
 	_t = 1.0 if instant else 0.0
 	if instant:
 		_now = _to.duplicate()
@@ -477,23 +583,27 @@ func _process(delta: float) -> void:
 		return
 	_t = minf(_t + delta / transition_time, 1.0)
 	var k := _t * _t * (3.0 - 2.0 * _t)
-	for key in _to:
-		var a: Variant = _from[key]
-		var b: Variant = _to[key]
-		if a is Color:
-			_now[key] = (a as Color).lerp(b, k)
-		elif key == "sun_yaw":
-			_now[key] = rad_to_deg(lerp_angle(deg_to_rad(a), deg_to_rad(b), k))
-		else:
-			_now[key] = lerpf(a, b, k)
+	_blend(_now, _from, _to, k, k)
 	_apply(_now)
 	if _t >= 1.0:
 		_refresh_water_reflections()
 
 
+static func _blend(result: Dictionary, start: Dictionary, finish: Dictionary, weight: float, lamps: float) -> void:
+	for key: String in finish:
+		var a: Variant = start[key]
+		var b: Variant = finish[key]
+		if a is Color:
+			result[key] = (a as Color).lerp(b, weight)
+		elif key == "sun_yaw":
+			result[key] = rad_to_deg(lerp_angle(deg_to_rad(a), deg_to_rad(b), weight))
+		else:
+			result[key] = lerpf(a, b, lamps if key in ["lamps", "win0", "win1", "win2", "night"] else weight)
+
+
 func _refresh_water_reflections() -> void:
 	if is_inside_tree():
-		get_tree().call_group("water_reflections", "refresh", _to)
+		get_tree().call_group("water_reflections", "refresh", _now)
 
 
 func _apply(p: Dictionary) -> void:
@@ -541,14 +651,22 @@ func _apply(p: Dictionary) -> void:
 			(l as Light3D).light_energy = float(l.get_meta("base_energy")) * p["lamps"]
 			# 能量為零的燈仍可能提交陰影；只在完全熄滅時隱藏，過場亮起即恢復。
 			(l as Light3D).visible = (l as Light3D).light_energy > 0.0
-		for n in get_tree().get_nodes_in_group("night_only"):
-			(n as GPUParticles3D).emitting = p["night"] > 0.3 and not raining
-		for n in get_tree().get_nodes_in_group("rain_only"):
-			(n as GPUParticles3D).emitting = raining
-		for n in get_tree().get_nodes_in_group("snow_only"):
-			(n as GPUParticles3D).emitting = snowing
+		_set_particles("night_only", p["night"] > 0.3 and not raining)
+		_set_particles("rain_only", raining, rain_intensity if cycle_active else 1.0)
+		_set_particles("snow_only", snowing, snow_intensity if cycle_active else 1.0)
+		var dry := not (raining or snowing)
 		for n in get_tree().get_nodes_in_group("dry_only"):
 			if n is GPUParticles3D:
-				(n as GPUParticles3D).emitting = not (raining or snowing)
+				if n.emitting != dry:
+					n.emitting = dry
 			elif n is Node3D:
-				(n as Node3D).visible = not (raining or snowing)
+				(n as Node3D).visible = dry
+
+
+## 調整發射比例即可改變雨雪密度，不重建粒子池。
+func _set_particles(group: StringName, active: bool, ratio := 1.0) -> void:
+	for effect: GPUParticles3D in get_tree().get_nodes_in_group(group):
+		if not is_equal_approx(effect.amount_ratio, ratio):
+			effect.amount_ratio = ratio
+		if effect.emitting != active:
+			effect.emitting = active

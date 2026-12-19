@@ -1,6 +1,8 @@
 extends SceneTree
 ## 真正 main/HUD/工坊入口；涵蓋長按、取消、秘術書與獨立快捷綁定。
 
+const AdventureRoute := preload("res://tests/adventure_route_test.gd")
+
 var passed := 0
 var failed := 0
 var cast_spells: Array[Dictionary] = []
@@ -127,6 +129,7 @@ func _run() -> void:
 	await frames()
 	key(KEY_E, true)
 	key(KEY_E, false)
+	await AdventureRoute.wait_for_transition(main)
 	await frames()
 	check(main.world.def.id == "workshop" and not main.workshop.is_open(), "穿越森林西岸結界進入獨立工坊")
 	point = main.world.def.interactions.mage_workshop
@@ -160,6 +163,7 @@ func _run() -> void:
 	await frames()
 	key(KEY_E, true)
 	key(KEY_E, false)
+	await AdventureRoute.wait_for_transition(main)
 	await frames()
 	check(main.world.def.id == "forest" and main._nearby_action.is_empty(), "回到古石環，離開結界互動範圍")
 	player.queue.clear()

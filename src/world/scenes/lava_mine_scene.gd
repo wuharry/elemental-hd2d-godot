@@ -45,7 +45,7 @@ func _init() -> void:
 			"social": "squad", "group_id": "east_bank", "role": "reserve"},
 	]
 	paths = [
-		{"pts": [DOOR, Vector2(-22, -10.5), Vector2(-12, -2.5), Vector2(2, -1.5), Vector2(14, -1.5), Vector2(RUNE_GATE_X, -4.5), Vector2(RUNE_GATE_X, -17.0)], "width": 2.6},
+		{"pts": [Vector2(DOOR.x, -HALL.y), DOOR, Vector2(-22, -10.5), Vector2(-12, -2.5), Vector2(2, -1.5), Vector2(14, -1.5), Vector2(RUNE_GATE_X, -4.5), Vector2(RUNE_GATE_X, -17.0)], "width": 2.6},
 		{"pts": [Vector2(-30, 8.5), Vector2(-8, 8.5), Vector2(16, 8.5), Vector2(29, 8.5)], "width": 2.2},
 		{"pts": [Vector2(-22, -10.5), Vector2(-22, 14.5)], "width": 2.0},
 		{"pts": [Vector2(23.5, -4.5), Vector2(23.5, 15.0)], "width": 2.2},
@@ -127,7 +127,7 @@ func populate(w: GameWorld) -> void:
 
 	# --- 西翼（x = -33 .. +2）：地下城石磚鐵柵入口、牆面三連咬合銅齒輪、苔蘚殘柱與木架補給（ref3 左翼） ---
 	w.place(SetPieces.temple_facade(10.8, 6.8), Vector2(DOOR.x, -HALL.y))
-	w.place(SetPieces.portcullis_gate(3.0, 3.3), Vector2(DOOR.x, -HALL.y + 0.15))
+	w.place(SetPieces.portcullis_gate(3.0, 3.3), Vector2(DOOR.x, -play_half.y + 0.1))
 	w.place(SetPieces.brazier(), Vector2(DOOR.x - 3.6, -17.2))
 	w.place(SetPieces.brazier(), Vector2(DOOR.x + 3.6, -17.2))
 	# 牆面三顆互相咬合的銅／鐵齒輪（ref3 鐵柵門右側標誌細節）
