@@ -4,9 +4,9 @@ extends Node3D
 ## 三個固定容量的 MultiMesh（空中看板、地面貼花、光束方塊）加一小池無陰影點光；
 ## 不逐顆建立或刪除節點。粒子尺寸逐格取整到 1/32 公尺的像素，形狀在 fx_particle.gdshader。
 
-## 16 以後是序列幀（assets/fx/flipbooks.png 的列），由生命進度播完 8 格。
+## 16–23 是序列幀（assets/fx/flipbooks.png 的列），24 是無描邊的流動蒸氣。
 enum Shape { DOT, STAR, STREAK, DROP, PUFF, RING, LEAF, FLAME, SHARD, CHUNK, BUBBLE, RUNE, SPLAT, SHOCK, BOLT, SNOW,
-	FB_FIRE, FB_SMOKE, FB_SPLASH, FB_FROST, FB_SPARK, FB_SWIRL, FB_BLAST, FB_BLOOM }
+	FB_FIRE, FB_SMOKE, FB_SPLASH, FB_FROST, FB_SPARK, FB_SWIRL, FB_BLAST, FB_BLOOM, VAPOR }
 enum Warp { HEAT, SHOCK }
 enum Family { FIRE, WATER, ICE, SPARK, EARTH, ARCANE, LIFE, VAPOR }
 
@@ -694,6 +694,19 @@ func muzzle(e: int, at: Vector3, dir: Vector3) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.6)
 	var mid := hdr(pal[0], 1.5)
+	if e in Elements.FUSED_ICON_ORDER:
+		var pair: Array = Elements.INFO[e].ingredients
+		var side := dir.cross(Vector3.UP).normalized()
+		for sign_index in 2:
+			var dye := hdr(palette(pair[sign_index])[0], 2.0)
+			var offset := side * (0.38 if sign_index else -0.38)
+			for k in 6:
+				var p := offset + _sphere() * 0.1
+				var time := 0.085 + k * 0.016
+				emit(Shape.STREAK, at + p, (dir * 0.42 - p) / time, time, 11, 2, dye, hot, 0, 0, true)
+		emit(Shape.STAR, at, dir * 1.3, 0.22, 20, 3, hot, mid)
+		flash(at, pal[0], 1.5, 2.5, 0.18)
+		return
 	emit(_body(e), at + dir * 0.1, dir * 1.2, 0.2, 12, 24, hdr(pal[1], 1.7), mid)
 	# 亮芯先出，拉長的碎光沿施法方向射出，末端收尖。
 	for i in 5:
@@ -781,9 +794,68 @@ func trail(e: int, head: Vector3, dir: Vector3, delta: float, step := 0.0) -> vo
 
 # ---------- 命中 ----------
 
+## 融合命中依結果分配輪廓、動勢與殘光，留出目標受擊的空間。
+func _fusion_hit(e: int, at: Vector3, power: float) -> void:
+	var pal := palette(e)
+	var hot := hdr(pal[1], 2.4)
+	var mid := hdr(pal[0], 1.4)
+	var low := hdr(pal[0].darkened(0.42), 0.8)
+	var count := roundi(16.0 * power)
+	flash(at, pal[0].lerp(pal[1], 0.28), 2.5 * power, 3.4, 0.24)
+	match e:
+		Elements.Type.STEAM, Elements.Type.MIST:
+			for i in count:
+				var dir := _disc(1.0).normalized()
+				emit(Shape.VAPOR, at + dir * 0.1, dir * _r(0.8, 2.8) + Vector3.UP * 0.8,
+					_r(0.37, 0.69), 8, 32, hdr(pal[1], 0.85), hdr(pal[0], 0.4), -0.8, 1.4)
+		Elements.Type.LAVA, Elements.Type.POISON:
+			var lava := e == Elements.Type.LAVA
+			# 螢幕扭曲只讀得到不透明地面，池上用翻滾的粒子避免穿幫。
+			emit(Shape.FB_FIRE if lava else Shape.VAPOR, at, Vector3.UP * 0.9, 0.38, 9, 24, mid, low)
+			for i in count:
+				var v := _disc(1.0).normalized() * _r(0.75, 2.6) + Vector3.UP * _r(1.2, 4.2)
+				emit(Shape.CHUNK if lava else Shape.DROP, at, v, _r(0.36, 0.66),
+					_r(5, 9), 2, hot if i % 2 else mid, low, 11.0, 0.4, not lava, 5.0)
+				if i % 2 == 0:
+					emit(Shape.DOT if lava else Shape.BUBBLE, at, v * 0.66, 0.65, 3, 5, hot, mid, 6.0)
+		Elements.Type.LIGHT:
+			# 星芒只留在反射／命中點，細光軸的方向不受干擾。
+			emit(Shape.STAR, at, Vector3.ZERO, 0.36, 36 * power, 3, hdr(Color.WHITE, 3.2), mid)
+			for i in 6:
+				var v := Vector3.RIGHT.rotated(Vector3.BACK, i * PI / 3.0 + 0.42)
+				segment(at, at + v * (0.88 if i % 3 == 0 else 0.47) * power, 0.05, hot, mid, 0.16)
+			for i in count:
+				emit(Shape.STAR, at, _sphere() * _r(1.6, 4.2), _r(0.28, 0.67), _r(3, 7), 1, hot, mid, -0.75, 3.0)
+		Elements.Type.PLASMA, Elements.Type.MAGNETISM:
+			var plasma := e == Elements.Type.PLASMA
+			var spark := hdr(Color("#ff9635") if plasma else Color("#70dcff"), 2.4)
+			emit(Shape.FB_SPARK, at, Vector3.ZERO, 0.23, 13, 36 * power, hot, mid)
+			warp(Warp.SHOCK, at, Vector3.ZERO, 0.26, 12, 48 * power, power)
+			for i in count:
+				var v := _sphere() * _r(2.0, 7.0) * power
+				emit(Shape.STREAK, at + v * 0.025, v, _r(0.14, 0.38), _r(7, 14), 1,
+					spark if i % 2 else hot, mid, 5.0, 2.8, true)
+		_:
+			var shape := Shape.SHARD
+			if e == Elements.Type.WOOD:
+				shape = Shape.LEAF
+			elif e == Elements.Type.METAL:
+				shape = Shape.STREAK
+			for i in count:
+				emit(shape, at, _dome() * _r(1.5, 4.5) + Vector3.UP * 0.8, _r(0.38, 0.72),
+					_r(5, 10), 2, hot if i % 2 else mid, mid, 9.0, 0.9, shape == Shape.STREAK, 5.0)
+			if e == Elements.Type.SUPERCONDUCT:
+				emit(Shape.FB_FROST, at, Vector3.UP * 0.3, 0.31, 8, 44, hot, mid)
+			elif e == Elements.Type.MAGIC_CRYSTAL:
+				emit(Shape.FB_SWIRL, at, Vector3.ZERO, 0.33, 38, 6, mid, hot)
+
+
+
 ## 命中爆點。power 1 是一般命中；較小的值給連鎖、餘波用。
-## 每個家族都是同一套層次：序列幀爆心（自帶白熱芯與暗色描邊）→ 飛濺碎屑 → 暗色的煙或殘痕 → 閃光與衝擊波扭曲。
 func impact(e: int, at: Vector3, power := 1.0) -> void:
+	if e in Elements.FUSED_ICON_ORDER:
+		_fusion_hit(e, at, power)
+		return
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.8)
 	var mid := hdr(pal[0], 1.6)
@@ -925,17 +997,20 @@ func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, h
 				emit(Shape.FB_SMOKE, origin + ray * 0.3, ray * _r(4.0, 8.0), _r(0.45, 0.7), 10, _r(22, 30),
 					hdr(pal[1], 0.85), hdr(pal[0], 0.4), 0.0, 2.6)
 		Elements.Type.STEAM:
-			for i in _n(170.0 * delta):
+			# 每股蒸氣沿實際錐形射線前進，末端只向上捲，不穿牆。
+			for i in _n(77.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
-				var speed := _r(7.0, 12.0)
-				emit(Shape.FB_SMOKE, origin + ray * 0.2, ray * speed + Vector3.UP * _r(0.3, 1.2),
-					minf(_reach / speed * 2.4, 0.95), 10, _r(28, 42), hdr(pal[1], 0.7), hdr(pal[0], 0.35), -0.8, 2.4)
-			for i in _n(70.0 * delta):
+				var speed := _r(8.5, 12.0)
+				var time := minf(_reach / speed, 0.62)
+				emit(Shape.VAPOR, origin, ray * speed + Vector3.UP * _r(-0.7, 0.54), time,
+					8, _r(29, 44), hdr(Color("#ffedd1"), 1.12), hdr(Color("#8ac7ed"), 0.66), -2.4, 0.0, true)
+			for i in _n(66.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
-				emit(Shape.DOT, origin, ray * _r(8.0, 12.0) + _sphere() * 0.5, _r(0.2, 0.4), _r(2, 3), 1, hdr(pal[1], 1.8), mid, 0.0, 1.5)
-			for i in _n(22.0 * delta):
+				emit(Shape.STREAK, origin, ray * 13.0 + Vector3.UP * _r(-0.5, 0.4),
+					minf(_reach / 13.0, 0.31), _r(9, 16), 1, hot, mid, 0, 0, true)
+			for i in _n(12.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
-				warp(Warp.HEAT, origin + ray * 0.5, ray * _r(4.0, 7.0), 0.45, 28, 52, 0.9)
+				warp(Warp.HEAT, origin, ray * 7.0, minf(_reach / 7.0, 0.5), 18, 46, 0.7)
 		_:
 			for i in _n(120.0 * delta):
 				var ray := _ray(dir, reaches, half_angle)
@@ -1020,13 +1095,24 @@ func _strike(e: int, start: Vector3, end: Vector3, index: int) -> void:
 				var p := start.lerp(end, _rng.randf()) + side * _r(-0.2, 0.2)
 				emit(Shape.DOT, p, _sphere() * _r(1.5, 4.0), _r(0.15, 0.32), 2, 1, hot, mid, 6.0)
 		Elements.Type.PLASMA:
-			segment(start, end, 0.17, mid, low, 0.2)
-			segment(start, end, 0.085, hdr(pal[1], 3.6), hot, 0.22)
-			_bolt(start, end, side, lift, 0.16, 0.022, 0.0, hot, mid, low, 0.1, false)
-			var motes := clampi(int(total / 0.55), 2, 14)
-			for k in motes:
-				var p := start.lerp(end, (k + _rng.randf()) / motes)
-				emit(Shape.STREAK, p + _sphere() * 0.15, dir * 4.0 + _sphere() * 1.4, 0.17, 14, 1, hot, mid, 0.0, 2.0, true)
+			# 每次重擊令火焰和雷弧交換位置，外層旋轉並逐漸收束。
+			var fire := hdr(Color("#ff7824"), 2.6)
+			var lightning := hdr(Color("#9a50ff"), 2.8)
+			var outer := lightning if index % 2 else fire
+			segment(start, end, 0.145 * weaken, hot, mid, 0.18)
+			var steps := clampi(ceili(total * 1.9), 3, 12)
+			var prev := start
+			for k in range(1, steps + 1):
+				var t := float(k) / steps
+				var phase := t * minf(10.0, total * 2.3) - index * 1.6
+				var curl := side * cos(phase) + lift * sin(phase)
+				var offset := curl * minf(0.39, total * 0.08) * weaken * sin(PI * t)
+				var axis := start.lerp(end, t)
+				segment(prev, axis + offset, 0.078, outer, mid, 0.098)
+				if k < steps:
+					emit(Shape.STREAK, axis - offset, dir * 3.1 - curl * 0.8, 0.16, 12, 1,
+						fire if index % 2 else lightning, mid, 0.0, 2.0, true)
+				prev = axis + offset
 		Elements.Type.ARCANE, Elements.Type.MAGIC_CRYSTAL:
 			# 紫到紅沿光束漸層；雙螺旋光屑向外散開。
 			var ruby := hdr(pal[1], 2.6)
@@ -1058,8 +1144,25 @@ func _strike(e: int, start: Vector3, end: Vector3, index: int) -> void:
 					emit(Shape.STAR if k % 4 == 0 else Shape.DOT, start.lerp(end, t) + radial * 0.17, radial * 0.7 + dir * 0.6,
 						_r(0.3, 0.52), 4 if k % 4 == 0 else 3, 1, violet.lerp(ruby, t), low, 0.0, 1.5)
 			emit(Shape.RING, start, dir * 0.4, 0.22, 5, 20, violet, low)
+		Elements.Type.LIGHT:
+			# 金色分光沿射線分開又在反射點重合，白芯比金邊多留一瞬。
+			segment(start, end, 0.098, hot, mid, 0.36)
+			var gold := hdr(Color("#ffa934"), 2.1)
+			for strand in [-1.0, 1.0]:
+				var split := (lift * 0.82 + side * 0.28) * minf(0.21, total * 0.055) * float(strand)
+				var tip := start.lerp(end, 0.32) + split
+				segment(start, tip, 0.048, gold, low, 0.23)
+				segment(tip, end, 0.044, gold, low, 0.25)
+			var glints := clampi(ceili(total * 2.5), 2, 24)
+			for k in glints:
+				var t := (k + _rng.randf()) / glints
+				var p := start.lerp(end, t) + _sphere() * 0.18 * sin(PI * t)
+				var star := k % 3 == 0
+				var v := Vector3.UP * 0.55 if star else dir * minf(3.0, total * (1.0 - t) * 3.0)
+				emit(Shape.STAR if star else Shape.STREAK, p, v, 0.28 + 0.23 * t, 8 if star else 12, 1,
+					hot if star else gold, mid, 0.0, 3.0, not star)
 		_:
-			# 光束：穩定的亮金光軸與星芒。
+			# 普通光束沿用原有亮軸與星芒。
 			segment(start, end, 0.12, mid, low, 0.3)
 			segment(start, end, 0.055, hdr(pal[1], 3.6), hot, 0.34)
 			var glints := clampi(int(total / 0.7), 1, 12)
@@ -1115,24 +1218,37 @@ func zone_ambient(e: int, center: Vector3, radius: float, delta: float) -> void:
 				warp(Warp.HEAT, center + _disc(radius * 0.6) + Vector3.UP * 0.6, Vector3.UP * 0.9, 0.7, 36, 60, 0.8)
 		Elements.Type.LAVA:
 			for i in _n(9.0 * area * delta):
-				emit(Shape.BUBBLE, center + _disc(radius * 0.75) + Vector3.UP * 0.07, Vector3.ZERO, _r(0.35, 0.6), 4, 10, hot, mid)
+				emit(Shape.CHUNK, center + _disc(radius * 0.75) + Vector3.UP * 0.07, _disc(0.7) + Vector3.UP * _r(1.0, 2.4),
+					0.52, 5, 2, hot, ember, 10.0, 0.0, false, 4.0)
 			for i in _n(22.0 * area * delta):
 				emit(Shape.DOT, center + _disc(radius * 0.8) + Vector3.UP * 0.1, Vector3.UP * _r(1.5, 3.2) + _sphere() * 0.6, _r(0.5, 0.9), 2, 1, hot, mid, 4.0)
 			for i in _n(10.0 * area * delta):
 				emit(Shape.FB_FIRE, center + _disc(radius * 0.8) + Vector3.UP * 0.15, Vector3.UP * _r(0.5, 1.0), _r(0.35, 0.6), _r(10, 14), _r(16, 22), body, ember)
-			for i in _n(6.0 * area * delta):
-				emit(Shape.FB_SMOKE, center + _disc(radius * 0.6) + Vector3.UP * 0.5, Vector3.UP * _r(0.6, 1.1), _r(1.0, 1.5), 12, _r(26, 36), SMOKE, SMOKE_END, 0.0, 0.6)
-			for i in _n(4.0 * area * delta):
-				warp(Warp.HEAT, center + _disc(radius * 0.6) + Vector3.UP * 0.5, Vector3.UP * 0.8, 0.7, 36, 60, 0.8)
+			for i in _n(5.0 * area * delta):
+				emit(Shape.VAPOR, center + _disc(radius * 0.65) + Vector3.UP * 0.36,
+					Vector3.UP * _r(0.65, 1.2), _r(0.58, 0.94), 9, _r(16, 26), ember, SMOKE, 0.0, 0.6, false, 1.2)
 		Elements.Type.POISON:
-			for i in _n(18.0 * area * delta):
-				emit(Shape.BUBBLE, center + _disc(radius * 0.8) + Vector3.UP * 0.08, Vector3.UP * _r(0.25, 0.8), _r(0.6, 1.0), 4, 9, hot, mid)
 			for i in _n(9.0 * area * delta):
-				emit(Shape.FB_SMOKE, center + _disc(radius * 0.7) + Vector3.UP * 0.25, Vector3.UP * _r(0.3, 0.7), _r(0.9, 1.4), 10, _r(22, 32),
-					hdr(pal[0].darkened(0.45), 0.5), hdr(pal[0].darkened(0.75), 0.25), 0.0, 0.5)
+				emit(Shape.BUBBLE, center + _disc(radius * 0.8) + Vector3.UP * 0.08, Vector3.UP * _r(0.25, 0.8), _r(0.6, 1.0), 4, 9, hot, mid)
+			for i in _n(6.0 * area * delta):
+				emit(Shape.VAPOR, center + _disc(radius * 0.7) + Vector3.UP * 0.18,
+					Vector3.UP * _r(0.3, 0.7) + _disc(0.26), _r(0.7, 1.12), 10, _r(22, 32),
+					hdr(pal[0], 0.86), hdr(Color("#235554"), 0.63), 0.0, 0.5, false, 0.54)
+		Elements.Type.MIST:
+			for i in _n(7.0 * area * delta):
+				var v := _disc(radius * 0.9)
+				emit(Shape.SNOW, center + v + Vector3.UP * _r(0.2, 0.72),
+					v.cross(Vector3.UP) * 0.42 + Vector3.UP * 0.27, _r(0.52, 1.08), 4, 1, hot, mid)
 		Elements.Type.SUPERCONDUCT:
-			for i in _n(8.0 * area * delta):
-				emit(Shape.FB_SPARK, center + _disc(radius * 0.8) + Vector3.UP * _r(0.2, 0.7), Vector3.ZERO, _r(0.1, 0.18), 14, _r(18, 26), body, mid, 0.0, 0.0, false, 0.001)
+			for i in _n(4.0 * area * delta):
+				var radial := _disc(1.0).normalized()
+				var pos := center + radial * radius * 0.18 + Vector3.UP * 0.08
+				for j in range(1, 5):
+					var next := center + radial.rotated(Vector3.UP, _r(-0.27, 0.27)) * radius * (0.18 + 0.19 * j)
+					next.y += _r(0.12, 0.36) if j < 4 else 0.06
+					segment(pos, next, 0.04, hot, mid, 0.14)
+					pos = next
+				emit(Shape.FB_SPARK, pos, Vector3.UP * 0.15, 0.2, 8, 16, body, mid)
 			for i in _n(8.0 * area * delta):
 				emit(Shape.SNOW, center + _disc(radius * 0.85) + Vector3.UP * _r(0.3, 1.0), Vector3.DOWN * 0.4, _r(0.6, 1.0), 3, 1, hot, mid)
 		_:
@@ -1140,7 +1256,23 @@ func zone_ambient(e: int, center: Vector3, radius: float, delta: float) -> void:
 				emit(Shape.DOT, center + _disc(radius * 0.8) + Vector3.UP * 0.1, Vector3.UP * _r(0.6, 1.4), _r(0.5, 0.9), 2, 1, hot, low)
 
 
-## 以角色或落點為中心的一次性脈衝（治療、磁力、降雨起手）。
+## 磁極雙色在空中沿實際判定半徑進出，與地上的流線同向。
+func magnetic_pulse(center: Vector3, radius: float, repel: bool) -> void:
+	var pink := hdr(Color("#ff4084"), 2.2)
+	var blue := hdr(Color("#44baff"), 2.0)
+	flash(center + Vector3.UP * 0.7, Color("#ff5e9c") if repel else Color("#9696ff"), 2.0, radius + 1.0, 0.38)
+	for i in 24:
+		var a := TAU * float(i) / 24.0 + _r(-0.06, 0.06)
+		var ray := Vector3(cos(a), 0, sin(a))
+		var start := center + ray * (0.22 if repel else radius) + Vector3.UP * 0.13
+		var tint := pink if ray.x > 0.0 else blue
+		var time := _r(0.31, 0.42)
+		var v := ray * (radius - 0.22) / time * (1.0 if repel else -1.0) + Vector3.UP * time * 6.0
+		emit(Shape.STREAK, start, v, time, 16, 6, tint, tint.lightened(0.26), 12.0, 0.0, true)
+		emit(Shape.DOT, start, v * 0.82, time, 3, 1, tint, tint, 10.0)
+
+
+## 以角色或落點為中心的一次性脈衝（治療、降雨起手）。
 func pulse(e: int, center: Vector3, radius: float) -> void:
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.4)
@@ -1163,6 +1295,17 @@ func pulse(e: int, center: Vector3, radius: float) -> void:
 ## 構造物從地面冒出時的塵土與碎屑。
 func raise(e: int, at: Vector3) -> void:
 	var pal := palette(e)
+	if e in [Elements.Type.WOOD, Elements.Type.METAL, Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL]:
+		_fusion_hit(e, at + Vector3.UP * 0.24, 0.95)
+		for i in 10:
+			var out := _disc(1.0).normalized()
+			var p := at + out * 0.4 + Vector3.UP * 0.12
+			var glowing := e == Elements.Type.MAGIC_CRYSTAL
+			emit(Shape.STAR if glowing else Shape.STREAK, p, Vector3.UP * _r(2.1, 4.4) - out * 0.4,
+				_r(0.32, 0.56), 8 if glowing else 14, 1, hdr(pal[1], 1.9), hdr(pal[0], 1.1), 2.0, 0.45, true)
+			if i % 2 == 0:
+				emit(Shape.VAPOR, p, out * 0.85, 0.52, 8, 24, DUST, DUST_END)
+		return
 	decal(Shape.SHOCK, at, 0.3, 8, 40, hdr(pal[1], 1.8), hdr(pal[0], 1.0))
 	for i in 9:
 		var out := _disc(1.0).normalized()

@@ -6,7 +6,7 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 
 uniform bool ground = false;
 // 序列幀圖集（tools/gen_fx_flipbooks.gd）：8 格 × 8 種，每格 48×48，R 是亮度階、A 是遮罩。
-// 形狀編號 16 以上播放序列幀：16 火團、17 煙、18 水冠、19 冰晶、20 電弧、21 漩渦、22 爆炸、23 綻放。
+// 形狀編號 16–23 播放序列幀：16 火團、17 煙、18 水冠、19 冰晶、20 電弧、21 漩渦、22 爆炸、23 綻放。
 uniform sampler2D flipbook : filter_nearest, repeat_disable;
 
 varying vec4 tint;
@@ -51,7 +51,19 @@ void fragment() {
 	float core = 0.0;
 	float shade = 0.0;
 
-	if (shape >= 16) {
+	if (shape == 24) {
+		// Vapor uses a moving, broken rim. Dark flipbook outlines read as stones in a jet.
+		vec2 v = r * vec2(1.05, 1.64);
+		float phase = seed * 31.0 + life * 4.0;
+		float fold = sin(8.0 * v.x + phase) * cos(5.0 * v.y - phase);
+		float edge = length(v) + 0.12 * fold + 0.06 * sin(13.0 * v.y + phase);
+		float veil = 1.0 - smoothstep(0.47, 0.84, edge);
+		float rim = (1.0 - smoothstep(0.02, 0.15, abs(edge - 0.67))) * smoothstep(-0.45, 0.4, v.y);
+		if ((veil * 0.98 + rim * 0.69) * tint.a <= bayer(cell + floor(seed * 16.0))) {
+			discard;
+		}
+		ALBEDO = tint.rgb * (0.54 + 0.34 * step(0.1, fold + v.y) + rim * 0.74);
+	} else if (shape >= 16) {
 		// 序列幀：生命 0→1 播完 8 格。亮度階決定顏色，暗色描邊壓到接近黑，亮芯輸出 HDR，
 		// 同一顆粒子裡就有明暗對比，白天的草地和夜晚都讀得出輪廓。
 		vec2 t = clamp(r * 0.5 + 0.5, 0.0, 0.999);

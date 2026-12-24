@@ -78,6 +78,7 @@ HUD 圖示、融合鍵與祭壇配裝的畫面判準見 [元素 HUD 與祭壇操
 cd /Users/harvey/repo/elemental-hd2d-godot
 godot --headless --path . --script res://tools/gen_textures.gd    # 重產世界貼圖
 godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
+godot --headless --path . --script res://tools/gen_creatures.gd   # 重產四種怪物的像素圖集
 godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
 godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子與近戰刀光序列幀
 godot --headless --path . --script res://tools/gen_ui_atlas.gd    # 重產 HUD、選角森林石台與木牌、試衣間與物理招式圖示
@@ -184,3 +185,4 @@ godot --path . -- --dev                                          # 手動驗收�
 - **手持物件**：角色本體、武器、握持手分層。`mage_atlas.png` 只含角色本體，`mage_hand_atlas.png` 是握持手圖集；`mage_staff.png` 是獨立法杖。`HeldWeapon` 依 `WeaponVisual` 的貼圖、握點及可選光源掛到手部，`Player.equip_weapon()` 可替換法杖、魔導書外觀或卸下。換裝不重畫角色圖集，三層共用鏡像、俯角補償與最近取樣，手指位於武器前方。`mage_idle.png` 僅作完整造型參考。
 - **紙娃娃**　[逐格骨架](../src/player/character_animation.gd)共用於角色產生器、玩家、持物、職業與試衣預覽。由 `tools/gen_character.gd` 同步產生 `assets/characters/wardrobe.res` 的部件與小樣。只在更換外觀時合成本體及手部，維持三層顯示。詳見[紙娃娃](design/paper_doll.md)。
 - **產生方式**：照 A5，角色圖由 `tools/gen_character.gd` 這類產生器輸出，不手改 PNG。
+- **怪物**　Harvey 於 2026-12-23 定案：怪物和主角一樣是像素紙片，不用 3D 模型。`tools/gen_creatures.gd` 產生 `assets/creatures/` 的顏色、法線與材質圖，`src/world/creature_sprite.gd` 依怪物朝向與鏡頭選正面、背面或側面那一列，圖都朝右畫、朝左鏡像。像素密度同主角（1.20/32 公尺），共用 `pixel_character.gdshader` 與俯角補償。背面不畫眼睛，讓玩家看得出背刺方向。新怪物在 `CreatureSprite.SHEETS` 登記圖格大小、欄列與腳底基準線。

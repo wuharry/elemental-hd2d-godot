@@ -1457,14 +1457,20 @@ func _mist_zone(at: Vector3, radius: float, seconds: float, context: Dictionary 
 	for i in 12:
 		var a := float(i) * TAU / 12.0
 		var dist := radius * (0.28 if i % 3 == 0 else 0.62)
-		var puff := Build.quad(n, Vector2(2.3, 1.6), Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
+		var size := Vector2(2.3, 1.6) if dry else Vector2(2.5, 1.125)
+		var puff := Build.quad(n, size, Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
 		puff.rotation.y = float(i % 4) * PI / 4.0
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if dry:
 			puff.set_instance_shader_parameter("dry_smoke", true)
+		else:
+			puff.position = Vector3(0, 0.35, 0)
+			puff.set_instance_shader_parameter("fade_alpha", 0.0)
 		motes.append(puff)
+	if not dry:
+		fx.impact(Elements.Type.MIST, at + Vector3.UP * 0.24, 0.8)
 	zones.append({"node": n, "pool": null, "motes": motes, "element": Elements.Type.MIST, "radius": radius,
-		"remaining": seconds, "tick": 0.0, "context": context, "dry": dry})
+		"remaining": seconds, "tick": 0.0, "context": context, "dry": dry, "born": _clock})
 
 
 func _zone(context: Dictionary, at: Vector3, element: int) -> void:
@@ -1490,11 +1496,14 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 		style = 1.0
 	elif element == Elements.Type.FIRE:
 		style = 2.0
+	elif element == Elements.Type.SUPERCONDUCT:
+		style = 4.0
 	var pool_mesh := Build.quad(n, Vector2(radius * 2.1, radius * 2.1), Vector3(0, 0.03, 0),
 		Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
 	pool_mesh.set_instance_shader_parameter("primary_color", pal[0])
 	pool_mesh.set_instance_shader_parameter("accent_color", pal[1])
 	pool_mesh.set_instance_shader_parameter("style_id", style)
+	pool_mesh.set_instance_shader_parameter("field_age", 0.0)
 	pool_mesh.set_instance_shader_parameter("fade_alpha", 1.0)
 	pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
 	pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1510,7 +1519,7 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	light.add_to_group("magic_lights")
 	n.add_child(light)
 	zones.append({"node": n, "pool": pool_mesh, "motes": [], "element": element, "radius": radius,
-		"remaining": clampf(float(spell["duration"]), 4.0, 12.0), "tick": 0.0, "context": context})
+		"remaining": clampf(float(spell["duration"]), 4.0, 12.0), "tick": 0.0, "context": context, "born": _clock})
 	_credit(context)
 
 
@@ -1523,16 +1532,28 @@ func _tick_zones(delta: float) -> void:
 		var e: int = zone["element"]
 		var radius: float = zone["radius"]
 		var motes: Array = zone["motes"]
+		var age := _clock - float(zone.get("born", 0.0))
 		if is_instance_valid(zone["pool"]):
 			var pool := zone["pool"] as MeshInstance3D
+			pool.set_instance_shader_parameter("field_age", age)
 			pool.set_instance_shader_parameter("effect_time", _clock)
 			pool.set_instance_shader_parameter("fade_alpha", clampf(float(zone["remaining"]) / 0.8, 0.0, 1.0))
 		if e == Elements.Type.MIST:
+			var dry := bool(zone.get("dry", false))
+			var spread := smoothstep(0.0, 0.38, age)
+			if not dry and float(zone["remaining"]) > 0.3:
+				fx.zone_ambient(e, n.global_position, radius * spread, delta)
 			for j in motes.size():
 				var puff: MeshInstance3D = motes[j]
-				if zone["remaining"] < 0.5:
-					puff.set_instance_shader_parameter("fade_alpha", maxf(0.0, zone["remaining"] * 2.0))
-				puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
+				if dry:
+					if zone["remaining"] < 0.5:
+						puff.set_instance_shader_parameter("fade_alpha", maxf(0.0, zone["remaining"] * 2.0))
+					puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
+				else:
+					var a := TAU * j / motes.size() - age * (0.82 if j % 3 == 0 else 0.47)
+					var dist := radius * spread * (0.30 if j % 3 == 0 else 0.68)
+					puff.position = Vector3(sin(a) * dist, 0.33 + 0.14 * sin(age * 1.6 + j), cos(a) * dist)
+					puff.set_instance_shader_parameter("fade_alpha", spread * clampf(float(zone["remaining"]) * 2.0, 0.0, 1.0))
 		elif float(zone["remaining"]) > 0.3:
 			fx.zone_ambient(e, n.global_position, radius, delta)
 		if not zone.get("dry", false) and float(zone["tick"]) <= 0:
@@ -1594,34 +1615,10 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 	n.global_position = at
 	var core_mesh: MeshInstance3D = null
 	var orbiters: Array[Node3D] = []
-	if element == Elements.Type.CRYSTAL:
-		var main_sz := Vector3(0.56, 1.42, 0.44)
-		core_mesh = Build.prism(n, main_sz, Vector3(0, 0.71, 0), Mats.altar_ice(main_sz))
-		var side_sz := Vector3(0.32, 0.82, 0.28)
-		Build.prism(n, side_sz, Vector3(-0.28, 0.40, 0.06), Mats.altar_ice(side_sz), Vector3(0, 12, 16))
-		Build.prism(n, side_sz, Vector3(0.28, 0.36, -0.05), Mats.altar_ice(side_sz), Vector3(0, -14, -18))
-	elif element == Elements.Type.MAGIC_CRYSTAL:
-		core_mesh = Build.prism(n, Vector3(0.58, 1.38, 0.44), Vector3(0, 0.72, 0), Mats.altar_energy(Elements.color(element), 1.4))
-		Build.box(n, Vector3(0.76, 0.14, 0.60), Vector3(0, 0.07, 0), Mats.tri("flagstone", Color("#64567a")))
-		for i in 4:
-			var col := Elements.color(Elements.Type.ARCANE) if i % 2 == 0 else Elements.gradient_color(Elements.Type.ARCANE, 1.0)
-			var mote := Build.box(n, Vector3(0.06, 0.06, 0.06), Vector3.ZERO, Mats.altar_energy(col, 2.3))
-			mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			orbiters.append(mote)
-	elif element == Elements.Type.WOOD:
-		var bark := Mats.tri("bark", Color("#98aa72"))
-		var leaf := Mats.foliage(Color("#a8e07a"), 0.02)
-		core_mesh = Build.box(n, Vector3(0.34, 1.05, 0.30), Vector3(0, 0.52, 0), bark)
-		Build.box(n, Vector3(0.24, 0.84, 0.26), Vector3(-0.26, 0.42, 0.04), bark, Vector3(0, 8, 9))
-		Build.box(n, Vector3(0.24, 0.90, 0.24), Vector3(0.26, 0.45, -0.04), bark, Vector3(0, -10, -8))
-		Build.box(n, Vector3(0.84, 0.28, 0.52), Vector3(0, 1.08, 0), leaf)
-	elif element == Elements.Type.METAL:
-		var steel := Mats.metal(Color("#9ab0c4"))
-		var trim := Mats.metal(Color("#5d6d82"))
-		core_mesh = Build.box(n, Vector3(0.62, 1.02, 0.38), Vector3(0, 0.51, 0), steel)
-		Build.box(n, Vector3(0.74, 0.14, 0.48), Vector3(0, 0.07, 0), trim)
-		Build.box(n, Vector3(0.70, 0.10, 0.44), Vector3(0, 1.04, 0), trim)
-		Build.prism(n, Vector3(0.24, 0.34, 0.24), Vector3(0, 1.24, 0), Mats.altar_energy(Color("#b6d6ff"), 1.6))
+	if element in [Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL, Elements.Type.WOOD, Elements.Type.METAL]:
+		var visual := preload("res://src/world/fusion_structure.gd").new()
+		n.add_child(visual)
+		core_mesh = visual.build(element, orbiters)
 	else:
 		var stone := Mats.tri("stone_wall", Color("#766e72"))
 		core_mesh = Build.box(n, Vector3(0.46, 1.05, 0.38), Vector3(0, 0.52, 0), stone)
@@ -1668,7 +1665,7 @@ func _tick_structures(delta: float) -> void:
 		if e == Elements.Type.MAGIC_CRYSTAL:
 			var charge: float = float(structure["charge"])
 			var mi: MeshInstance3D = structure["core"]
-			mi.material_override = Mats.altar_energy(Elements.color(Elements.Type.MAGIC_CRYSTAL), 2.5 if charge > 0 else 1.35)
+			mi.material_override = Mats.altar_energy(Color("#b675ff"), 1.68 if charge > 0 else 0.53)
 			var speed := 3.6 if charge > 0 else 1.2
 			var orbiters: Array = structure["orbiters"]
 			for j in orbiters.size():
@@ -1702,8 +1699,7 @@ func _tick_structures(delta: float) -> void:
 func _magnet(context: Dictionary, at: Vector3) -> void:
 	var repel: bool = (context["spell"]["elements"] as Array).has(Elements.Type.LIGHTNING)
 	var radius: float = context.spell.radius
-	_ring(at, Elements.Type.MAGNETISM, radius)
-	_spawn_magnet_force_lines(at, repel, 2.6)
+	_ring(at, Elements.Type.MAGNETISM, radius, repel)
 	for actor in _combat_actors():
 		if _actor_is_metal(actor) and _within(at, actor.global_position, radius):
 			var direction := at.direction_to(actor.global_position) if repel else actor.global_position.direction_to(at)
@@ -2208,7 +2204,7 @@ func _line(start: Vector3, end: Vector3, color: Color, width: float, seconds: fl
 	_flashes.append({"node": mi, "remaining": seconds, "duration": seconds})
 
 
-func _ring(at: Vector3, element: int, radius: float) -> void:
+func _ring(at: Vector3, element: int, radius: float, repel := false) -> void:
 	if _flashes.size() >= MAX_FLASHES:
 		_remove_effect(_flashes, 0)
 	var pal := _element_palette(element)
@@ -2220,33 +2216,17 @@ func _ring(at: Vector3, element: int, radius: float) -> void:
 		Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
 	disc.set_instance_shader_parameter("primary_color", pal[0])
 	disc.set_instance_shader_parameter("accent_color", pal[1])
-	disc.set_instance_shader_parameter("style_id", 3.0)
+	var magnetic := element == Elements.Type.MAGNETISM
+	disc.set_instance_shader_parameter("style_id", (6.0 if repel else 5.0) if magnetic else 3.0)
+	disc.set_instance_shader_parameter("field_age", 0.0)
 	disc.set_instance_shader_parameter("fade_alpha", 1.0)
 	disc.set_instance_shader_parameter("world_radius", radius * 1.05)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fx.pulse(element, at, radius)
+	if magnetic:
+		fx.magnetic_pulse(at, radius, repel)
+	else:
+		fx.pulse(element, at, radius)
 	_flashes.append({"node": root, "remaining": 0.52, "duration": 0.52, "pool": disc})
-
-
-func _spawn_magnet_force_lines(at: Vector3, repel: bool, radius: float) -> void:
-	if _flashes.size() >= MAX_FLASHES:
-		_remove_effect(_flashes, 0)
-	var pal := _element_palette(Elements.Type.MAGNETISM)
-	var root := Node3D.new()
-	root.name = "MagnetForce"
-	add_child(root)
-	root.global_position = Vector3(at.x, 0.35, at.z)
-	var movers: Array[Dictionary] = []
-	for i in 10:
-		var a := float(i) * TAU / 10.0
-		var radial := Vector3(cos(a), 0, sin(a))
-		var start_r := 0.35 if repel else radius
-		var streak := Build.box(root, Vector3(0.045, 0.045, 0.42), radial * start_r,
-			Mats.altar_energy(pal[1] if i % 2 == 0 else pal[0], 2.5))
-		streak.look_at(root.global_position + radial * (start_r + 1.0), Vector3.UP)
-		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		movers.append({"node": streak, "vel": radial * (5.2 if repel else -5.2)})
-	_flashes.append({"node": root, "remaining": 0.40, "duration": 0.40, "movers": movers})
 
 
 func _tick_flashes(delta: float) -> void:
@@ -2258,12 +2238,8 @@ func _tick_flashes(delta: float) -> void:
 		if f.has("pool") and is_instance_valid(f["pool"]):
 			var disc: MeshInstance3D = f["pool"]
 			disc.set_instance_shader_parameter("effect_time", _clock)
+			disc.set_instance_shader_parameter("field_age", clampf((dur - rem) / 0.4, 0.0, 1.0))
 			disc.set_instance_shader_parameter("fade_alpha", clampf(rem / dur, 0.0, 1.0))
-		if f.has("movers"):
-			for mover: Dictionary in f["movers"]:
-				if is_instance_valid(mover["node"]):
-					var mn: Node3D = mover["node"]
-					mn.position += (mover["vel"] as Vector3) * delta
 		if rem <= 0.0:
 			_remove_effect(_flashes, i)
 

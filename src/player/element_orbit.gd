@@ -53,6 +53,7 @@ func _init(queue: ElementQueue) -> void:
 		_elements.append(-1)
 		_flash.append(0.0)
 		_emit_acc.append(0.0)
+	queue.fused.connect(_fuse_trails)
 	queue.changed.connect(_sync)
 	_sync(queue.slots)
 
@@ -119,6 +120,26 @@ func visible_elements() -> Array[int]:
 
 func active_particle_count() -> int:
 	return _p_count
+
+
+## fused 比 changed 早一拍，這時還保有兩顆舊核心的位置與顏色。
+func _fuse_trails(result: int) -> void:
+	if _count < 2:
+		return
+	var slot := _count - 2
+	var angle := _angle + TAU * float(slot) / float(_count - 1)
+	var glow := _tone(Elements.color(result), 1.85)
+	for i in range(slot, _count):
+		var source := wisps[i].position
+		var dye := _tone(Elements.color(_elements[i]), 1.75)
+		for j in 8:
+			var time := 0.13 + j * 0.012
+			var at := source + _sphere() * 0.09
+			var dest := _point(angle + SPEED * time, slot)
+			# 重力令兩束光先輕微向上拋，再收進仍在公轉的新核心。
+			var velocity := (dest - at) / time + Vector3.UP * (6.0 * time)
+			_add_p(SpellFx.Shape.STREAK if j % 3 else SpellFx.Shape.STAR, at, velocity,
+				time, 8, 2, dye, glow, 12.0, 0.0, true)
 
 
 func _sync(slots: Array[int]) -> void:

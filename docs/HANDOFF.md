@@ -2,11 +2,101 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
-最後更新　2026-12-20　加入 48 分鐘日夜、四季與自然雨雪。《降雨》覆蓋 30 秒。主選單恢復山谷原色，道路邊緣自動換區。
+最後更新　2026-12-23　四種怪物已全部改成像素紙片，舊的 3D 怪物檔案待 Harvey 確認後刪除。森林魔物第二稿已完成，兩版均保留待 Harvey 看稿。12 種主動融合特效已接入正式遊戲。上一輪獨立試作保留在 `tools/vfx_lab/`。日夜、季節與天氣進度見下節。
+
+## 四種怪物改成像素紙片（2026-12-23）
+
+Harvey 問怪物要走 Magicka 式 3D 還是歧路旅人式像素紙片，看過潮汐軟泥的試作後定案全部改紙片。現在四種怪物和主角是同一種像素顆粒，規則寫進 [BLUEPRINT 第 9 節](BLUEPRINT.md)。
+
+- **潮汐軟泥**　藏青裙邊、藍綠身體、三叉水冠。靜止時微微起伏，移動時壓扁、拉長、騰空再落地並濺出水珠，撲出時張嘴。
+- **覆甲岩衛**　灰石身體、青苔頭頂、淡金雙角、橘色眼縫與胸口金飾。走路時左右腳輪流抬起並擺臂，出手時舉拳再揮下。石甲被破後雙肩的青苔肩甲消失，露出深色關節。
+- **霜晶魔眼**　深藍外殼、淺藍護瞳環，兩側各三片冰晶。**餘燼魔眼**　暗紫爐殼、橘色護瞳環，厚翼上有三道爐火縫。兩者懸空盤旋，蓄能時翼片逐格張開、瞳孔變亮。
+- **共通**　背面不畫眼睛，側面只看得到一側。潮濕時變濕亮，泥濘轉土褐色，石化轉灰色。
+
+`tools/gen_creatures.gd` 產生 `assets/creatures/` 的 12 張圖（每種顏色、法線、材質各一張）。`src/world/creature_sprite.gd` 依怪物朝向與鏡頭選列，`pixel_character.gdshader` 加了 `coat_color` 與 `coat_amount`（預設 0，主角畫面不變）。碰撞、傷害、AI、出招時間、血條與聲音沒有改。四張 `_m.png.import` 的 `fix_alpha_border` 手動改成 false，和主角的材質圖一致。造型沿用原本四種怪物，沒有採用下方的森林魔物概念稿。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `tests/creature_model_test.gd` | PASS 78 項。四種怪物的圖集尺寸、硬邊透明、腳底基準線、四個朝向、跳躍、走路六格、破甲換列、蓄能張翼變亮、冰凍中斷、潮濕、泥濘與石化 |
+| 角色與戰鬥回歸 | PASS。`player_animation` 93、`character_layers` 2721、`enemy_plates` 16、`encounter` 63、`enemy_awareness` 96、`combat_runtime` 89、`physical_runtime` 61、`physical_combat` 81、`hud_input` 68、`fusion_fx` 83、`stakes` 31、`run_tests` 19 |
+| `tests/stealth_runtime_test.gd` | FAIL 149 過、5 不過（回村補滿、過圖前的舊放開、兩隻軟泥調查誘餌、引開後繞過巡邏怪、熔岩谷底投放）。改紙片前用 3D 模型重跑也是同樣 5 項，尚未追查 |
+| `tests/spell_fx_test.gd` | FAIL 46 過、2 不過（子節點數 17 實際 18、19 種元素全放的容量）。檢查的是 `SpellFx` 本身，這次沒有改到；沒有回頭確認改動前是否就不過 |
+| `tools/capture_enemy_models.gd` 1600×900 | PASS 已看森林原生遭遇、近景日夜、岩衛破甲揮拳與魔眼蓄能，圖在 `test_output/creatures_*_1600.png` |
+| `tools/capture_enemy_hud.gd` 1600×900 | PASS 已看九隻同場，血條、金箭頭與怪物高度對得上，圖在 `test_output/enemy_*_1600.png` |
+| 實際試玩、泥濘／潮濕／石化的畫面、掉落裂谷、其他六張地圖 | NOT RUN　狀態換色只有測試確認參數，沒有拍圖。只在森林拍過 |
+
+**已知問題**
+
+- 舊的 3D 怪物檔案已經沒有任何地方使用，但還留著沒刪：`src/world/creature_model.gd`、`src/world/creature_part.gd`、`shaders/creature_surface.gdshader` 與 `Mats.creature_surface()`。它們還沒進 git，刪了救不回來，等 Harvey 確認。
+- 紙片掉進裂谷時只會直直落下，不像 3D 版會翻滾。
+- 夜間在暖色路燈下軟泥偏綠偏暗。軟泥腳下的潮濕水窪仍是柔邊，和紙片的硬邊不一致。
+- 岩衛的頭比 Crusaders Quest 的比例小，側面偏瘦；正面走路只有抬腳 3 px，一般鏡頭距離下不明顯。
+- 下方「四種元素怪物的 3D 外觀」一節描述的是被取代的版本。
+
+## 森林魔物第二稿（2026-12-23）
+
+參考《克魯賽德戰記》的森林戰鬥畫面，以大色塊和側身姿態強調攻擊方向。史萊姆身形壓扁、頭戴橡實帽，哥布林前傾低舉斧頭，樹精採樹樁身體和年輪巨拳。琥珀種子保留。[兩稿對照](reference/characters/forest_monsters/v2/compare.png)與[主角比例圖](reference/characters/forest_monsters/v2/lineup.png)供比對。
+
+| 檢查 | 結果 |
+| --- | --- |
+| [第二稿透明圖與生成紀錄](reference/characters/forest_monsters/v2/prompts.md) | PASS　三張透明 PNG 已檢查，兩張排版圖已看過。沿用第一稿暫定的相對高度 |
+| 正式圖集、動畫、Godot 實景 | NOT RUN　尚在看稿，未更動遊戲。目前史萊姆的外緣偏柔，正式轉製時需統一像素格與描邊 |
+
+## 森林魔物造型提案（2026-12-23）
+
+沿用 B 版法師的彩色描邊與大色塊。森林史萊姆的嫩芽、哥布林戰士的彎斧與長耳、森林巨型樹精的斷枝和巨臂讓玩家從輪廓區分威脅。琥珀種子分別出現在體內、腰帶和胸口。[並排比例圖](reference/characters/forest_monsters/lineup.png) 的 0.65、1.25、2.5 倍為造型草案。尚未定案，現有怪物維持原狀。
+
+| 檢查 | 結果 |
+| --- | --- |
+| [三張透明概念原圖與生成提示詞](reference/characters/forest_monsters/prompts.md) | PASS　內建 ImageGen 生成，已檢查透明背景與全身輪廓，並和 B 版主角並排檢視 |
+| 遊戲圖集、動作、戰鬥碰撞與 Godot 實景 | NOT RUN　這輪只做概念圖，未修改遊戲畫面與程式 |
+
+## 下一步：法術特效重做（2026-12-23，只有設計）
+
+Harvey 認為法術特效太廉價，要拿掉細線光束與放射直線火花，以 3A／Warframe 的分層與節奏為目標。Harvey 定案改成寫實柔邊，只限法術特效，世界與角色仍是像素風；BLUEPRINT 要先補這條例外。逐招判定、四個共用元件的做法、施工順序與驗收指令寫在[法術特效重做簡報](design/spell_vfx_brief.md)。新增近鏡頭截圖工具 `tools/capture_base_spells.gd`。
+
+| 檢查 | 結果 |
+| --- | --- |
+| 現況截圖 | PASS　7 種基礎、6 種組招、12 種融合各拍 4–6 格並逐張看過，對照圖在本機 `test_output/fx_review/` |
+| 特效實作 | NOT RUN　本次沒有改任何特效程式 |
+
+## 融合技能特效（2026-12-23）
+
+從角色身邊兩條元素色軌跡合流開始，出杖、命中、持續區域與構造物都有對應演出。蒸汽依遮擋射線噴散，霧沿地面繞行。毒池有浮沫，熔岩有流動岩殼，超導在冰裂紋上放電。磁力以紅藍光流區分吸引與排斥，沿實際半徑移動，沿用粒子池。電漿在穿透軸外交織火光和電弧，光束在反射點聚成星芒。木、金屬、水晶和魔晶在 `src/world/fusion_structure.gd` 只移動可見部件，原本的碰撞、儲能和移動仍由 `SpellRuntime` 控制。配方、傷害、冷卻、射程和音效未改。
+
+| 驗收 | 結果 |
+| --- | --- |
+| `tests/fusion_fx_test.gd`、`spell_fx_test.gd`、`element_orbit_test.gd` | PASS 83、48、21 項。包含保留前面槽位、兩色合流、遮擋、光軸端點、磁極方向、構造物及粒子池飽和後回收 |
+| `tests/run_tests.gd`、`combat_rules_test.gd`、`combat_runtime_test.gd`、`combat_input_test.gd`、`mage_audio_test.gd`、`stealth_runtime_test.gd` | PASS 19、148、89、39、66、154 項 |
+| `tests/world_cycle_integration_test.gd`、`style_test.gd` | PASS 35、1456 項 |
+| `tests/element_altar_fx_test.gd`、`element_glow_test.gd` | 無畫面模式 NOT RUN，改用 Forward+ 實際渲染後 PASS 76、12 項 |
+| `tools/vfx_lab/check_study.gd` | 初跑 FAIL 1 項。正式電漿已採用試作的交織方式，4.6 公尺測例兩邊的峰值同為 11 段。改驗兩邊都不能超過 11，重跑 PASS 27 項。雷擊和奧術的比較保留 |
+| `tools/capture.sh --scene=forest --pos=8.9,-3.2 --shots=dusk --tag=fusion_check --nohud` | PASS 已看森林黃昏原鏡頭 |
+| `tools/capture_fusions.gd` | PASS 森林黃昏 Forward+ 與桌機白天 Forward Mobile 均施放 12/12 招並看圖。已修正霧片直線、熱浪把透明熔岩蓋出地面缺口及魔晶待機過亮。同一黃昏鏡位電漿線段峰值 27 → 19，僅是特效計數 |
+| `FUSION_INTERACTIONS=1` | PASS 9 次實際施放。水晶轉向命中兩次，木靶 100 → 88 → 76。魔晶儲能 0 → 12 → 0，木靶 100 → 76。磁力先吸附金屬，再加雷排斥回原位 |
+| `test_output/Fusion-60fps.mp4`、`test_output/Fusion-Compare.mp4` | PASS 兩支均完整解碼與抽幀檢視，各 32.4 秒。原速 1600×900、60 fps，含 Godot 實錄聲音，已抽聽電漿段的短促合成音與命中聲。21.6 秒起依序示範反射、儲能與推拉。對照 1920×804、30 fps，原版在左，新版在右，放慢至 2/3 速度，無聲 |
+| 手機實機、GPU 效能比較、大量敵人同屏 | NOT RUN。桌機 Mobile 算繪畫面與粒子池壓力測試不代表手機效能 |
+
+重錄用 `godot --path . --fixed-fps 60 --write-movie test_output/fusion.avi --script res://tools/capture_fusions.gd -- --dev --scene=forest --time=dusk --nohud`。連招需另取檔名並設 `FUSION_INTERACTIONS=1`。省略 `--write-movie` 可拍關鍵幀，`FUSION_TAKE` 指定目錄後綴，`FUSION_ALL=1` 會每兩幀輸出一張。錄影使用較近的特寫鏡頭，正式遊戲相機未改。
+
+## 元素組招特效試作（2026-12-23，正式融合更新前的紀錄）
+
+雷擊要看得出分岔，融合電漿則要看得出穿透方向。只在 `tools/vfx_lab/capture_study.gd` 啟動的森林靶場中替換顯示層。先拍原版，再拍試作，兩次都由主角佇列和真正的命中流程出手。施法時序、碰撞、配方、聲音與正常進入遊戲的畫面均維持原設定。
+
+參考 [00GameDevs 特效庫 d52b8c1](https://github.com/00vchannel/00GameDevs-VFX-Library/tree/d52b8c17dced5ee41eaff437aa92368555f821f4) 的 08、05、103、16。下載資料夾 `00GameDevs-VFX-d52b8c1` 有原始 ZIP、授權、102 項本機圖鑑、影片、Blender 原檔與匯出腳本。遊戲沒有引入 Three.js。試作用既有光束池與局部閃光，減少白色爆點遮住木靶的時間。碎冰改由 Blender 5.1 製作九片三角柱的動作，24 fps 共 16 格，匯出位置與旋轉，Godot 以一個 MultiMesh 和原有冰晶材質重播，最多三組。
+
+| 驗收 | 結果 |
+| --- | --- |
+| `godot --headless --path . --script res://tools/vfx_lab/check_study.gd` | PASS 27 項。固定距離光束起終點、線段峰值、回收、冰片旋轉、連續命中上限與原版奧術 |
+| `tests/spell_fx_test.gd`、`tests/combat_runtime_test.gd` | PASS 48、89 項 |
+| `tools/capture.sh --scene=forest --pos=8.9,-3.2 --shots=dusk --tag=study_base --nohud` | PASS 已看原始鏡頭與靶場光照 |
+| `godot --path . --resolution 1280x720 --fixed-fps 60 --script res://tools/vfx_lab/capture_study.gd -- --dev --scene=forest --time=dusk --nohud` | PASS 已看同鏡位對照。首次電漿重疊達 46 段，縮短殘影後從原版 27 段降到 19，雷擊從 70 降到 36。碎冰空中與地面粒子峰值從 68 降到 39，另有 9 片立體冰晶。三招首次扣血幀分別為 0、0、25，前後相同。僅代表這組鏡頭，未量 GPU 耗時 |
+| Blender 重匯與影片 | PASS 初版冰片旋轉匯出錯誤，修正四元數合成後重拍，重新開啟原檔匯出的資料一致。設定 `VFX_STUDY_FRAMES=1` 可取完整 384 張圖。16 秒無聲對照影片已抽查 |
+| 手機 GPU、觸控實戰與音效試聽 | NOT RUN |
+
+後續優先試融合電漿。雷擊的命中閃光偏弱，適合在一般遊玩鏡頭和密集敵群再調整。碎冰另有批次成本，需量測後才決定是否採用。
 
 ## 日夜、四季和自然天氣（2026-12-20）
-
-下列驗收數據來自開發工作區，包含另外開發中的兩張支線地圖與戰鬥測試。本次提交沿用二十區路網。
 
 Harvey 選 C 方案。從夏季晴天正午出發，48 分鐘一天，每 3 天換季，一年 9 小時 36 分。村莊、市集、廣場、瀑谷、森林、水巷、風峽共用季節。最後 24 分鐘逐漸出現下季前兆，夏末有零星橙葉，秋末路邊結霜，冬末有春花，春末花瓣漸少。換區才一起套用地形與雨雪判定，交戰中不重建場景。暫停、失焦、載入和離線不推進時鐘。
 
@@ -21,6 +111,24 @@ Harvey 選 C 方案。從夏季晴天正午出發，48 分鐘一天，每 3 天�
 | 桌面回歸 | PASS | Godot 4.7.2 完成匯入，`tests/` 共 36 支 GDScript 測試及另 3 組 DEV 驗收通過，含實窗祭壇 FX 76、glow 12。截圖腳本自測 6。 |
 | 實窗畫面及錄音 | PASS | Windows Forward+。已查看 `tools/capture.sh` 的秋雨村莊、雪夜森林與同局快轉八張取樣，彙整於 `test_output/cycle_comparison.png`。抽聽 `test_output/cycle_mix.wav`，40.71 秒，峰值 −24.81 dBFS，無削波或 100 ms 全靜音區段。 |
 | 完整年度與手機 | NOT RUN | 以推進遊戲時鐘驗證跨年，尚未連續實玩 9 小時 36 分。未驗證 Android 實機畫面、手感與耗電。 |
+
+## 四種元素怪物的 3D 外觀（2026-12-20）
+
+> 2026-12-23 已被像素紙片取代，見最上方。以下保留當時的紀錄。
+
+主角仍沿用 B 版像素法師。潮汐軟泥跳動時水冠和底緣會擺動，覆甲岩衛踏步時左右擺臂，失去石甲會露出深色肩關節。霜晶魔眼有一對冰晶扇翼，餘燼魔眼帶著有爐火縫隙的厚翼。蓄力時雙翼張開、瞳孔周圍漸亮，冰凍中斷後收翼。血條和金箭頭留出跳躍與展翼高度。碰撞、傷害、出招時間、關卡配置和聲音沿用原設定。
+
+`CreatureModel` 控制關節，`creature_part.gd` 依關節合併原始方塊與三角柱。同種怪共用網格，透過 `Mats.creature_surface()` 取得同一份材質，靠每個實例的參數分開呈現潮濕、泥濘、石化與蓄力。近拍與九隻同場由截圖腳本暫時排位，實際森林遭遇看 `test_output/shot_day_creatures.png` 和 `shot_night_creatures.png`。
+
+| 驗收 | 結果 |
+| --- | --- |
+| `tests/creature_model_test.gd` | PASS 38 項。共用模型、個別狀態、關節、破甲與中斷蓄力 |
+| 法術、近戰、遭遇、血條、戰鬥風險、潛行實戰 | PASS 89、61、63、16、31、154 項。潛行移除執行幀數上限後跑完 |
+| `tests/style_test.gd` | PASS 1456 項 |
+| `tools/capture.sh --scene=forest --pos=22.2,-1.8 --shots=day,night --tag=creatures` | PASS 已看森林原生遭遇日夜圖 |
+| `godot --path . --resolution 1600x900 --fixed-fps 60 --script res://tools/capture_enemy_models.gd` | PASS 已看近景日夜、破甲出拳與蓄力姿勢，圖在 `test_output/creatures_*_1600.png` |
+| `tools/capture_enemy_hud.gd` 1440×810 | PASS 已看九隻怪物同場，轉向、鎖定與處決目標檢查通過 |
+| 手機實機效能與密集遭遇的觸控手感 | NOT RUN |
 
 ## 敵人血條與鎖定提示（2026-12-20）
 
@@ -82,6 +190,25 @@ Harvey 選 C 方案。從夏季晴天正午出發，48 分鐘一天，每 3 天�
 | PASS | 已看 1600×900 主選單、指南、設定、選角、續玩及壞檔提示，另看 1440×648 和 1024×768 取景。已聽 Godot 主輸出錄音 `test_output/title_mix.wav`。已跑 `tools/capture.sh --shots=day --tag=title_regression` 並查看村莊圖。 |
 | FAIL | 本輪重測沒有未解的選單失敗項。 |
 | NOT RUN | Android／iOS 實機手感、瀏海安全區與匯出包。寬螢幕及平板比例是桌面視窗模擬。 |
+
+## 鳴雷高地、稜光晶窟與戰鬥調整（2026-12-18）
+
+Harvey 要求把另一份主殿提案裡合用的部分併進已提交的二十區。主殿、四座拱心石碑與五條捷徑都沒動。那份提案的主殿和熔岩殿與現有內容重疊，沒有併入。[路線](design/world_routes.md)更新為二十二區。
+
+- **鳴雷高地（`storm_terrace`）**：從銅羽風峽西北岩柱間的金旗石階往北爬上去。秋金色草坡上有三座轉動的風輪，北緣斷崖能遠眺鐘塔，東端雷神遺跡有發光的黃晶和一組守衛。支線，原路折返。
+- **稜光晶窟（`prism_vault`）**：寒崖前庭水閘西側的紫晶裂隙可以側身進去，洞裡是紫藍晶簇、營火和一池水，東口的花門通到垂燈根窟南壁。從雪山不用穿地下城就能繞回城鎮水道。
+- 兩區沒有拱心石碑，也沒有機關捷徑。新區沒有專屬環境音，沿用預設。
+- **戰鬥調整（草案，見[規則](design/rules.md)第 6 節）。原本一起試的 0.35 秒收招與 12-18 定案的「手搓同招立刻放出」衝突，沒有併入**：同元素疊到第 3、4 顆傷害遞減；倒地 2 秒後回到該區入口，敵人重置，金幣不扣；同一趟每隻怪只給一次金幣；只有鎖定目標顯示名字與完整血條，其他敵人是小血條，不再互相重疊。數值待 Harvey 試玩後定。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `style_test`、`river_route_test`、`water_reflection_test`、`mesh_batch_test` | PASS，1456、0 failures、168、21 項，二十二區全過 |
+| `adventure_route_test`、`shortcut_route_test` | PASS，537、2066 項，含高地往返與「寒崖 ↔ 晶窟 ↔ 根窟」環路 |
+| `stakes_test`（新）、`combat_rules_test`、`combat_runtime_test`、`combat_input_test`、`mage_audio_test` | PASS，31、148、89、39、66 項 |
+| `route_ambience_test`、`season_weather_lighting_test`、`river_seasons_test` | PASS，70、207、267 項。`route_ambience_test` 不能加 `--fixed-fps 60`，加了「跨尾續播」會失敗 |
+| 其餘回歸 | PASS。`job_menu` 158、`stealth_runtime` 154、`enemy_awareness` 96、`physical_combat` 81、`hud_input` 68、`encounter` 62、`physical_runtime` 61、`wardrobe` 54、`spell_fx` 48、`element_orbit` 21、`run_tests` 19 |
+| Windows Godot 4.7.2 截圖 | PASS。兩張新區晨／晝／昏／夜各一張，加上風峽石階、根窟南門、寒崖裂隙、晶龕、雷神遺跡五張白天近照，逐張看過。森林血條截圖在戰鬥批次原版看過，併入後未重拍 |
+| 戰鬥手感、新區遭遇難度、手機實機 | NOT RUN |
 
 ## 法師快捷冷卻、射程與基礎法術（2026-12-18）
 

@@ -75,6 +75,14 @@ static func tri(name: String, tint: Color = Color.WHITE, roughness: float = 0.95
 	return m
 
 
+static func creature_surface() -> ShaderMaterial:
+	if not _cache.has("creature_surface"):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/creature_surface.gdshader")
+		_cache["creature_surface"] = mat
+	return _cache["creature_surface"]
+
+
 static func flat(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	var key := "flat:%s:%.2f" % [color.to_html(), roughness]
 	if _cache.has(key):

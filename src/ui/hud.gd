@@ -1254,7 +1254,8 @@ func _enemy_plates(vis: Rect2, training: Array[Rect2] = []) -> Array[Dictionary]
 		if not enemy.active() or not enemy.is_visible_in_tree() or enemy.global_position.distance_squared_to(_player.global_position) > 256.0:
 			continue
 		var slime := enemy.kind == "mire_slime"
-		var at := enemy.global_position + Vector3.UP * (1.0 if slime else 1.6)
+		# 留出波冠跳起、岩衛抬頭與晶翼展開的高度，血條本身不跟著上下跳。
+		var at := enemy.global_position + Vector3.UP * (1.17 if slime else 1.74)
 		if _rig.camera.is_position_behind(at):
 			continue
 		var point := _rig.camera.unproject_position(at).round()

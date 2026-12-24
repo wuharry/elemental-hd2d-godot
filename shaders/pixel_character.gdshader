@@ -17,6 +17,9 @@ uniform vec3 bounce_color : source_color = vec3(1.0, 0.72, 0.41);
 uniform float bounce_energy = 0.0;
 uniform float bounce_dir_x = -0.82;
 uniform float wet_amount = 0.0;
+// 泥濘、石化這類蓋住整隻怪物的外層。保留原圖明暗，只換色相。
+uniform vec3 coat_color : source_color = vec3(0.0);
+uniform float coat_amount = 0.0;
 uniform vec2 swing_pivot = vec2(0.0);
 uniform float swing_angle = 0.0;
 
@@ -60,7 +63,9 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(albedo_tex, UV);
-	ALBEDO = mix(tex.rgb, tex.rgb * vec3(0.72, 0.84, 0.98), clamp(wet_amount, 0.0, 1.0));
+	vec3 base = mix(tex.rgb, tex.rgb * vec3(0.72, 0.84, 0.98), clamp(wet_amount, 0.0, 1.0));
+	float tone = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(base, coat_color * (0.35 + tone * 1.5), clamp(coat_amount, 0.0, 1.0));
 	ALPHA = tex.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 
