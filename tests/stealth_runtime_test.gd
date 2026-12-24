@@ -366,6 +366,7 @@ func _input() -> void:
 	_touch(btn.physical, false)
 	await frames(38)
 	check(runtime.enemies.size() == 2 and runtime.enemies[0].awareness.resting(), "刺殺普通怪後同伴不憑空鎖定")
+	check(main.hud._coins == FieldKit.REWARD and main.hud._coin_time > 0, "實際刺殺後以金幣圖示與數字提示獎勵")
 	_touch(btn.sneak, true)
 	_touch(btn.sneak, false)
 	check(player.physical.sneaking, "觸控切換潛行")

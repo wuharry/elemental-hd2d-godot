@@ -6,7 +6,10 @@ signal tactics_requested
 const ICONS := preload("res://assets/ui/physical.png")
 const Item := FieldKit.Item
 const SIZE := Vector2(1360, 836)
-const DETAILS := ["直線傷害，止步 0.3 秒，有機會流血", "使目標持續中毒", "使目標睡著，受傷就醒", "讓目標亂走，暫停追擊"]
+const StatusMarks := preload("res://src/ui/status_marks.gd")
+const STATUS_ICONS := preload("res://assets/ui/status_marks.png")
+const EFFECTS := ["halted", "poisoned", "sleep", "confused"]
+const DETAILS := ["0.3 秒", "持續扣血", "受傷即醒", "亂走，暫停追擊"]
 const GUIDE := [
 	[0, "近身連擊", "連按普攻打出三段。突進接近，迴旋解圍，翻滾拉開。"],
 	[5, "重擊與處決", "重擊後普通怪殘血，靠近等普攻轉紅，再按一次。"],
@@ -18,7 +21,6 @@ const GUIDE := [
 var _panel: Control
 var _stock: Control
 var _guide: Control
-var _balance: Label
 var _tip: Label
 var _buy: Button
 var _toggle: Button
@@ -35,7 +37,6 @@ func open(player: Player) -> void:
 	_changed = false
 	_label(_panel, "刺客庭院", Rect2(0, 28, SIZE.x, 65), 42, GOLD)
 	_label(_panel, "黑市商人", Rect2(54, 376, 362, 56), 32, GOLD)
-	_balance = _label(_panel, "", Rect2(54, 435, 362, 55), 30, Color.WHITE)
 	_label(_panel, "道具存量", Rect2(54, 507, 362, 52), 27, GOLD)
 	_label(_panel, "回村補滿", Rect2(54, 661, 362, 36), 22, Color("#e7d7bf"))
 	_toggle = _button(_panel, "Guide", "戰術手冊", Rect2(63, 721, 165, 72), _show_guide)
@@ -94,8 +95,9 @@ func _select(item: int) -> void:
 	_chosen = item
 	var kit := _player.kit
 	var price: int = FieldKit.PRICES[item]
-	_balance.text = "金幣　%d" % kit.gold
 	_tip.text = "擊倒敵人可獲得 %d 金幣" % FieldKit.REWARD
+	if item == Item.STAR and item not in kit.owned and kit.gold >= price:
+		_tip.text = "直線投擲，命中可短暫截停敵人"
 	_buy.disabled = item in kit.owned or kit.gold < price
 	if item in kit.owned:
 		_buy.text = "已買斷"
@@ -113,7 +115,7 @@ func _purchase() -> void:
 		return
 	_changed = true
 	_select(_chosen)
-	_tip.text = "已買斷%s，可在戰術配置調整" % FieldKit.NAMES[_chosen]
+	_tip.text = "到「戰術配置」裝上%s" % FieldKit.NAMES[_chosen]
 
 
 func _icon(c: Control, id: int, center: Vector2, tint := Color.WHITE) -> void:
@@ -129,13 +131,19 @@ func _draw_row(row: Button, item: int) -> void:
 		row.draw_rect(Rect2(Vector2.ZERO, row.size), GOLD, false, 3)
 	_icon(row, FieldKit.MARKS[item], Vector2(62, 56))
 	var font := row.get_theme_default_font()
-	row.draw_string(font, Vector2(120, 44), FieldKit.NAMES[item], HORIZONTAL_ALIGNMENT_LEFT, 440, 31, color)
-	row.draw_string(font, Vector2(120, 86), DETAILS[item - Item.STAR], HORIZONTAL_ALIGNMENT_LEFT, 535, 24, Color("#eddbd2"))
-	var limit := FieldKit.CAPACITY[item]
-	var capacity := "攜帶 %d/%d" % [kit.stock[item], limit] if item in kit.owned else "上限 %d" % limit
-	row.draw_string(font, Vector2(286, 43), capacity, HORIZONTAL_ALIGNMENT_LEFT, 260, 23, Color("#ddc8a2"))
-	var price := "已擁有" if item in kit.owned else "%d 金幣" % FieldKit.PRICES[item]
-	row.draw_string(font, Vector2(640, 65), price, HORIZONTAL_ALIGNMENT_RIGHT, 156, 26, GOLD)
+	row.draw_string(font, Vector2(116, 66), FieldKit.NAMES[item], HORIZONTAL_ALIGNMENT_LEFT, 140, 31, color)
+	var amount := "%d/%d" % [kit.stock[item], FieldKit.CAPACITY[item]] if item in kit.owned else "×%d" % FieldKit.CAPACITY[item]
+	row.draw_string(font, Vector2(230, 65), amount, HORIZONTAL_ALIGNMENT_LEFT, 85, 23, Color("#ddc8a2"))
+	StatusMarks.draw(row, STATUS_ICONS, EFFECTS[item - Item.STAR], Vector2(350, 56), 2.5)
+	row.draw_string(font, Vector2(390, 65), DETAILS[item - Item.STAR], HORIZONTAL_ALIGNMENT_LEFT, 250, 24, Color("#eddbd2"))
+	if item == Item.STAR:
+		row.draw_string(font, Vector2(492, 65), "偶發", HORIZONTAL_ALIGNMENT_LEFT, 80, 24, Color("#eddbd2"))
+		StatusMarks.draw(row, STATUS_ICONS, "bleeding", Vector2(570, 56), 2.5)
+	if item in kit.owned:
+		row.draw_texture_rect_region(ATLAS, Rect2(725, 29, 55, 55), Rect2(8 * 19, 0, 19, 19))
+	else:
+		StatusMarks.draw(row, STATUS_ICONS, "coin", Vector2(712, 56), 2.5)
+		row.draw_string(font, Vector2(736, 66), str(FieldKit.PRICES[item]), HORIZONTAL_ALIGNMENT_RIGHT, 52, 28, GOLD)
 
 
 func _draw_room() -> void:
@@ -148,6 +156,8 @@ func _draw_room() -> void:
 	var look := Player.WARDROBE.textures(TrainingProps.BROKER)
 	_draw_doll(c, look, null, Vector2(235, 362), 6, Rig.Facing.FRONT, 0)
 	var kit := _player.kit
+	StatusMarks.draw(c, STATUS_ICONS, "coin", Vector2(188, 461), 3)
+	c.draw_string(c.get_theme_default_font(), Vector2(225, 472), str(kit.gold), HORIZONTAL_ALIGNMENT_LEFT, 172, 30, GOLD)
 	for i in 4:
 		var item := kit.needle if i == 3 else i
 		var at := Vector2(109 + i * 84, 594)

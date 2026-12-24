@@ -424,7 +424,7 @@ func interact() -> void:
 		_cross(_nearby_action)
 		return
 	if _nearby_action == "rest_hearth":
-		_rest_at_sanctuary("楔火溫暖身心 — 狀態已回滿")
+		_rest_at_sanctuary()
 		return
 	if _nearby_action.begins_with("go_"):
 		_cross(_nearby_action)
@@ -532,10 +532,12 @@ func _fade(shade: ColorRect, alpha: float, duration: float) -> Tween:
 	return tween
 
 
-func _rest_at_sanctuary(message: String) -> void:
+func _rest_at_sanctuary(message := "") -> void:
 	player.combat_state.reset()
 	player.kit.refill()
-	player.notice.emit(message)
+	spell_runtime.fx.pulse(Elements.Type.LIFE, player.global_position, 1.25)
+	if not message.is_empty():
+		player.notice.emit(message)
 
 
 func _refresh_archstone_visuals() -> void:
@@ -591,6 +593,8 @@ func switch_scene(id: String) -> void:
 	if court.is_open():
 		court.close()
 	_cancel_input()
+	if hud:
+		hud.reset_scene_feedback()
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
 	_previous_terrain = world.terrain
@@ -610,8 +614,8 @@ func switch_scene(id: String) -> void:
 	add_child(world)
 	_batch_world(prepared)
 	_refresh_archstone_visuals()
-	if id in ["village", "astral_nexus"] and player.kit.refill() and player.physical_enabled:
-		player.notice.emit("戰術腰帶已補滿")
+	if id in ["village", "astral_nexus"]:
+		player.kit.refill()
 	player.position = def.player_start
 	player.velocity = Vector3.ZERO
 	rig.global_position = player.position + rig.look_offset
@@ -795,6 +799,7 @@ func _setup_combat() -> void:
 	spell_runtime.rain_requested.connect(_cast_rain)
 	if hud:
 		hud.aim_points = spell_runtime.aim_points
+		spell_runtime.coins_earned.connect(hud.show_coins)
 	if _awareness_debug:
 		_awareness_debug.watch(spell_runtime)
 	spell_runtime.feedback.connect(player.notice.emit)

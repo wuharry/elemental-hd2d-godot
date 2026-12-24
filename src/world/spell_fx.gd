@@ -1172,3 +1172,64 @@ func raise(e: int, at: Vector3) -> void:
 		emit(Shape.CHUNK if family(e) == Family.EARTH else Shape.SHARD, at + Vector3.UP * 0.2, _dome() * _r(1.5, 3.5) + Vector3.UP * 2.0,
 			_r(0.5, 0.8), 4, 2, hdr(pal[1], 1.6), hdr(pal[0], 1.0), 10.0, 0.0, false, _r(-8, 8))
 	flash(at + Vector3.UP * 0.6, pal[0], 1.4, 3.0, 0.3)
+
+
+## 熄火冒白煙、擊碎冰晶或石甲濺出碎片。只在狀態轉換的瞬間播放。
+func reaction(at: Vector3, result: String) -> void:
+	if "blocked" in result:
+		emit(Shape.STAR, at, Vector3.ZERO, 0.24, 32, 4, Color(4, 3.6, 2), Color("#ffae46"))
+	if "extinguished" in result or "melted" in result:
+		for i in 5:
+			emit(Shape.PUFF, at + _disc(0.35), Vector3.UP * _r(1.0, 2.0), _r(0.38, 0.63),
+				8, 20, Color("#f0faff"), Color(0.5, 0.63, 0.69, 0))
+	if "shattered" in result or "armor_broken" in result:
+		var stone := "crust_shattered" in result or "armor_broken" in result
+		for i in 9:
+			emit(Shape.CHUNK if stone else Shape.SHARD, at, _dome() * _r(2.4, 4.1), 0.46, 9, 3,
+				Color("#ffcf84") if stone else Color(0.75, 1.84, 2.4),
+				DUST if stone else Color("#3993f7"), 11, 0, false, _r(-6, 6))
+
+
+## 持續狀態共用既有粒子池。木樁自帶水珠、毒泡與藤蔓，怪物自帶火面。
+func status(actor: Node3D, state: CombatState, clock: float) -> void:
+	if state.health <= 0 or (state.statuses.is_empty() and not state.is_regenerating()):
+		return
+	var pos := actor.global_position
+	var phase := clock * 5.0 + pos.x
+	var side := Vector3(cos(phase), 0, sin(phase))
+	var feet := pos + side * 0.39 + Vector3.UP * 0.16
+	var chest := pos + Vector3.UP * 0.78
+	var heavy := state.has_status("heavy_burning")
+	if heavy or (actor is Player and state.has_status("burning")):
+		if heavy:
+			emit(Shape.FB_FIRE, feet + Vector3.UP * 0.22, Vector3.UP * 1.55, 0.44, 29, 9,
+				Color(2.6, 1.4, 0.32), Color(1.9, 0.18, 0.04))
+		emit(Shape.DOT, chest + _disc(0.5), Vector3.UP * 1.7, 0.42, 3, 1,
+			Color(3, 1.9, 0.52), Color(1, 0.11, 0.04))
+	if state.has_status("frozen"):
+		emit(Shape.SNOW, feet + Vector3.UP * 0.5, Vector3.UP * 0.6, 0.38, 7, 2,
+			Color(1.4, 2, 2), Color("#489eda"))
+	elif state.has_status("mud"):
+		emit(Shape.CHUNK, feet, side * 0.4 + Vector3.UP * 0.6, 0.29, 5, 3, Color("#e6a666"), DUST_END, 8)
+	elif actor is ElementalEnemy and state.has_status("wet"):
+		emit(Shape.DROP, chest + side * 0.42, Vector3.DOWN * 0.75, 0.36, 6, 3,
+			Color(0.55, 1.65, 2.2), Color("#3499fb"), 8)
+	if state.has_status("paralyzed"):
+		var start := chest + side * 0.46
+		var bend := start + Vector3(0.23, -0.21, 0)
+		segment(start + Vector3.UP * 0.27, bend, 0.05, Color(2, 1.65, 3), Color("#b179ff"), 0.14)
+		segment(bend, start + Vector3.DOWN * 0.58, 0.04, Color(2, 1.65, 3), Color("#b179ff"), 0.14)
+	if state.has_status("poisoned") and not actor is TrainingTarget:
+		emit(Shape.BUBBLE, feet, Vector3.UP * 1.7, 0.6, 5, 9, Color("#73bc23"), Color(0.86, 1.9, 0.28))
+	if state.has_status("rooted") and not actor is TrainingTarget:
+		emit(Shape.LEAF, feet, Vector3.UP * 0.72, 0.52, 10, 4, Color("#6bae45"), Color("#bae956"), 0, 0, false, 3)
+	if state.has_status("bleeding"):
+		emit(Shape.DROP, chest + side * 0.36, side * 0.45, 0.4, 6, 4, Color(2, 0.08, 0.1), Color("#a11b33"), 9)
+	if state.has_status("sleep"):
+		emit(Shape.BUBBLE, chest + Vector3(0.28, 0.29, 0), Vector3(0.39, 0.73, 0), 0.56,
+			3, 10, Color("#72aafd"), Color(1.15, 1.45, 2))
+	elif state.has_status("confused"):
+		emit(Shape.STAR, chest + Vector3.UP * 0.6 + side * 0.55, Vector3.ZERO, 0.31, 10, 3,
+			Color(2.3, 1.2, 2.6), Color("#834fda"))
+	if state.is_regenerating():
+		emit(Shape.LEAF, feet, Vector3.UP * 1.6, 0.51, 8, 3, Color(0.4, 1.8, 0.7), Color("#80e9a6"), 0, 0, false, 5)

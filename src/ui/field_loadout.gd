@@ -26,7 +26,7 @@ func open(player: Player, host: CanvasLayer) -> void:
 	_panel.draw.connect(_draw_panel)
 	_draft = player.kit.slots.duplicate()
 	_label(_panel, "戰術配置", Rect2(0, 28, SIZE.x, 59), 38, GOLD)
-	_label(_panel, "選擇欄位，再點下方的技能或道具。已裝備的項目會互換位置。", Rect2(0, 94, SIZE.x, 44), 24, SUBTLE)
+	_label(_panel, "先選格，再選技能或道具。已裝備的會互換。", Rect2(0, 94, SIZE.x, 44), 24, SUBTLE)
 	for i in _draft.size():
 		_tile("Slot%d" % i, Vector2(MARGIN + i * STEP, 150), _select.bind(i), i, "")
 	_hint = _label(_panel, "", Rect2(MARGIN, 321, SIZE.x - MARGIN * 2, 60), 27, GOLD)
@@ -37,7 +37,7 @@ func open(player: Player, host: CanvasLayer) -> void:
 		var key: String = FieldKit.KEYS[item]
 		_tile("Pick_" + key, Vector2(MARGIN + (item - FieldKit.Item.POISON + 5) * STEP, 548), _assign.bind(key), -1, key)
 	_label(_panel, "普攻與潛行固定　·　翻滾裝備時也能按 Shift" if not OS.has_feature("mobile") else "普攻與潛行固定", Rect2(MARGIN, 566, 840, 46), 25, GOLD)
-	_label(_panel, "輪換鏢可在戰鬥中切換，與各種固定鏢共用存量。", Rect2(MARGIN, 614, 840, 46), 23, SUBTLE)
+	_label(_panel, "輪換鏢可在戰鬥中切換，與固定鏢共用存量。", Rect2(MARGIN, 614, 840, 46), 23, SUBTLE)
 	_button(_panel, "Reset", "還原預設", Rect2(MARGIN, 743, 242, 78), _reset)
 	_button(_panel, "Cancel", "取消", Rect2(925, 743, 212, 78), close)
 	_button(_panel, "Apply", "套用", Rect2(1157, 743, 264, 78), _apply, true)
@@ -125,17 +125,19 @@ func _draw_tile(tile: Button, slot: int, key: String) -> void:
 		tile.draw_style_box(_style(PURPLE), rect)
 		tile.draw_rect(rect, GOLD, false, 3)
 	var tint := Color("#8b7d96") if locked else Color.WHITE
-	tile.draw_texture_rect_region(ICONS, Rect2(47, 35, 57, 57), Rect2(icon * 19, 0, 19, 19), tint)
+	tile.draw_texture_rect_region(ICONS, Rect2(37, 38, 76, 76) if slot >= 0 else Rect2(47, 35, 57, 57), Rect2(icon * 19, 0, 19, 19), tint)
 	var font := tile.get_theme_default_font()
 	var badge := ""
 	if slot >= 0:
 		badge = str(slot + 1) if OS.has_feature("mobile") else FieldKit.BUTTONS[slot]
 	elif locked:
-		badge = "待買斷"
+		tile.draw_texture_rect_region(ATLAS, Rect2(10, 5, 32, 32), Rect2(2 * 19, 0, 19, 19))
 	elif key in _draft:
-		badge = "第 %d 格" % (_draft.find(key) + 1)
+		var index := _draft.find(key)
+		badge = str(index + 1) if OS.has_feature("mobile") else FieldKit.BUTTONS[index]
 	tile.draw_string(font, Vector2(14, 29), badge, HORIZONTAL_ALIGNMENT_LEFT, 126, 19, GOLD if not locked or slot >= 0 else SUBTLE)
-	tile.draw_string(font, Vector2(0, 126), _caption(key), HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 25, SUBTLE if locked else GOLD)
+	if slot < 0:
+		tile.draw_string(font, Vector2(0, 126), _caption(key), HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 25, SUBTLE if locked else GOLD)
 
 
 func _draw_panel() -> void:

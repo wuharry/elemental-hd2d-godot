@@ -12,8 +12,6 @@ signal settings_requested
 ## DRAFT：內圈佔搖桿半徑的比例，需要實機測試後才定（規則文件第 5 節）。
 const AIM_INNER_RATIO := Player.AIM_INNER_RATIO
 const TAP_SECONDS := 0.35
-const ELEMENT_ICONS: Texture2D = preload("res://assets/ui/element_icons.png")
-const FUSED_ELEMENT_ICONS: Texture2D = preload("res://assets/ui/fused_element_icons.png")
 const HUD_ATLAS: Texture2D = preload("res://assets/ui/hud_atlas.png")
 const AWARENESS_MARKS: Texture2D = preload("res://assets/ui/awareness.png")
 const PHYSICAL_ICONS: Texture2D = preload("res://assets/ui/physical.png")
@@ -118,21 +116,8 @@ const INTERACTION_LABELS := {
 	"rain_book": "研讀秘術書",
 	"training_turret": "試煉魔像",
 }
-const STATUS_META := {
-	"wet": {"label": "潮濕", "color": Color("#55b8ff")},
-	"burning": {"label": "燃燒", "color": Color("#ff6f3c")},
-	"heavy_burning": {"label": "強燃", "color": Color("#ff3b1f")},
-	"frozen": {"label": "冰凍", "color": Color("#8ceeff")},
-	"paralyzed": {"label": "麻痺", "color": Color("#d48cff")},
-	"mud": {"label": "泥濘", "color": Color("#c2925e")},
-	"petrified": {"label": "石化", "color": Color("#d4cbb8")},
-	"slow": {"label": "減速", "color": Color("#94ccff")},
-	"poisoned": {"label": "中毒", "color": Color("#a8e050")},
-	"rooted": {"label": "纏繞", "color": Color("#6fd478")},
-	"bleeding": {"label": "流血", "color": Color("#fe9393")},
-	"sleep": {"label": "睡眠", "color": Color("#92cfff")},
-	"confused": {"label": "混亂", "color": Color("#c199fa")},
-}
+const StatusMarks := preload("res://src/ui/status_marks.gd")
+const STATUS_ICONS: Texture2D = preload("res://assets/ui/status_marks.png")
 const COL_PLAQUE := Color("#231830")
 const COL_PLAQUE_HI := Color("#39284d")
 const COL_GOLD := Color("#dfb15b")
@@ -151,12 +136,16 @@ var _font: Font
 var _widgets: Array[Dictionary] = []
 ## touch index → widget
 var _touches: Dictionary = {}
+var _reject_time := 0.0
+var _coin_time := 0.0
+var _coins := 0
 var _toast := ""
 var _toast_time := 0.0
 var _focus_id := 0
 var _focus_enemy: ElementalEnemy
 var _focus_ring := Sprite3D.new()
 var _plate_layout := preload("res://src/ui/enemy_plate_layout.gd").new()
+var _scene_toast := false
 var _interaction := ""
 var _via_shortcut := false
 var _altar_element := -1
@@ -203,11 +192,13 @@ func setup(player: Player, rig: CameraRig, dev_time: TimeOfDay = null) -> void:
 	_player.queue.changed.connect(_canvas.queue_redraw.unbind(1))
 	_player.queue.added.connect(_flash_last_slot.unbind(2))
 	_player.queue.fused.connect(_flash_last_slot.unbind(1))
+	_player.queue.rejected.connect(func() -> void: _reject_time = 0.24)
 	_player.style_changed.connect(_layout)
 	_player.kit.changed.connect(_sync_belt)
 	_player.kit.layout_changed.connect(_layout)
 	_player.loadout_changed.connect(_canvas.queue_redraw)
 	_player.notice.connect(_say)
+	_player.cast_denied.connect(_say.bind(true))
 	_player.casting_changed.connect(_canvas.queue_redraw)
 	_player.knowledge.changed.connect(_canvas.queue_redraw)
 	if _dev_time != null:
@@ -348,6 +339,8 @@ func _flash_last_slot() -> void:
 
 func _process(delta: float) -> void:
 	_anim_t += delta
+	_reject_time = maxf(0.0, _reject_time - delta)
+	_coin_time = maxf(0.0, _coin_time - delta)
 	_toast_time = maxf(0.0, _toast_time - delta)
 	_slot_flash = maxf(0.0, _slot_flash - delta)
 	_tick_health(delta)
@@ -553,9 +546,22 @@ func _to_world(v: Vector2) -> Vector3:
 	return Vector3(v.x, 0, v.y).rotated(Vector3.UP, _rig.yaw()).normalized()
 
 
-func _say(text: String) -> void:
+func show_coins(amount: int) -> void:
+	_coins = _coins + amount if _coin_time > 0.0 else amount
+	_coin_time = 1.15
+
+
+func reset_scene_feedback() -> void:
+	_coin_time = 0.0
+	_reject_time = 0.0
+	if _scene_toast:
+		_toast_time = 0.0
+
+
+func _say(text: String, local := false) -> void:
 	if text.is_empty():
 		return
+	_scene_toast = local
 	_toast = text
 	_toast_time = 1.65
 	set_process(true)
@@ -759,7 +765,7 @@ func _draw_stick(w: Dictionary, inner_ratio: float, spell: Dictionary = {}) -> v
 	if _player.charge_progress > 0.0:
 		_draw_progress_ring(c, r - 9.0, _player.charge_progress, COL_GOLD)
 	if dominant >= 0:
-		_draw_element_icon(dominant, knob, 3.0)
+		StatusMarks.draw_element(_canvas, dominant, knob, 3.0)
 	else:
 		var cd := _player.physical.cooldowns[Action.HEAVY]
 		if cd > 0.0:
@@ -875,8 +881,9 @@ func _draw_field_button(w: Dictionary) -> void:
 	else:
 		_draw_field_key(w)
 	if not sneak and not locked:
-		label += " ×%d" % kit.stock[w.item]
-	_draw_label(w.c + Vector2(0, w.r + 10), label, 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
+		label += "  ×%d" % kit.stock[w.item]
+	if not label.is_empty():
+		_draw_label(w.c + Vector2(0, w.r + 10), label.strip_edges(), 19, COL_GOLD_BRIGHT if active else Color("#fff4dc"))
 
 
 func _draw_physical_button(w: Dictionary) -> void:
@@ -944,7 +951,7 @@ func _draw_quick_slot(w: Dictionary) -> void:
 		var is_named := not str(spell.get("id", "")).begins_with(SpellRules.ORDINARY_PREFIX)
 		var left := _player.knowledge.cooldown_left(spell.id)
 		var tint := Color("#514660") if left > 0 else Color.WHITE
-		_draw_element_icon(spell["dominant"], center, 2.0, tint)
+		StatusMarks.draw_element(_canvas, spell["dominant"], center, 2.0, tint)
 		if left > 0:
 			_draw_progress_ring(center, r - 6.0, 1.0 - left / SpellRules.shortcut_seconds(spell), COL_GOLD)
 			_draw_label(center, str(ceili(left)), 28)
@@ -965,7 +972,7 @@ func _draw_formula_icons(elements: Array, center: Vector2, mag: float, step: flo
 		return
 	var start_x := center.x - float(count - 1) * step * 0.5
 	for i in count:
-		_draw_element_icon(int(elements[i]), Vector2(start_x + float(i) * step, center.y), mag)
+		StatusMarks.draw_element(_canvas, int(elements[i]), Vector2(start_x + float(i) * step, center.y), mag)
 
 
 func _draw_settings_button(w: Dictionary) -> void:
@@ -1036,7 +1043,7 @@ func _draw_altar_hint(equipped_slot: int, y: float) -> void:
 	var icon_c := (center + Vector2(-108, 0)).round()
 	var badge_w := {"c": icon_c, "r": 32.0}
 	_draw_medallion_face(badge_w, Elements.color(_altar_element), true, false)
-	_draw_element_icon(_altar_element, icon_c, 2.0)
+	StatusMarks.draw_element(_canvas, _altar_element, icon_c, 2.0)
 	_draw_label(center + Vector2(26, -14), "%s祭壇" % Elements.display_name(_altar_element), 23, COL_GOLD_BRIGHT)
 	var hint := "點亮起的出戰格替換" if equipped_slot < 0 else "已裝備"
 	_draw_label(center + Vector2(26, 17), hint, 18, Color("#ece2d0"))
@@ -1048,7 +1055,7 @@ func _draw_element_button(w: Dictionary, highlighted: bool) -> void:
 	var center := (w["c"] as Vector2 + Vector2(0, 2.0 if down else 0.0)).round()
 	var r: float = w["r"]
 	_draw_medallion_face(w, Elements.color(element), highlighted, false)
-	_draw_element_icon(element, center, 4.0)
+	StatusMarks.draw_element(_canvas, element, center, 4.0)
 	var progress := _player.hold_progress(w["slot"])
 	if progress > 0.0:
 		_draw_progress_ring(center, r + 7.0, progress, Elements.color(element).lightened(0.38))
@@ -1064,22 +1071,6 @@ func _draw_progress_ring(center: Vector2, radius: float, progress: float, col: C
 		_canvas.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), Color("#160e20"))
 		var pip_col := Color("#fff5cc") if i == lit - 1 else (col if i < lit else Color(0.24, 0.18, 0.34, 0.72))
 		_canvas.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pip_col)
-
-
-func _draw_element_icon(element: int, center: Vector2, magnification: float, tint := Color.WHITE) -> void:
-	var base_idx := Elements.ICON_ORDER.find(element)
-	var atlas: Texture2D = ELEMENT_ICONS
-	var col := base_idx
-	if base_idx < 0:
-		col = Elements.FUSED_ICON_ORDER.find(element)
-		atlas = FUSED_ELEMENT_ICONS
-	if col < 0:
-		return
-	var tile := Vector2.ONE * atlas.get_height()
-	var size := (tile * magnification).round()
-	var dst := Rect2((center - size * 0.5).round(), size)
-	var src := Rect2(Vector2(col * tile.x, 0), tile)
-	_canvas.draw_texture_rect_region(atlas, dst, src, tint)
 
 
 func _draw_button(w: Dictionary, col: Color, label: String, font_size: int, active: bool = false) -> void:
@@ -1119,28 +1110,32 @@ func _draw_combat_status() -> void:
 	var status_y := 94.0
 	if state.shield_remaining > 0.0:
 		var se := state.shield_element
-		var armor := state.shield_max_hp > 0.0
-		var ratio := state.shield_hp / state.shield_max_hp if armor \
-			else state.shield_remaining / maxf(state.shield_duration, 0.01)
-		var shield_txt := "石甲 %d · %.1fs" % [ceili(state.shield_hp), state.shield_remaining] if armor \
-			else "%s盾 %.1fs" % [Elements.display_name(se), state.shield_remaining]
-		_draw_pixel_plaque(Rect2(114, 84, 340, 40), REGION_PLAQUE_PLAIN)
-		_draw_element_icon(se, Vector2(137, 104), 2.0)
-		_draw_gauge(Rect2(160, 95, 134, 18), ratio, Elements.color(se))
-		_draw_label(Vector2(370, 104), shield_txt, 19, COL_GOLD_BRIGHT)
-		status_y = 130.0
+		var scol := Elements.color(se)
+		var has_armor_hp := state.shield_max_hp > 0.0
+		var sratio := clampf(state.shield_hp / state.shield_max_hp, 0.0, 1.0) if has_armor_hp \
+			else clampf(state.shield_remaining / maxf(state.shield_duration, 0.01), 0.0, 1.0)
+		var srect := _snap_rect(Rect2(106, status_y, 274, 30))
+		_draw_pixel_plaque(srect, REGION_PLAQUE_PLAIN, 2.0, Color(1, 1, 1, 0.95))
+		StatusMarks.draw_element(_canvas, se, Vector2(124, status_y + 15), 1.0)
+		var gauge := _snap_rect(Rect2(140, status_y + 7, 110, 16))
+		_canvas.draw_rect(gauge, Color("#150f22"))
+		var gw := roundf(gauge.size.x * sratio)
+		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, gauge.size.y)), scol)
+		_canvas.draw_rect(Rect2(gauge.position, Vector2(gw, 4.0)), scol.lightened(0.45))
+		_draw_glyph(Glyph.SHIELD, Vector2(264, status_y + 15), 1.0)
+		var remaining := "%.1fs" % state.shield_remaining
+		if has_armor_hp:
+			remaining = "%d · %s" % [ceili(state.shield_hp), remaining]
+		_draw_label(Vector2(322, status_y + 15), remaining, 15, COL_GOLD_BRIGHT)
+		status_y += 34.0
 
-	var chips := _status_chips(state)
-	var cx := 106.0
-	for chip: Dictionary in chips:
-		var lbl: String = chip["label"]
-		var col: Color = chip["color"]
-		var w := roundf(_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 32.0)
-		var r := _snap_rect(Rect2(cx, status_y, w, 32.0))
-		_draw_pixel_plaque(r, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.92))
-		_canvas.draw_rect(Rect2(cx + 10.0, status_y + 12.0, 8.0, 8.0), col)
-		_draw_label(r.get_center() + Vector2(6, 0), lbl, 18, col.lightened(0.42))
-		cx += w + 6.0
+	var marks := StatusMarks.active(state)
+	for i in marks.size():
+		StatusMarks.draw(_canvas, STATUS_ICONS, marks[i], Vector2(124 + (i % 7) * 38, status_y + 20 + floorf(i / 7.0) * 38), 2.0)
+	if _coin_time > 0 and _player.physical_enabled:
+		var coin := Vector2(390, 49 + 12 * pow(maxf(_coin_time - 0.85, 0.0) / 0.3, 2))
+		StatusMarks.draw(_canvas, STATUS_ICONS, "coin", coin, 2.0)
+		_draw_label(coin + Vector2(42, 0), "+%d" % _coins, 20, COL_GOLD_BRIGHT)
 
 	# 場上目標與野生怪物頭頂狀態／血條像素銘牌
 	_draw_overhead_plates()
@@ -1163,6 +1158,8 @@ func _draw_prepared_spell(bottom: float, spell: Dictionary) -> float:
 	var queue := _player.queue
 	if not queue.is_empty():
 		var center := Vector2(mid, bottom - 48)
+		if _reject_time > 0:
+			center.x += roundf(sin(_reject_time * 65.0) * 30.0 * _reject_time)
 		var tint := Color.WHITE if quick < 0 else Color(0.74, 0.75, 0.84, 0.88)
 		var belt := Rect2(center - REGION_BELT.size, REGION_BELT.size * 2)
 		_canvas.draw_texture_rect_region(HUD_ATLAS, belt, REGION_BELT, tint)
@@ -1175,7 +1172,7 @@ func _draw_prepared_spell(bottom: float, spell: Dictionary) -> float:
 			var last := i == queue.slots.size() - 1
 			if last and _slot_flash > 0.0:
 				pos.y -= roundf(_slot_flash * 28.0)
-			_draw_element_icon(queue.slots[i], pos, 3.0, tint)
+			StatusMarks.draw_element(_canvas, queue.slots[i], pos, 3.0, tint)
 			if last and ready:
 				_draw_glyph(Glyph.FUSE_READY, center + Vector2((i - 2) * 72, 0), 1.5)
 		if named and quick < 0:
@@ -1203,13 +1200,13 @@ func _draw_overhead_plates() -> void:
 		var point := _rig.camera.unproject_position(at).round()
 		if not vis.has_point(point):
 			continue
-		var status := _status_label(target.combat_state)
-		if not status.is_empty():
-			var sw := roundf(_font.get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0)
-			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 14.0, sw, 26.0))
+		var marks := StatusMarks.active(target.combat_state)
+		if not marks.is_empty():
+			var sw := _marks_width(marks)
+			var sr := _snap_rect(Rect2(point.x - sw * 0.5, point.y - 15.0, sw, 30.0))
 			training.append(sr.grow(4.0))
 			_draw_pixel_plaque(sr, REGION_PLAQUE_PLAIN, 1.5, Color(1, 1, 1, 0.90))
-			_draw_label(sr.get_center(), status, 16, Color("#fff4dc"))
+			_draw_head_marks(marks, sr.get_center())
 
 	for plate in _enemy_plates(vis, training):
 		if plate.bounds.has_area():
@@ -1262,10 +1259,10 @@ func _enemy_plates(vis: Rect2, training: Array[Rect2] = []) -> Array[Dictionary]
 		_plate_layout.heads.append(Rect2(face - Vector2(27, 20), Vector2(54, 40)))
 		var cs := enemy.combat_state
 		var notice := enemy.notice_time > 0.0 and not cs.is_immobilized()
-		var status := _status_label(cs)
-		plates.append({"enemy": enemy, "point": point, "status": status, "focus": false,
+		var marks := StatusMarks.active(cs)
+		plates.append({"enemy": enemy, "point": point, "marks": marks, "focus": false,
 			"notice": notice, "bar": Rect2(), "tag": Rect2(), "mark": Rect2(), "bounds": Rect2(), "pointer": Rect2(),
-			"has_bar": notice or cs.health < cs.max_health or cs.shield_remaining > 0.0 or not status.is_empty()})
+			"has_bar": notice or cs.health < cs.max_health or cs.shield_remaining > 0.0 or not marks.is_empty()})
 	var focus := _focus_plate(plates)
 	_focus_enemy = focus.get("enemy")
 	_focus_id = 0
@@ -1304,9 +1301,9 @@ func _place_enemy_plate(plate: Dictionary) -> void:
 			_plate_layout.occupied.append(pointer)
 	var tag := Rect2()
 	var mark := Rect2()
-	if focus and not plate.status.is_empty():
-		var width := ceilf(_font.get_string_size(plate.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 24
-		tag = Rect2(center.x - floorf(width / 2), center.y - 46, width, 28)
+	if focus and not plate.marks.is_empty():
+		var width := _marks_width(plate.marks)
+		tag = Rect2(center.x - floorf(width / 2), center.y - 47, width, 30)
 		box = box.merge(tag)
 	var finisher := _player.physical.target_id == enemy.get_instance_id()
 	if finisher or plate.notice:
@@ -1370,7 +1367,7 @@ func _draw_enemy_plate(plate: Dictionary) -> void:
 		_canvas.draw_texture_rect_region(HUD_ATLAS, Rect2(tip - REGION_POINTER.size, REGION_POINTER.size * 2), REGION_POINTER)
 	if plate.tag.has_area():
 		_draw_pixel_plaque(plate.tag, REGION_PLAQUE_PLAIN, 1.5)
-		_draw_label(plate.tag.get_center(), plate.status, 17, Color("#fff4dc"))
+		_draw_head_marks(plate.marks, plate.tag.get_center())
 	if not plate.mark.has_area():
 		return
 	if _player.physical.target_id == enemy.get_instance_id():
@@ -1452,23 +1449,15 @@ func _draw_icon_hint_bubble(screen_pt: Vector2, tokens: Array) -> void:
 		if t <= -100:
 			_draw_glyph(-(t + 100), c, 1.0)
 		else:
-			_draw_element_icon(t, c, 1.0)
+			StatusMarks.draw_element(_canvas, t, c, 1.0)
 
 
-func _status_chips(state: CombatState) -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for key: String in STATUS_META:
-		if state.has_status(key):
-			result.append(STATUS_META[key])
-	if state.is_concealed:
-		result.append({"label": "隱霧", "color": Color("#b4d6f0")})
-	return result
+## 頭頂至多兩個提示，讓出警戒與背刺的位置。
+func _marks_width(marks: Array[String]) -> float:
+	return mini(marks.size(), 2) * 30.0 + 16.0
 
 
-func _status_label(state: CombatState) -> String:
-	var labels := PackedStringArray()
-	if state.shield_element == Elements.Type.EARTH and state.shield_remaining > 0.0 and state.shield_hp > 0.0:
-		labels.append("石甲")
-	for chip: Dictionary in _status_chips(state):
-		labels.append(chip["label"])
-	return "·".join(labels)
+func _draw_head_marks(marks: Array[String], point: Vector2) -> void:
+	var count := mini(marks.size(), 2)
+	for i in count:
+		StatusMarks.draw(_canvas, STATUS_ICONS, marks[i], point + Vector2((i - (count - 1) * 0.5) * 30, 0), 1.5)

@@ -327,7 +327,9 @@ func _init() -> void:
 		quit(atlas.save_png(OUT))
 		return
 
-	var err := _physical_marks().save_png("res://assets/ui/physical.png")
+	var err := _status_marks().save_png("res://assets/ui/status_marks.png")
+	if err == OK:
+		err = _physical_marks().save_png("res://assets/ui/physical.png")
 	if err == OK:
 		err = _awareness_marks().save_png("res://assets/ui/awareness.png")
 	if err == OK:
@@ -872,4 +874,62 @@ func _physical_marks() -> Image:
 	]
 	for i in marks.size():
 		_blit_glyph(image, i * TILE, 0, marks[i], palette)
+	return image
+
+
+## 狀態與拾取。以輪廓區別相近色相的負面效果，十字外擴一像素的墨線沿用 HUD。
+func _status_marks() -> Image:
+	const Marks := preload("res://src/ui/status_marks.gd")
+	var art := {
+		"sleep": [".....wwww......", "...wwbi........", "..wwbi......w..",
+			".wwbbi.....www.", ".wbbbi......w..", "wwbbbi.........", "wbbbi.......g..",
+			"wbbbi......ggg.", "wbbbbi......g..", "ibbbbbi........", ".ibbbbiii....ww",
+			".ibbbbbbbwwwwb.", "..iibbbbbbbbi..", "....iiibbbii...", ".......iii....."],
+		"confused": [".....wwwww.....", "...wwpppppww...", "..wppvvvvvppw..",
+			".wpv.......vpw.", ".wpv..www...vp.", "wpv..wpppw...vp", "wpv.wpv.vpw..vp",
+			"wpv.wp..vpw..vp", "wpv.wpppppv..vp", ".wpv.vvvvv..vp.", ".wpv.......vpv.",
+			"..wppvvvvvppv..", "...wwpppppvv...", ".....vvvvv....."],
+		"petrified": ["...wwwwwwwww..", "..wsssisssssd.", ".wsssissssssd.",
+			".wssisssssssdd", "wssssiiisssssd", "wsssssidsssssd", "wssssisdsssssd",
+			"wsdddisdddddss", "sssiidsssssssd", ".ssidsssssssd.", ".dssisssssssd.",
+			"..dsssddddsd..", "..ddsidddsdd..", "...dddiddsd..."],
+		"mud": ["..g......gg...", "..o......go..g", ".....g.......o", "....ggg...g...",
+			".o..ggo...o...", "....ooo.......", "..gg...gggg...", ".googggoooog..",
+			"goggoooogggoo.", "gooooooogooooo", ".doooddoooood.", "...ddddddddd.."],
+		"slow": ["ww.........ww","bww.......wwb","ibww.....wwbi",".ibww...wwbi.",
+			"..ibww.wwbi..","...ibwwwbi...","....ibbbi....","ww...iii...ww",
+			"bww.......wwb","ibww.....wwbi",".ibww...wwbi.","..ibww.wwbi..","...ibwwwbi...",
+			"....ibbbi....",".....iii....."],
+		"bleeding": [".....w.........","....wrr........","....wrr.....w..","...wrrra...wr..",
+			"...wrrra...wra.","..wrrrrra.wrra.","..rwrrrrarrraa.",".rwwrrrrar.aa..",
+			".rwrrrrrra.....","rwrrrrrrraa....","rwrrrraaaaa....","rwrraaaaaaa....",
+			".rrraaaaaa.....","..aaaaaaa......","....aaa........"],
+		"vulnerable": [".....ww..ww....","...wwrg..rgww..","wwwrrg..grrrwww","grrrg..grrrrrrg",
+			"graa..ggrraaarg","gra..ggggra.aag","graaaaaaag..arg",".graaaag..gaag.",".graaag..graig.",
+			"..graa..graig..","...ga..graig...","...g..graig....",".....graig.....","......gag......"],
+		"conductive": ["...w........w..","..wb...ww...bw.",".wb...wwb....bw","wb...wwb.....ib",
+			"bi..wwwb..b..ib","bi..wwwbbbb..ib","bi...bbwww...ib","bi....bww....ib",
+			".bi...ww....ib.", "..bi..w....ib..","...bi.....ib..."],
+		"rooted": ["...ww.....ww...",".wllk.....kllw.",".wlllk...klllw.",".kllllk.kllllk.",
+			"..kkkkklkkkkk..",".......l.......","......klk......","....ggggggg....",
+			"...gooogooog...","..go..ogg..og..","..o...oggo..o..",".go..og..og.og.",
+			"go...o...og..og","o...go....og..o"],
+		"halted": ["wwww....wwww","wggg....wggg","wggg....wggg","wggg....wggg",
+			"wggg....wggg","wggg....wggg","wggg....wggg","wggg....wggg","wggg....wggg",
+			"wggg....wggg","gooo....gooo"],
+		"heavy_burning": [".......g.......",".......gg......","...g...ggg.....","..gr..gggg...g.",
+			".grr..gwwgg..rg",".grrgggwwgg.grg","grrgggwwwggggrr","grgggwwwwggggrr",
+			"grggwwwwwwgggrr","grggwwggwwwggrr",".rggwgggggwggr.",".rrgggrrggggrr.",
+			"..rrgrrarrgrr..","...rraaaaarr...",".....aaaaa....."],
+		"coin": ["....wwwww....","..wwgggggww..",".wgggooogggg.",".wggooogoogg.",
+			"wggoggggggogg","wggogwwgggogg","wggogwwgggogg","gggoggggggogo",".ggoogggoogo.",
+			".oggggoogggo.","..oogggggoo..","....ooooo...."],
+	}
+	var palette := {"w": Color("#fff9de"), "s": Color("#cebea8"), "d": Color("#786562"),
+		"p": Color("#f0aefe"), "v": Color("#9453e3"), "b": Color("#83e4ff"), "i": Color("#4884ca"),
+		"g": Color("#ffcd55"), "o": Color("#b66b30"), "r": Color("#ff5538"), "a": Color("#ba2540"),
+		"l": Color("#abed60"), "k": Color("#41855e")}
+	var image := Image.create_empty(Marks.EXTRA.size() * TILE, TILE, false, Image.FORMAT_RGBA8)
+	for i in Marks.EXTRA.size():
+		_blit_glyph(image, i * TILE, 0, art[Marks.EXTRA[i]], palette)
 	return image

@@ -184,7 +184,9 @@ func _build_status_fx() -> void:
 	_burn_root = Node3D.new()
 	add_child(_burn_root)
 	for angle: float in [25.0, 115.0]:
-		var flame := Build.box(_burn_root, Vector3(0.95, 1.10, 0.015625), Vector3(0, 0.76, 0),
+		# 正面火舌要在胸前，否則只看得見腳邊的亮點。
+		var at := Vector3(0.18, 0.75, 0.4) if angle == 25.0 else Vector3(0, 0.76, 0)
+		var flame := Build.box(_burn_root, Vector3(0.95, 1.10, 0.015625), at,
 			Mats.altar_surface("flame"), Vector3(0, angle, 0))
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_burn_flames.append(flame)

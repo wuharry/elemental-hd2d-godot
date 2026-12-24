@@ -4,6 +4,7 @@ extends Node3D
 ## 世界切換時整棵子樹一起釋放，無跨場景殘留計時器。
 
 signal feedback(message: String)
+signal coins_earned(amount: int)
 signal impact(strength: float)
 signal noise_emitted(at: Vector3, radius: float)
 signal rain_requested
@@ -26,14 +27,6 @@ const CHAIN_IN_DRY := 0.50
 const CHAIN_OUT_METAL := 0.80
 const CHAIN_OUT_WET := 1.30
 const CHAIN_IN_WET := 1.15
-
-const REACTION_LABELS := {
-	"wet": "潮濕", "frozen": "冰凍", "burning": "燃燒", "poisoned": "中毒",
-	"electrified": "導電", "extinguished": "滅火", "melted": "融冰",
-	"healed": "治療", "blocked": "護盾抵擋", "mud": "泥濘", "petrified": "石化",
-	"shattered": "碎冰重創", "crust_shattered": "破殼重創",
-	"armor_melted": "石甲化泥", "armor_broken": "碎甲", "softened": "陶殼軟化",
-}
 
 var player: Player
 var time_of_day: TimeOfDay
@@ -68,6 +61,9 @@ var _shield_light: OmniLight3D
 var _shield_element := -1
 var _shield_cast_flash := 0.0
 var _shield_was_active := false
+var _status_timer := 0.0
+var _player_ice: Node3D
+var _player_flames: Array[MeshInstance3D] = []
 var _player_wet_root: Node3D
 var _player_wet_puddle: MeshInstance3D
 var _player_wet_drips: Array[MeshInstance3D] = []
@@ -105,7 +101,7 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	player.style_changed.connect(_sync_combat_style)
 	_sync_combat_style()
 	_build_shield()
-	_build_player_wet_fx()
+	_build_player_status_fx()
 
 
 ## 換季後靜態碰撞體的 RID 已更新，角色和場上物件沿用原本的狀態。
@@ -331,12 +327,10 @@ func _on_enemy_defeated(enemy: ElementalEnemy, by_fall: bool) -> void:
 	enemies.erase(enemy)
 	if player.physical_enabled:
 		player.kit.earn()
-		feedback.emit("金幣 +%d" % FieldKit.REWARD)
+		coins_earned.emit(FieldKit.REWARD)
 	if is_instance_valid(enemy):
 		var elem := Elements.Type.STEAM if by_fall else Elements.Type.ARCANE
 		fx.impact(elem, enemy.global_position + Vector3.UP * 0.5, 0.85)
-		if by_fall:
-			feedback.emit("%s · 地形擊落！" % enemy.display_title)
 
 
 func _on_enemy_bolt_fired(enemy: ElementalEnemy, element: int, origin: Vector3, dir: Vector3) -> void:
@@ -379,7 +373,8 @@ func toggle_turret() -> void:
 	_turret_timer = TURRET_INTERVAL
 	_turret_core.material_override = Mats.flat(Color("#494a58")) if turret_mode < 0 \
 		else Mats.altar_energy(Elements.color(turret_mode), 1.9)
-	feedback.emit("試煉魔像：休眠" if turret_mode < 0 else "試煉魔像：%s" % Elements.display_name(turret_mode))
+	if turret_mode >= 0:
+		fx.cast_circle(turret_mode, _turret.global_position)
 
 
 func _build_turret() -> void:
@@ -579,7 +574,24 @@ func _update_shield(delta: float) -> void:
 		_shield_sparks[i].rotation = Vector3(p * 3.0, a, PI * 0.25)
 
 
-func _build_player_wet_fx() -> void:
+func _build_player_status_fx() -> void:
+	# 正面留出臉和手。火舌沿披風兩側竄起，冰晶只包住下半身。
+	_player_ice = Node3D.new()
+	add_child(_player_ice)
+	_player_ice.visible = false
+	for part: Array in [
+		[Vector3(0.81, 0.72, 0.57), Vector3(0, 0.36, 0.23), Vector3(0, 20, 0)],
+		[Vector3(0.38, 1.08, 0.47), Vector3(-0.4, 0.51, 0.05), Vector3(0, 12, 16)],
+		[Vector3(0.5, 0.9, 0.43), Vector3(0.38, 0.43, 0.02), Vector3(0, -18, -19)],
+	]:
+		var crystal := Build.prism(_player_ice, part[0], part[1], Mats.altar_ice(part[0]), part[2])
+		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 2:
+		var flame := Build.quad(self, Vector2(0.9, 1.2), Vector3.ZERO, Mats.altar_surface("flame"))
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.visible = false
+		_player_flames.append(flame)
+
 	_player_wet_root = Node3D.new()
 	_player_wet_root.name = "PlayerWetFX"
 	add_child(_player_wet_root)
@@ -596,9 +608,34 @@ func _build_player_wet_fx() -> void:
 	_player_wet_root.visible = false
 
 
-func _update_player_wet_fx() -> void:
+func _update_status_fx(delta: float) -> void:
+	# 角色身上的冰殼與水珠每幀跟隨。短命粒子每秒只取樣十次，離開狀態後自然散去。
+	_status_timer -= delta
+	var state := player.combat_state
+	if _status_timer <= 0.0:
+		_status_timer = 0.10
+		fx.status(player, state, _clock)
+		for actor in _combat_actors():
+			if player.global_position.distance_squared_to(actor.global_position) <= 16.0 * 16.0:
+				fx.status(actor, _actor_state(actor), _clock)
+	_player_ice.visible = state.health > 0 and state.has_status("frozen")
+	if _player_ice.visible:
+		_player_ice.global_position = player.global_position
+		_player_ice.rotation.y = player.camera_yaw
+	var heavy := state.has_status("heavy_burning")
+	var burning := state.health > 0 and (heavy or state.has_status("burning"))
+	for i in _player_flames.size():
+		var flame := _player_flames[i]
+		flame.visible = burning
+		if burning:
+			var size := (0.78 if heavy else 0.6) - 0.09 * i
+			var offset := Vector3(-0.4 if i == 0 else 0.4, 0.66 * size + 0.12, 0.22)
+			flame.global_position = player.global_position + offset.rotated(Vector3.UP, player.camera_yaw)
+			flame.rotation.y = player.camera_yaw
+			flame.set_instance_shader_parameter("flame_size", size)
+			flame.set_instance_shader_parameter("effect_time", _clock + i * 0.31)
 	_player_wet_root.global_position = player.global_position
-	var wet := player.combat_state.is_wet_conductive()
+	var wet := state.health > 0 and state.is_wet_conductive() and not _player_ice.visible
 	_player_wet_root.visible = wet
 	if not wet:
 		return
@@ -655,10 +692,6 @@ func cast_spell(spell: Dictionary, origin: Vector3, direction: Vector3) -> void:
 			_credit(context)
 		fx.cast_circle(Elements.Type.WATER, player.global_position)
 		_ring(player.global_position, Elements.Type.WATER, 1.8)
-		if time_of_day.is_snowing():
-			feedback.emit("寒氣凝雨成雪")
-		else:
-			feedback.emit("《降雨》降臨")
 		return
 	var element: int = spell["dominant"]
 	# 判定從角色胸口開始。出杖點只負責視覺，彈道需扣掉杖尖前伸的距離。
@@ -749,7 +782,7 @@ func _physics_process(delta: float) -> void:
 	_tick_emitters(delta)
 	_tick_turret(delta)
 	_update_shield(delta)
-	_update_player_wet_fx()
+	_update_status_fx(delta)
 
 
 func _cast_burst(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
@@ -1000,9 +1033,9 @@ func _tick_projectiles(delta: float) -> void:
 			if collider == player and bolt["hostile"] and not player.physical.evading():
 				var spell: Dictionary = bolt["context"]["spell"]
 				var result := player.combat_state.apply(spell["elements"], spell["damage"])
+				fx.reaction(hit.position, result.reaction)
 				if result.get("blocked", false):
 					sounds.contact(spell.dominant, hit.position, false, "blocked")
-					feedback.emit("護盾抵擋")
 			elif not bolt["hostile"]:
 				if not _is_combat_actor(collider):
 					sounds.surface(bolt.context.spell.dominant, hit.position)
@@ -1091,7 +1124,6 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 				structure["charge"] = minf(float(structure["charge"]) + float(spell["damage"]), 80.0)
 				fx.impact(Elements.Type.ARCANE, end)
 				_credit(context)
-				feedback.emit("魔晶儲能 %.0f" % float(structure["charge"]))
 				return
 			if e == Elements.Type.LIGHT and float(structure["charge"]) > 0:
 				_credit(context)
@@ -1135,11 +1167,14 @@ func _apply_actor_spell(actor: Object, elements: Array, damage: float, incoming 
 	var typed: Array[int] = []
 	for e_id: int in elements:
 		typed.append(e_id)
+	var hit := {}
 	if actor is TrainingTarget:
-		return (actor as TrainingTarget).take_spell(typed, damage, stone_bonus)
-	if actor is ElementalEnemy:
-		return (actor as ElementalEnemy).take_spell(typed, damage, incoming, stone_bonus)
-	return {}
+		hit = (actor as TrainingTarget).take_spell(typed, damage, stone_bonus)
+	elif actor is ElementalEnemy:
+		hit = (actor as ElementalEnemy).take_spell(typed, damage, incoming, stone_bonus)
+	if not hit.is_empty():
+		fx.reaction(actor.global_position + Vector3.UP * 0.74, hit.get("reaction", ""))
+	return hit
 
 
 func _unit_chain_radii(actor: Object) -> Vector2:
@@ -1264,14 +1299,6 @@ func _hit(collider: Object, context: Dictionary, dir: Vector3) -> void:
 				if nearby != collider and _within(actor.global_position, nearby.global_position, 1.75):
 					_apply_actor_spell(nearby, [Elements.Type.EARTH], 12.0)
 
-		if collider is TrainingTarget and not String(result.get("reaction", "")).is_empty():
-			var labels := PackedStringArray()
-			for reaction: String in String(result["reaction"]).split("+"):
-				if REACTION_LABELS.has(reaction):
-					labels.append(REACTION_LABELS[reaction])
-			if not labels.is_empty():
-				var t := collider as TrainingTarget
-				feedback.emit("%s：%s" % ["金屬標的" if t.is_metal else "木樁", "／".join(labels)])
 		return
 
 	# 檢查是否命中場景互動道具（火盆、魔晶霜簇、木箱、礦車）
@@ -1639,7 +1666,7 @@ func _tick_structures(delta: float) -> void:
 			var charge: float = float(structure["charge"])
 			var mi: MeshInstance3D = structure["core"]
 			mi.material_override = Mats.altar_energy(Elements.color(Elements.Type.MAGIC_CRYSTAL), 2.5 if charge > 0 else 1.35)
-			var speed := 3.6 if charge > 0 else 1.2
+			var speed := 1.2 + 3.6 * charge / 80.0
 			var orbiters: Array = structure["orbiters"]
 			for j in orbiters.size():
 				var a := _clock * speed + j * TAU / float(orbiters.size())
@@ -1835,7 +1862,6 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 			if has_fire and not bool(obj["lit"]):
 				_set_brazier_lit(obj, true)
 				_credit(context)
-				feedback.emit("點燃引路火盆")
 			elif has_water and bool(obj["lit"]):
 				_set_brazier_lit(obj, false)
 				_credit(context)
@@ -1848,7 +1874,6 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 				(obj["node"] as Node3D).visible = false
 				(obj["body"] as StaticBody3D).collision_layer = 0
 				_credit(context)
-				feedback.emit("破除魔晶霜蝕")
 			return true
 		if kind == "crate" and bool(obj.get("active", false)):
 			if has_fire or has_heavy:
@@ -1934,12 +1959,10 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 		if elements.has(Elements.Type.LIGHT) and int(zone["element"]) == Elements.Type.MIST:
 			zone["remaining"] = 0.0
 			_credit(context)
-			feedback.emit("光束驅散迷霧")
 		elif has_water and int(zone["element"]) == Elements.Type.LAVA:
 			zone["remaining"] = 0.0
 			_structure(context, p, Elements.Type.EARTH)
 			_credit(context)
-			feedback.emit("熔岩遇水凝為石障")
 		elif has_water and int(zone["element"]) == Elements.Type.FIRE:
 			zone["remaining"] = 0.0
 			_credit(context)
@@ -1989,7 +2012,6 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 			if has_fire and not bool(obj["lit"]):
 				_set_brazier_lit(obj, true)
 				_credit(context)
-				feedback.emit("點燃引路火盆")
 			elif has_water and bool(obj["lit"]):
 				_set_brazier_lit(obj, false)
 				_credit(context)
@@ -2001,7 +2023,6 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 				(obj["node"] as Node3D).visible = false
 				(obj["body"] as StaticBody3D).collision_layer = 0
 				_credit(context)
-				feedback.emit("破除魔晶霜蝕")
 		elif kind == "crate" and bool(obj.get("active", false)):
 			if has_fire:
 				sounds.contact(Elements.Type.WOOD, pos)
@@ -2018,7 +2039,6 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 				fx.impact(Elements.Type.STEAM, pos + Vector3.UP * 0.35, 0.9)
 				_structure(context, pos, Elements.Type.EARTH)
 				_credit(context)
-				feedback.emit("熔岩裂口凝結成石障")
 		elif kind == "mine_cart" and has_bolt:
 			obj["interacted"] = true
 			_electrify_mine_cart(obj, context)

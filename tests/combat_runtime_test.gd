@@ -79,6 +79,8 @@ func _run() -> void:
 	for target in runtime.targets:
 		target.set_physics_process(false)
 	await frames()
+	var messages: Array[String] = []
+	runtime.feedback.connect(func(message: String) -> void: messages.append(message))
 	var first := runtime.targets[0]
 	var second := runtime.targets[1]
 	var origin := Vector3(0, 0.9, 0)
@@ -98,9 +100,22 @@ func _run() -> void:
 		runtime._physics_process(0.05)
 	check(first.combat_state.health < 100 and first.combat_state.has_status("burning"), "火焰扇形命中後燃燒")
 	check(runtime.projectiles.is_empty(), "火焰噴射沒有飛行物")
+	check(messages.is_empty(), "濕木樁、凍結與點燃透過標的本身傳達，不彈出戰鬥文字")
 
 	reset_targets()
 	clear_effects()
+	player.combat_state.apply([Elements.Type.FIRE], 2)
+	runtime._physics_process(0.12)
+	check(runtime._player_flames[0].visible and not runtime._player_wet_root.visible, "點燃玩家後披風兩側亮起火苗")
+	player.combat_state.apply([Elements.Type.WATER], 2)
+	runtime._physics_process(0.12)
+	check(not runtime._player_flames[0].visible and runtime._player_wet_root.visible, "水滅火的同一幀改為滴水")
+	player.combat_state.apply([Elements.Type.ICE], 2)
+	runtime._physics_process(0.12)
+	check(runtime._player_ice.visible and not runtime._player_wet_root.visible, "冰封時收起水滴")
+	player.combat_state.reset()
+	runtime._physics_process(0.12)
+	check(not runtime._player_ice.visible and not runtime._player_flames[0].visible and not runtime._player_wet_root.visible, "重置狀態清除角色身上特效")
 	# S7 兩次命中治療不可被普攻中斷，額外回復則會中止。
 	first.combat_state.health = 50
 	player.combat_state.health = 60

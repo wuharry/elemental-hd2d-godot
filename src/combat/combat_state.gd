@@ -86,6 +86,10 @@ func reset() -> void:
 	changed.emit()
 
 
+func is_regenerating() -> bool:
+	return _regeneration > 0.0
+
+
 func has_status(status: String) -> bool:
 	return _status_seconds(status) > 0.0
 

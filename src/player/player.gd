@@ -6,6 +6,7 @@ extends CharacterBody3D
 signal cast(elements: Array[int], origin: Vector3, direction: Vector3)
 signal spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3)
 signal loadout_changed
+signal cast_denied(reason: String)
 signal notice(text: String)
 signal casting_changed
 signal shield_raised(element: int)
@@ -312,7 +313,6 @@ func _physics_process(delta: float) -> void:
 			if _revive_time >= 2.0:
 				combat_state.reset()
 				_revive_time = 0.0
-				notice.emit("訓練恢復 · 生命已回滿")
 		return
 	_revive_time = 0.0
 	_tick_element_holds(delta)
@@ -522,7 +522,7 @@ func cast_queue(direction: Vector3) -> void:
 		var reason: String = spell_rejection.call(spell, flat.normalized())
 		if not reason.is_empty():
 			cancel_cast_selection()
-			notice.emit(reason)
+			cast_denied.emit(reason)
 			return
 	if _charge_id == spell.id and charge_progress > 0.0:
 		# 只增加石塊份額，冰雹的冰傷與冰凍累積量不隨蓄力變化。
@@ -544,7 +544,6 @@ func cast_queue(direction: Vector3) -> void:
 	var origin := global_position + Vector3(0, 0.9, 0) + aim_dir * MUZZLE_OFFSET
 	cast.emit(spell["elements"], origin, aim_dir)
 	spell_cast.emit(spell, origin, aim_dir)
-	notice.emit(spell["name"])
 
 
 func arm_shortcut(slot: int) -> bool:
@@ -552,7 +551,6 @@ func arm_shortcut(slot: int) -> bool:
 		return false
 	var spell := knowledge.shortcut_spell(slot)
 	if spell.is_empty():
-		notice.emit("快捷槽尚未封印法術")
 		return false
 	if knowledge.cooldown_left(spell.id) > 0.0:
 		return false
@@ -592,8 +590,7 @@ func finish_element_hold(source: String, cancelled: bool = false) -> void:
 	_element_holds.erase(source)
 	if cancelled or hold["triggered"] or loadout[hold["slot"]] != hold["element"]:
 		return
-	if not queue.add(hold["element"]):
-		notice.emit("佇列已滿")
+	queue.add(hold["element"])
 
 
 func cancel_element_holds() -> void:
@@ -614,8 +611,6 @@ func _tick_element_holds(delta: float) -> void:
 			hold["triggered"] = true
 			if combat_state.activate_shield(hold["element"]):
 				shield_raised.emit(hold["element"])
-				var sname := "石甲護體" if hold["element"] == Elements.Type.EARTH else "%s之盾" % Elements.display_name(hold["element"])
-				notice.emit(sname)
 
 
 func _notification(what: int) -> void:

@@ -51,7 +51,31 @@ func widget(hud: Node, kind: String, slot: int = 0) -> Dictionary:
 	return {}
 
 
+func _check_marks() -> void:
+	const Marks := preload("res://src/ui/status_marks.gd")
+	var atlas := preload("res://assets/ui/status_marks.png").get_image()
+	var state := CombatState.new()
+	for key: String in Marks.EXTRA:
+		var col := Marks.EXTRA.find(key)
+		var tile := atlas.get_region(Rect2i(col * 19, 0, 19, 19))
+		check(tile.get_used_rect().has_area(), "%s 像素圖示已匯入" % key)
+	for key: String in Marks.ORDER:
+		check(Marks.ELEMENTS.has(key) or key in Marks.EXTRA, "%s 戰鬥狀態有對應圖示" % key)
+	state.statuses = {"wet": 2.0, "frozen": 1.0, "slow": 2.0}
+	check(Marks.active(state) == ["frozen"], "冰凍時不重複提示潮濕與減速")
+	state.tick(1.1)
+	check(Marks.active(state) == ["slow"], "解凍後呈現剩餘減速")
+	state.statuses = {"poisoned": 2.0, "wet": 1.0, "sleep": 1.0}
+	check(Marks.active(state) == ["sleep", "poisoned", "wet"], "控制與持續傷害提示優先")
+	state.reset()
+	state.is_concealed = true
+	check(Marks.active(state) == ["mist"], "霧中隱蔽使用霧圖示，不冒充潮濕")
+	state.is_concealed = false
+	check(Marks.active(state).is_empty(), "解除狀態沒有殘留圖示")
+
+
 func _run() -> void:
+	_check_marks()
 	var main: Node = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await frames(6)
@@ -68,6 +92,7 @@ func _run() -> void:
 	key(KEY_2, true)
 	await create_timer(1.62).timeout
 	check(player.combat_state.shield_element == Elements.Type.FIRE, "鍵盤未放開已啟動火盾")
+	check(hud._toast_time == 0, "開盾由護盾與量表呈現，不跳出招式名稱")
 	var remaining := player.combat_state.shield_remaining
 	await create_timer(0.2).timeout
 	check(player.combat_state.shield_remaining < remaining, "持續按住不反覆刷新盾")
@@ -159,12 +184,14 @@ func _run() -> void:
 	key(KEY_SPACE, true)
 	key(KEY_SPACE, false)
 	check(player.knowledge.cooldown_left("rain") == 0 and player.armed_shortcut == -1, "屋內無法引雨，取消快捷不扣冷卻")
+	check(hud._toast_time > 0 and hud._toast.contains("室內"), "室內限制保留必要說明")
 	main._place_player(main.world.def.interactions.go_forest)
 	await frames()
 	key(KEY_E, true)
 	key(KEY_E, false)
 	await AdventureRoute.wait_for_transition(main)
 	await frames()
+	check(hud._toast_time == 0, "過圖後不再顯示上張地圖的施法限制")
 	check(main.world.def.id == "forest" and main._nearby_action.is_empty(), "回到古石環，離開結界互動範圍")
 	player.queue.clear()
 	player.queue.add(Elements.Type.FIRE)
@@ -187,6 +214,7 @@ func _run() -> void:
 	await frames()
 	check(not cast_spells.is_empty() and cast_spells.back().id == "rain" and player.queue.slots == [Elements.Type.FIRE], "右搖桿施放快捷降雨，保留手動火元素")
 	check(main.time_of_day.weather == "rain", "具名施放接到真實天氣")
+	check(hud._toast_time == 0, "成功降雨以天氣傳達，不彈出法術名稱")
 	key(KEY_Z, true)
 	key(KEY_Z, false)
 	check(player.armed_shortcut == -1 and player.queue.slots == [Elements.Type.FIRE], "觸控放出降雨後，鍵盤不能重選冷卻中的法術或清掉手搓")
@@ -213,6 +241,12 @@ func _run() -> void:
 	touch(9, outer, true)
 	touch(9, outer, false)
 	check(cast_spells.size() == before + 2 and player.queue.is_empty() and player.knowledge.cooldown_left(fire_id) == 3.0, "同招冷卻中手搓仍能鍵盤與觸控連發")
+	check(hud._toast_time == 0, "快捷和手動連發都不彈出招式名")
+	for i in ElementQueue.CAPACITY:
+		player.queue.add(Elements.Type.WATER)
+	key(KEY_1, true)
+	key(KEY_1, false)
+	check(hud._reject_time > 0 and hud._toast_time == 0 and player.queue.is_full(), "第五格以佇列晃動提示，配方不變")
 	player.queue.clear()
 	player.queue.add(Elements.Type.EARTH)
 	var base := SpellRules.resolve([Elements.Type.EARTH])
