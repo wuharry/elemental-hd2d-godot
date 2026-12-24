@@ -288,7 +288,7 @@ Harvey 決定法術特效**改成寫實柔邊**，不再維持像素粒子。這
 - 魔晶的呼吸光（`SpellFx.hum()`）每幀由 `_tick_structures()` 呼叫，只畫玩家 18 公尺內的。粒子用掉六成時，它先停，霧也減半、不補零星的絮片。
 - **柔邊層的亂數沒有固定種子。** 測試裡用「數顆數」當門檻的檢查，門檻要離平均值夠遠。霧的補片數第一版踩在邊上，大約七次失敗一次；現在等兩秒半再數。
 - 拍融合招式：`tools/capture_base_spells.gd` 加 `FX_ONLY=steam,mist,wood,plasma,crystal,metal,light,magic_crystal`。`FX_BACK=6.7` 讓構造物放得下，`FX_PIXEL=mist`（或 `all`）切回像素版拍對照。雪地用入口的預設站位，橋上放不出區域與構造物。
-- 前後對照的拼圖是 `test_output/spell_batch3_before_after_1.jpg`、`_2.jpg`，改前的原圖在 `test_output/fusion_batch3_before/`（本機，不入 Git）。
+- 前後對照的拼圖是 `test_output/spell_batch3_before_after_1.jpg`、`_2.jpg`，改前的原圖在 `test_output/fusion_batch3_before/`，八招會動的預覽是 `test_output/spell_batch3.webp`（本機，不入 Git）。
 - **霧是最可能被 Harvey 要求改回的一招。** 它比像素雲片白，輪廓也散。要改回，從 `SpellFx.soft_elements` 拿掉 `MIST` 就好。
 
 ## 7. 程式位置
