@@ -21,11 +21,12 @@
 - `elemental_enemy.gd`、`training_target.gd`　取分支。方塊火與餘燼移除，燃燒交給 `SpellFx.burn_body`。
 - `spell_runtime.gd`　賞金取分支的每趟一次（`kit.earn(enemy.bounty)`），提示取本機的金幣圖示訊號 `coins_earned`，不發「金幣 +N」文字。魔晶節點的顏色與亮度取分支，轉速取本機的隨充能漸快。
 - `spell_runtime.gd` 另改：玩家著火改呼叫 `burn_body`（火源往鏡頭反方向退 0.3 公尺、包覆高度 0.9 公尺），移除 `_player_flames` 兩片火面；`spell_fx.gd` 的 `status()` 不再補像素火。
+- 推送前審查修掉一項：魔晶節點的環繞光點角度原本用「遊戲時間 × 轉速」算，每次充能轉速一變，光點就整段跳到別處，玩越久跳越大。改成逐幀累加相位，充能後只是轉得更快。同一項新檢查在舊算式下會失敗、修正後通過。
 - `combat_runtime_test.gd`　分支的兩行還在呼叫已改名的 `_update_player_wet_fx`，會讓整支測試停在錯誤上直到逾時；改呼叫 `_update_status_fx`。玩家著火的三項檢查改看 `_player_burning`。
 
 | 驗收 | 結果 |
 | --- | --- |
-| `tests/` 全部 37 支，照 BLUEPRINT 的指令，含 `-- --dev` 變體共 40 條 | PASS　macOS，Godot 4.7.2，全部 exit 0、0 failed。戰鬥 runtime 101、戰鬥輸入 78、潛行 155、法術粒子 239、融合特效 106、怪物紙片 78、敵人血條 16、HUD 68＋53、美術規則 1463、冒險路線 614。 |
+| `tests/` 全部 37 支，照 BLUEPRINT 的指令，含 `-- --dev` 變體共 40 條 | PASS　macOS，Godot 4.7.2，全部 exit 0、0 failed。戰鬥 runtime 102（審查修正後重跑；另重跑融合特效、美術規則、賭注三支）、戰鬥輸入 78、潛行 155、法術粒子 239、融合特效 106、怪物紙片 78、敵人血條 16、HUD 68＋53、美術規則 1463、冒險路線 614。 |
 | 上一節記的戰鬥輸入 1 敗、潛行 5 敗 | PASS　原因是當時沒加 `--fixed-fps 60`。照 BLUEPRINT 的指令跑就全過，不是程式問題。 |
 | 看圖：怪物 | PASS　`capture_enemy_models.gd` 的戰鬥鏡頭與白天近景，1600×900。四種怪物都是像素紙片，輪廓清楚。 |
 | 看圖：著火、冰凍 | PASS　森林黃昏近拍玩家、軟泥、岩衛（暫用腳本，未入庫）。玩家與岩衛是同一種柔邊火；玩家的臉看得到。 |

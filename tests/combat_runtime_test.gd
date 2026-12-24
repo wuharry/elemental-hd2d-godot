@@ -326,6 +326,15 @@ func _run() -> void:
 	await frames()
 	cast_from(spell([Elements.Type.ARCANE]), metal_origin, Vector3.RIGHT)
 	check(float(runtime.structures[0]["charge"]) > 0, "魔晶儲存實際命中的秘法能量")
+	# 遊戲時間拉長後再充一次能：光點只能順著軌道多走一小步，不能整段跳走。
+	var node_data: Dictionary = runtime.structures[0]
+	var orbiter := (node_data["orbiters"] as Array)[0] as Node3D
+	runtime._clock += 120.0
+	runtime._tick_structures(0.016)
+	var orbit_before := orbiter.position
+	node_data["charge"] = minf(float(node_data["charge"]) + 10.0, 80.0)
+	runtime._tick_structures(0.016)
+	check(orbit_before.distance_to(orbiter.position) < 0.08, "魔晶充能時環繞光點不瞬移，只是轉得更快")
 	first.position = (runtime.structures[0]["node"] as Node3D).position + Vector3.RIGHT * 2.0
 	first.position.y = 0
 	first.combat_state.reset()

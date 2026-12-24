@@ -1757,10 +1757,12 @@ func _tick_structures(delta: float) -> void:
 			var charge: float = float(structure["charge"])
 			var mi: MeshInstance3D = structure["core"]
 			mi.material_override = Mats.altar_energy(Color("#b675ff"), 1.68 if charge > 0 else 0.53)
-			var speed := 1.2 + 3.6 * charge / 80.0
+			# 相位逐幀累加。直接用 _clock * speed 的話，充能一變角度就整段跳走。
+			var spin := float(structure.get("spin", 0.0)) + delta * (1.2 + 3.6 * charge / 80.0)
+			structure["spin"] = spin
 			var orbiters: Array = structure["orbiters"]
 			for j in orbiters.size():
-				var a := _clock * speed + j * TAU / float(orbiters.size())
+				var a := spin + j * TAU / float(orbiters.size())
 				(orbiters[j] as Node3D).position = Vector3(cos(a) * 0.46, 0.55 + j * 0.18 + sin(_clock * 3.0 + j) * 0.08, sin(a) * 0.46)
 			# 晶芯慢慢自轉，光一明一暗；儲了能轉得更急。
 			if fx.is_soft(e):
