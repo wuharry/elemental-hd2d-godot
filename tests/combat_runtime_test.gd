@@ -88,12 +88,18 @@ func _run() -> void:
 	check(runtime.targets.size() == 3 and runtime.targets[2].is_metal, "三具實體標的含金屬，放在場景子樹")
 	cast_from(spell([Elements.Type.WATER]), origin, Vector3.RIGHT)
 	check(first.combat_state.has_status("wet") and first.combat_state.health < 100, "水錐經實際瞄準命中並潮濕")
+	check((first.get_node("WetStatusFX") as Node3D).visible and not (second.get_node("WetStatusFX") as Node3D).visible,
+		"潮濕的標的腳下有水窪、身上滴水，沒淋到的沒有")
 	check(second.combat_state.health == 100, "前方實體木樁遮擋後方標的")
 	cast_from(spell([Elements.Type.ICE]), origin, Vector3.RIGHT)
 	check(not first.combat_state.has_status("frozen") and runtime._chill_patches.is_empty(), "冰塊飛行中不提前凍結或留雲")
 	runtime._tick_projectiles(0.4)
 	check(first.combat_state.has_status("frozen") and runtime._chill_patches.size() == 1, "碎冰命中濕木樁才凍結並留下寒氣雲")
+	check((first.get_node("FreezeStatusFX") as Node3D).visible and not (second.get_node("FreezeStatusFX") as Node3D).visible,
+		"凍住的標的包著冰晶，沒凍住的沒有")
 	reset_targets()
+	check(not (first.get_node("FreezeStatusFX") as Node3D).visible and not (first.get_node("WetStatusFX") as Node3D).visible,
+		"重置後冰晶與水窪都收起")
 	clear_effects()
 	cast_from(spell([Elements.Type.FIRE]), origin, Vector3.RIGHT)
 	for i in 4:
@@ -106,16 +112,16 @@ func _run() -> void:
 	clear_effects()
 	player.combat_state.apply([Elements.Type.FIRE], 2)
 	runtime._physics_process(0.12)
-	check(runtime._player_flames[0].visible and not runtime._player_wet_root.visible, "點燃玩家後披風兩側亮起火苗")
+	check(runtime._player_burning and not runtime._player_wet_root.visible, "點燃玩家後身上燒起柔邊火焰")
 	player.combat_state.apply([Elements.Type.WATER], 2)
 	runtime._physics_process(0.12)
-	check(not runtime._player_flames[0].visible and runtime._player_wet_root.visible, "水滅火的同一幀改為滴水")
+	check(not runtime._player_burning and runtime._player_wet_root.visible, "水滅火的同一幀改為滴水")
 	player.combat_state.apply([Elements.Type.ICE], 2)
 	runtime._physics_process(0.12)
 	check(runtime._player_ice.visible and not runtime._player_wet_root.visible, "冰封時收起水滴")
 	player.combat_state.reset()
 	runtime._physics_process(0.12)
-	check(not runtime._player_ice.visible and not runtime._player_flames[0].visible and not runtime._player_wet_root.visible, "重置狀態清除角色身上特效")
+	check(not runtime._player_ice.visible and not runtime._player_burning and not runtime._player_wet_root.visible, "重置狀態清除角色身上特效")
 	# S7 兩次命中治療不可被普攻中斷，額外回復則會中止。
 	first.combat_state.health = 50
 	player.combat_state.health = 60
@@ -526,6 +532,22 @@ func _run() -> void:
 		runtime._physics_process(0.05)
 	check((runtime.env_objects[0]["pos"] as Vector3).x > -3.5 and sentinel.combat_state.health < hp_before_ram - 20.0,
 		"磁力拉動鐵礦車滑行並實際衝撞敵人造成重傷")
+
+	# 潮濕與冰凍的畫面掛在各自身上：敵人凍住的冰晶與腳下水窪，玩家濕身時的水窪與滴水。
+	sentinel.combat_state.statuses.erase("wet")
+	sentinel.combat_state.statuses["frozen"] = 2.0
+	sentinel.combat_state.changed.emit()
+	check(sentinel._freeze_root.visible and not sentinel._wet_puddle.visible, "敵人凍住時身上包著冰晶")
+	sentinel.combat_state.statuses.erase("frozen")
+	sentinel.combat_state.statuses["wet"] = 2.0
+	sentinel.combat_state.changed.emit()
+	check(sentinel._wet_puddle.visible and not sentinel._freeze_root.visible, "敵人潮濕時腳下有水窪")
+	player.combat_state.statuses["wet"] = 2.0
+	runtime._update_status_fx(0.1)
+	check(runtime._player_wet_root.visible, "玩家濕身時腳下有水窪、身上滴水")
+	player.combat_state.reset()
+	runtime._update_status_fx(0.1)
+	check(not runtime._player_wet_root.visible, "玩家乾了以後水窪收起")
 
 	var runtime_ref: WeakRef = weakref(runtime)
 	world.free()

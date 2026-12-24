@@ -16,11 +16,14 @@ const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
 const MAX_STRUCTURES := 8
 const MAX_MINES := 15
+## 待機的地雷與立著的魔晶，只有玩家附近的才冒煙、漏電、發光，畫面外的不必畫。
+const IDLE_FX_NEAR := 18.0
 const MAX_FLASHES := 48
 const TURRET_INTERVAL := 2.2
 const TURRET_RANGE := 7.0
 const PROJECTILE_SPEED := 11.0
 const ZONE_TICK := 0.5
+const FusionStructure := preload("res://src/world/fusion_structure.gd")
 ## 雙圈重疊連鎖半徑（spell_table.md S4：連鎖圈與觸電圈可獨立調校；潮濕單位兩圈皆大幅放大）
 const CHAIN_OUT_DRY := 0.65
 const CHAIN_IN_DRY := 0.50
@@ -63,13 +66,18 @@ var _shield_cast_flash := 0.0
 var _shield_was_active := false
 var _status_timer := 0.0
 var _player_ice: Node3D
-var _player_flames: Array[MeshInstance3D] = []
+## 玩家著火時和怪物共用柔邊火焰（_tick_bodies）；這個旗標給測試與其他特效判斷。
+var _player_burning := false
 var _player_wet_root: Node3D
 var _player_wet_puddle: MeshInstance3D
 var _player_wet_drips: Array[MeshInstance3D] = []
 var _clock := 0.0
+## 玩家進入本區的落點，第一個物理幀記下，倒地後送回這裡。
+var _entry := Vector3.INF
 var fx: SpellFx
 var _emitters: Array[Dictionary] = []
+## 著火的目標上一幀的位置，火舌才會跟著身體走。
+var _body_spots := {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -99,6 +107,7 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	_setup_env_props()
 	_setup_encounters()
 	player.style_changed.connect(_sync_combat_style)
+	player.revived.connect(_return_to_entry)
 	_sync_combat_style()
 	_build_shield()
 	_build_player_status_fx()
@@ -287,6 +296,10 @@ func _setup_encounters() -> void:
 	add_child(alerts)
 	alerts.setup(enemies, player)
 	alerts.mobilize.connect(_spawn_enemy)
+	_fill_encounters()
+
+
+func _fill_encounters() -> void:
 	for spec: Dictionary in _def.encounters:
 		if spec.get("social") == "squad" and spec.get("role") == "reserve" and spec.has("group_id"):
 			alerts.reserves.append(spec)
@@ -294,9 +307,31 @@ func _setup_encounters() -> void:
 			_spawn_enemy(spec)
 
 
+## 倒地的代價：退回本區入口，遭遇全部重置。金幣、道具存量與捷徑不變。
+func _return_to_entry() -> void:
+	for collection: Array[Dictionary] in [projectiles, zones, mines, structures]:
+		while not collection.is_empty():
+			_remove_effect(collection, collection.size() - 1)
+	_bursts.clear()
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			remove_child(enemy)
+			enemy.queue_free()
+	enemies.clear()
+	alerts.clear()
+	_fill_encounters()
+	if _entry.is_finite():
+		player.position = _entry
+		player.velocity = Vector3.ZERO
+	feedback.emit("退回本區入口" if _def.encounters.is_empty() else "退回本區入口 · 敵人已重整")
+
+
 func _spawn_enemy(spec: Dictionary, clue := Vector2.INF, event_id := 0) -> void:
 	var enemy := ElementalEnemy.new()
 	enemy.configure(str(spec.get("kind", "mire_slime")), spec.get("pos", Vector2.ZERO), _def, spec)
+	var index := _def.encounters.find(spec)
+	if index >= 0:
+		enemy.bounty = "%s:%d" % [_def.id, index]
 	add_child(enemy)
 	enemy.defeated.connect(_on_enemy_defeated)
 	enemy.bolt_fired.connect(_on_enemy_bolt_fired)
@@ -325,8 +360,7 @@ func _on_enemy_defeated(enemy: ElementalEnemy, by_fall: bool) -> void:
 	if not enemies.has(enemy):
 		return
 	enemies.erase(enemy)
-	if player.physical_enabled:
-		player.kit.earn()
+	if player.physical_enabled and player.kit.earn(enemy.bounty):
 		coins_earned.emit(FieldKit.REWARD)
 	if is_instance_valid(enemy):
 		var elem := Elements.Type.STEAM if by_fall else Elements.Type.ARCANE
@@ -575,7 +609,7 @@ func _update_shield(delta: float) -> void:
 
 
 func _build_player_status_fx() -> void:
-	# 正面留出臉和手。火舌沿披風兩側竄起，冰晶只包住下半身。
+	# 正面留出臉和手，冰晶只包住下半身。
 	_player_ice = Node3D.new()
 	add_child(_player_ice)
 	_player_ice.visible = false
@@ -586,11 +620,6 @@ func _build_player_status_fx() -> void:
 	]:
 		var crystal := Build.prism(_player_ice, part[0], part[1], Mats.altar_ice(part[0]), part[2])
 		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in 2:
-		var flame := Build.quad(self, Vector2(0.9, 1.2), Vector3.ZERO, Mats.altar_surface("flame"))
-		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		flame.visible = false
-		_player_flames.append(flame)
 
 	_player_wet_root = Node3D.new()
 	_player_wet_root.name = "PlayerWetFX"
@@ -622,18 +651,7 @@ func _update_status_fx(delta: float) -> void:
 	if _player_ice.visible:
 		_player_ice.global_position = player.global_position
 		_player_ice.rotation.y = player.camera_yaw
-	var heavy := state.has_status("heavy_burning")
-	var burning := state.health > 0 and (heavy or state.has_status("burning"))
-	for i in _player_flames.size():
-		var flame := _player_flames[i]
-		flame.visible = burning
-		if burning:
-			var size := (0.78 if heavy else 0.6) - 0.09 * i
-			var offset := Vector3(-0.4 if i == 0 else 0.4, 0.66 * size + 0.12, 0.22)
-			flame.global_position = player.global_position + offset.rotated(Vector3.UP, player.camera_yaw)
-			flame.rotation.y = player.camera_yaw
-			flame.set_instance_shader_parameter("flame_size", size)
-			flame.set_instance_shader_parameter("effect_time", _clock + i * 0.31)
+	_player_burning = state.health > 0 and (state.has_status("heavy_burning") or state.has_status("burning"))
 	_player_wet_root.global_position = player.global_position
 	var wet := state.health > 0 and state.is_wet_conductive() and not _player_ice.visible
 	_player_wet_root.visible = wet
@@ -738,6 +756,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(time_of_day):
 		return
 	_clock += delta
+	if not _entry.is_finite():
+		_entry = player.position
 	# 放晴後仍有雨絲淡出與濕地反光，但不再累計雨淋時間。
 	var rain := _def.outer_ground and time_of_day.weather == "rain" and time_of_day.rain_intensity > 0.15
 	player.combat_state.is_concealed = is_in_mist(player.global_position)
@@ -774,6 +794,7 @@ func _physics_process(delta: float) -> void:
 	_tick_bursts(delta)
 	_tick_projectiles(delta)
 	_tick_zones(delta)
+	_tick_bodies(delta)
 	_tick_structures(delta)
 	_tick_mines(delta)
 	_tick_chill_patches(delta)
@@ -844,7 +865,10 @@ func _deploy_mines(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 		var root := Node3D.new()
 		root.name = "ElementMine"
 		add_child(root)
-		root.global_position = pos
+		root.global_position = pos + Vector3.UP * 0.6
+		root.create_tween().tween_property(root, "global_position", pos, 0.24).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		if fx.is_soft(dom):
+			fx.soft_layer().spell(dom).plant(pos)
 		Build.box(root, Vector3(0.36, 0.08, 0.36), Vector3(0, 0.04, 0), Mats.metal(Color("#6a5c74")))
 		var gem := Build.prism(root, Vector3(0.20, 0.16, 0.20), Vector3(0, 0.14, 0),
 			Mats.altar_energy(Elements.color(dom), 2.1))
@@ -868,6 +892,9 @@ func _tick_mines(delta: float) -> void:
 			if not triggered and mine["style"] == "mending_mines" and _within(pos, player.global_position, 0.88) \
 					and player.combat_state.health < player.combat_state.max_health:
 				triggered = true
+		var dom: int = mine["element"]
+		if not triggered and fx.is_soft(dom) and pos.distance_to(player.global_position) < IDLE_FX_NEAR:
+			fx.soft_layer().spell(dom).smolder(pos + Vector3.UP * 0.16, _clock, delta)
 		if triggered:
 			_detonate_mine(mine)
 			_remove_effect(mines, i)
@@ -980,14 +1007,16 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 		Build.box(core, Vector3(0.46, 0.42, 0.44), Vector3.ZERO, rock_mat)
 		Build.box(core, Vector3(0.30, 0.26, 0.30), Vector3(0.14, 0.16, -0.08), rock_mat, Vector3(25, 35, 15))
 		Build.box(core, Vector3(0.22, 0.2, 0.24), Vector3(-0.16, -0.1, 0.1), rock_mat, Vector3(-20, 15, 30))
-	elif style == "hail_boulder" or _fragile_ice(spell):
-		var ice_sz := Vector3.ONE * (0.52 if style == "hail_boulder" else 0.32)
-		Build.box(core, ice_sz, Vector3.ZERO, Mats.altar_ice(ice_sz))
+	elif e == Elements.Type.ICE:
+		core.add_child(SoftIce.bolt(style == "hail_boulder", not fx.graphics_profile().is_mobile, _fx_power(spell)))
+		core.basis = Basis.looking_at(dir)
 	else:
 		orb_mesh = Build.quad(n, Vector2(0.625, 0.625), Vector3.ZERO, Mats.spell_orb())
 		orb_mesh.set_instance_shader_parameter("primary_color", pal[0])
 		orb_mesh.set_instance_shader_parameter("accent_color", pal[1])
 		orb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# 柔邊層的火球與雷球由 fx.trail() 畫頭，像素光球留給水與融合元素。
+		orb_mesh.visible = not fx.is_soft(e)
 	var light := OmniLight3D.new()
 	light.light_color = pal[0].lerp(pal[1], 0.3)
 	light.light_energy = 1.15
@@ -1048,7 +1077,11 @@ func _tick_projectiles(delta: float) -> void:
 			continue
 		n.global_position = finish
 		var core: Node3D = bolt["core"]
-		core.rotation += Vector3(2.8, 3.6, 1.9) * delta
+		if core.has_node("IceLance"):
+			# 冰錐尖端永遠朝前，只繞著飛行方向自轉。
+			core.rotate_object_local(Vector3.BACK, 12.0 * delta)
+		else:
+			core.rotation += Vector3(2.8, 3.6, 1.9) * delta
 		if is_instance_valid(bolt["orb"]):
 			(bolt["orb"] as MeshInstance3D).set_instance_shader_parameter("effect_time", _clock + age)
 		fx.trail(int(bolt["context"]["spell"]["dominant"]), finish, dir, delta, step)
@@ -1072,7 +1105,8 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 		if not blocked.is_empty() and not _is_combat_actor(blocked.collider) and not touched.has(blocked.rid):
 			touched[blocked.rid] = true
 			_hit(blocked.collider, context, ray)
-	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45})
+	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45,
+		"power": _fx_power(spell)})
 	fx.flash(origin + dir * 1.2, pal[0].lerp(pal[1], 0.4), 1.5, 4.0, 0.4)
 	for actor in _combat_actors():
 		var toward := actor.global_position - player.global_position
@@ -1087,7 +1121,8 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 func _tick_emitters(delta: float) -> void:
 	for i in range(_emitters.size() - 1, -1, -1):
 		var emitter: Dictionary = _emitters[i]
-		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], SpellRules.CONE_HALF_ANGLE, delta)
+		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], SpellRules.CONE_HALF_ANGLE, delta,
+			float(emitter["power"]))
 		emitter["remaining"] = float(emitter["remaining"]) - delta
 		if float(emitter["remaining"]) <= 0.0:
 			_emitters.remove_at(i)
@@ -1104,7 +1139,7 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 		omit.append(player.get_rid())
 	var hit := _trace(origin, origin + dir * distance, omit)
 	var end: Vector3 = hit.get("position", origin + dir * distance)
-	_spawn_beam_vfx(origin, end, e)
+	_spawn_beam_vfx(origin, end, e, _fx_power(spell))
 	_environment_reactions(context, origin, end, 0.45)
 	if hit.is_empty():
 		return
@@ -1143,8 +1178,13 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 		_chain(context, collider, end)
 
 
-func _spawn_beam_vfx(start: Vector3, end: Vector3, e: int) -> void:
-	fx.beam(e, start, end)
+func _spawn_beam_vfx(start: Vector3, end: Vector3, e: int, power := 1.0) -> void:
+	fx.beam(e, start, end, power)
+
+
+## 同元素多投入一顆，畫面份量加三成五。只給特效用，傷害另由 SpellRules 算。
+func _fx_power(spell: Dictionary) -> float:
+	return 1.0 + 0.35 * clampi((spell["elements"] as Array).count(spell["dominant"]) - 1, 0, 2)
 
 
 func _actor_state(actor: Object) -> CombatState:
@@ -1222,7 +1262,7 @@ func _chain(context: Dictionary, first: Object, at: Vector3) -> void:
 				continue
 			if _clear_to(src_tip, cand_tip, candidate, omitted):
 				visited.append(candidate)
-				_spawn_beam_vfx(src_tip, cand_tip, Elements.Type.LIGHTNING)
+				_spawn_beam_vfx(src_tip, cand_tip, Elements.Type.LIGHTNING, 0.62)
 				_hit(candidate, chain_ctx, Vector3.ZERO)
 				frontier.append({"obj": candidate, "pos": cand_pos, "out_r": radii.x})
 
@@ -1451,17 +1491,26 @@ func _mist_zone(at: Vector3, radius: float, seconds: float, context: Dictionary 
 	add_child(n)
 	n.global_position = at
 	var motes: Array[Node3D] = []
+	# 法術霧由柔邊層畫時，像素雲片留著不顯示；乾煙是道具，沿用像素雲片。
+	var soft := not dry and fx.zone_floor(Elements.Type.MIST, at, radius, seconds)
 	for i in 12:
 		var a := float(i) * TAU / 12.0
 		var dist := radius * (0.28 if i % 3 == 0 else 0.62)
-		var puff := Build.quad(n, Vector2(2.3, 1.6), Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
+		var size := Vector2(2.3, 1.6) if dry else Vector2(2.5, 1.125)
+		var puff := Build.quad(n, size, Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
 		puff.rotation.y = float(i % 4) * PI / 4.0
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		puff.visible = not soft
 		if dry:
 			puff.set_instance_shader_parameter("dry_smoke", true)
+		else:
+			puff.position = Vector3(0, 0.35, 0)
+			puff.set_instance_shader_parameter("fade_alpha", 0.0)
 		motes.append(puff)
+	if not dry:
+		fx.impact(Elements.Type.MIST, at + Vector3.UP * 0.24, 0.8)
 	zones.append({"node": n, "pool": null, "motes": motes, "element": Elements.Type.MIST, "radius": radius,
-		"remaining": seconds, "tick": 0.0, "context": context, "dry": dry})
+		"remaining": seconds, "tick": 0.0, "context": context, "dry": dry, "born": _clock})
 
 
 func _zone(context: Dictionary, at: Vector3, element: int) -> void:
@@ -1487,15 +1536,20 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 		style = 1.0
 	elif element == Elements.Type.FIRE:
 		style = 2.0
+	elif element == Elements.Type.SUPERCONDUCT:
+		style = 4.0
 	var pool_mesh := Build.quad(n, Vector2(radius * 2.1, radius * 2.1), Vector3(0, 0.03, 0),
 		Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
 	pool_mesh.set_instance_shader_parameter("primary_color", pal[0])
 	pool_mesh.set_instance_shader_parameter("accent_color", pal[1])
 	pool_mesh.set_instance_shader_parameter("style_id", style)
+	pool_mesh.set_instance_shader_parameter("field_age", 0.0)
 	pool_mesh.set_instance_shader_parameter("fade_alpha", 1.0)
 	pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
 	pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fx.impact(element, at + Vector3.UP * 0.1, 0.7)
+	var seconds := clampf(float(spell["duration"]), 4.0, 12.0)
+	pool_mesh.visible = not fx.zone_floor(element, at, radius, seconds)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0, 0.45, 0)
 	light.light_color = pal[0].lerp(pal[1], 0.35)
@@ -1507,8 +1561,46 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	light.add_to_group("magic_lights")
 	n.add_child(light)
 	zones.append({"node": n, "pool": pool_mesh, "motes": [], "element": element, "radius": radius,
-		"remaining": clampf(float(spell["duration"]), 4.0, 12.0), "tick": 0.0, "context": context})
+		"remaining": seconds, "tick": 0.0, "context": context, "born": _clock})
 	_credit(context)
+
+
+const PLAYER_BURN_HEIGHT := 0.9
+const PLAYER_BURN_BACK := 0.3
+
+
+## 燃燒的火要包住多高的身體。
+func _body_height(actor: Node3D) -> float:
+	if actor is ElementalEnemy:
+		return 0.75 if (actor as ElementalEnemy).kind == "mire_slime" else 1.15
+	return 1.5
+
+
+## 標的與怪物身上的燃燒由特效層畫；潮濕與冰凍是掛在各自身上的像素件。狀態與傷害仍在 CombatState。
+func _tick_bodies(delta: float) -> void:
+	var lit := true
+	var spots := {}
+	for actor in _combat_actors():
+		var cs := _actor_state(actor)
+		var heavy := cs.has_status("heavy_burning")
+		if not (heavy or cs.has_status("burning")):
+			continue
+		var at := actor.global_position
+		var id := actor.get_instance_id()
+		var drift := ((at - (_body_spots.get(id, at) as Vector3)) / delta).limit_length(5.0)
+		spots[id] = at
+		fx.burn_body(at, _body_height(actor), drift, heavy, _clock, delta, lit)
+		lit = false
+	# 玩家用同一套火。火源退到紙片背後，火舌從輪廓兩側和肩後竄出，臉和手不被蓋住。
+	var own := player.combat_state
+	var own_heavy := own.has_status("heavy_burning")
+	if own.health > 0.0 and (own_heavy or own.has_status("burning")):
+		var at := player.global_position + Vector3(0, 0, -PLAYER_BURN_BACK).rotated(Vector3.UP, player.camera_yaw)
+		var id := player.get_instance_id()
+		var drift := ((at - (_body_spots.get(id, at) as Vector3)) / delta).limit_length(5.0)
+		spots[id] = at
+		fx.burn_body(at, PLAYER_BURN_HEIGHT, drift, own_heavy, _clock, delta, lit)
+	_body_spots = spots
 
 
 func _tick_zones(delta: float) -> void:
@@ -1520,16 +1612,28 @@ func _tick_zones(delta: float) -> void:
 		var e: int = zone["element"]
 		var radius: float = zone["radius"]
 		var motes: Array = zone["motes"]
+		var age := _clock - float(zone.get("born", 0.0))
 		if is_instance_valid(zone["pool"]):
 			var pool := zone["pool"] as MeshInstance3D
+			pool.set_instance_shader_parameter("field_age", age)
 			pool.set_instance_shader_parameter("effect_time", _clock)
 			pool.set_instance_shader_parameter("fade_alpha", clampf(float(zone["remaining"]) / 0.8, 0.0, 1.0))
 		if e == Elements.Type.MIST:
+			var dry := bool(zone.get("dry", false))
+			var spread := smoothstep(0.0, 0.38, age)
+			if not dry and float(zone["remaining"]) > 0.3:
+				fx.zone_ambient(e, n.global_position, radius * spread, delta)
 			for j in motes.size():
 				var puff: MeshInstance3D = motes[j]
-				if zone["remaining"] < 0.5:
-					puff.set_instance_shader_parameter("fade_alpha", maxf(0.0, zone["remaining"] * 2.0))
-				puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
+				if dry:
+					if zone["remaining"] < 0.5:
+						puff.set_instance_shader_parameter("fade_alpha", maxf(0.0, zone["remaining"] * 2.0))
+					puff.position.y = 0.65 + (j % 3) * 0.24 + sin(_clock * 0.9 + j) * 0.16
+				else:
+					var a := TAU * j / motes.size() - age * (0.82 if j % 3 == 0 else 0.47)
+					var dist := radius * spread * (0.30 if j % 3 == 0 else 0.68)
+					puff.position = Vector3(sin(a) * dist, 0.33 + 0.14 * sin(age * 1.6 + j), cos(a) * dist)
+					puff.set_instance_shader_parameter("fade_alpha", spread * clampf(float(zone["remaining"]) * 2.0, 0.0, 1.0))
 		elif float(zone["remaining"]) > 0.3:
 			fx.zone_ambient(e, n.global_position, radius, delta)
 		if not zone.get("dry", false) and float(zone["tick"]) <= 0:
@@ -1591,34 +1695,11 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 	n.global_position = at
 	var core_mesh: MeshInstance3D = null
 	var orbiters: Array[Node3D] = []
-	if element == Elements.Type.CRYSTAL:
-		var main_sz := Vector3(0.56, 1.42, 0.44)
-		core_mesh = Build.prism(n, main_sz, Vector3(0, 0.71, 0), Mats.altar_ice(main_sz))
-		var side_sz := Vector3(0.32, 0.82, 0.28)
-		Build.prism(n, side_sz, Vector3(-0.28, 0.40, 0.06), Mats.altar_ice(side_sz), Vector3(0, 12, 16))
-		Build.prism(n, side_sz, Vector3(0.28, 0.36, -0.05), Mats.altar_ice(side_sz), Vector3(0, -14, -18))
-	elif element == Elements.Type.MAGIC_CRYSTAL:
-		core_mesh = Build.prism(n, Vector3(0.58, 1.38, 0.44), Vector3(0, 0.72, 0), Mats.altar_energy(Elements.color(element), 1.4))
-		Build.box(n, Vector3(0.76, 0.14, 0.60), Vector3(0, 0.07, 0), Mats.tri("flagstone", Color("#64567a")))
-		for i in 4:
-			var col := Elements.color(Elements.Type.ARCANE) if i % 2 == 0 else Elements.gradient_color(Elements.Type.ARCANE, 1.0)
-			var mote := Build.box(n, Vector3(0.06, 0.06, 0.06), Vector3.ZERO, Mats.altar_energy(col, 2.3))
-			mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			orbiters.append(mote)
-	elif element == Elements.Type.WOOD:
-		var bark := Mats.tri("bark", Color("#98aa72"))
-		var leaf := Mats.foliage(Color("#a8e07a"), 0.02)
-		core_mesh = Build.box(n, Vector3(0.34, 1.05, 0.30), Vector3(0, 0.52, 0), bark)
-		Build.box(n, Vector3(0.24, 0.84, 0.26), Vector3(-0.26, 0.42, 0.04), bark, Vector3(0, 8, 9))
-		Build.box(n, Vector3(0.24, 0.90, 0.24), Vector3(0.26, 0.45, -0.04), bark, Vector3(0, -10, -8))
-		Build.box(n, Vector3(0.84, 0.28, 0.52), Vector3(0, 1.08, 0), leaf)
-	elif element == Elements.Type.METAL:
-		var steel := Mats.metal(Color("#9ab0c4"))
-		var trim := Mats.metal(Color("#5d6d82"))
-		core_mesh = Build.box(n, Vector3(0.62, 1.02, 0.38), Vector3(0, 0.51, 0), steel)
-		Build.box(n, Vector3(0.74, 0.14, 0.48), Vector3(0, 0.07, 0), trim)
-		Build.box(n, Vector3(0.70, 0.10, 0.44), Vector3(0, 1.04, 0), trim)
-		Build.prism(n, Vector3(0.24, 0.34, 0.24), Vector3(0, 1.24, 0), Mats.altar_energy(Color("#b6d6ff"), 1.6))
+	if element in [Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL, Elements.Type.WOOD, Elements.Type.METAL]:
+		var visual := FusionStructure.new()
+		n.add_child(visual)
+		# 切回像素特效的元素，本體也照原本的方式由地下升起。
+		core_mesh = visual.build(element, orbiters, fx.is_soft(element))
 	else:
 		var stone := Mats.tri("stone_wall", Color("#766e72"))
 		core_mesh = Build.box(n, Vector3(0.46, 1.05, 0.38), Vector3(0, 0.52, 0), stone)
@@ -1630,8 +1711,12 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 		"element": element, "charge": 0.0, "context": context, "remaining": 12.0, "tick": 0.0}
 	structures.append(data)
 	fx.raise(element, at)
-	sounds.contact(element, at)
-	impact.emit(0.5)
+	if element == Elements.Type.METAL and fx.is_soft(element):
+		# 鐵柱是砸下來的：聲音與震動等它著地，由 _tick_structures 送出。
+		data["lands_in"] = FusionStructure.METAL_FALL
+	else:
+		sounds.contact(element, at)
+		impact.emit(0.5)
 	_credit(context)
 
 
@@ -1642,6 +1727,12 @@ func _tick_structures(delta: float) -> void:
 		structure["tick"] = float(structure["tick"]) - delta
 		var n: Node3D = structure["node"]
 		var e: int = structure["element"]
+		if structure.has("lands_in"):
+			structure["lands_in"] = float(structure["lands_in"]) - delta
+			if float(structure["lands_in"]) <= 0.0:
+				structure.erase("lands_in")
+				sounds.contact(e, n.global_position)
+				impact.emit(0.7)
 		if bool(structure.get("is_auto_turret", false)):
 			if float(structure["tick"]) <= 0.0:
 				structure["tick"] = 1.65
@@ -1665,12 +1756,17 @@ func _tick_structures(delta: float) -> void:
 		if e == Elements.Type.MAGIC_CRYSTAL:
 			var charge: float = float(structure["charge"])
 			var mi: MeshInstance3D = structure["core"]
-			mi.material_override = Mats.altar_energy(Elements.color(Elements.Type.MAGIC_CRYSTAL), 2.5 if charge > 0 else 1.35)
+			mi.material_override = Mats.altar_energy(Color("#b675ff"), 1.68 if charge > 0 else 0.53)
 			var speed := 1.2 + 3.6 * charge / 80.0
 			var orbiters: Array = structure["orbiters"]
 			for j in orbiters.size():
 				var a := _clock * speed + j * TAU / float(orbiters.size())
 				(orbiters[j] as Node3D).position = Vector3(cos(a) * 0.46, 0.55 + j * 0.18 + sin(_clock * 3.0 + j) * 0.08, sin(a) * 0.46)
+			# 晶芯慢慢自轉，光一明一暗；儲了能轉得更急。
+			if fx.is_soft(e):
+				mi.rotation.y = _clock * (1.9 if charge > 0 else 0.6)
+				if n.global_position.distance_to(player.global_position) < IDLE_FX_NEAR:
+					fx.hum(e, n.global_position + Vector3.UP * 1.155, _clock, delta, charge > 0)
 		if float(structure["tick"]) <= 0:
 			structure["tick"] = ZONE_TICK
 			var extra := _extra_elements(structure["context"], e)
@@ -1688,8 +1784,9 @@ func _tick_structures(delta: float) -> void:
 					if e == Elements.Type.WOOD:
 						cs.statuses["rooted"] = 1.5
 						cs.changed.emit()
-						_line(n.global_position + Vector3.UP * 0.15, actor.global_position + Vector3.UP * 0.2,
-							Elements.color(Elements.Type.WOOD), 0.06, 0.45)
+						if not fx.bind(e, n.global_position, actor.global_position, actor.get_instance_id()):
+							_line(n.global_position + Vector3.UP * 0.15, actor.global_position + Vector3.UP * 0.2,
+								Elements.color(Elements.Type.WOOD), 0.06, 0.45)
 					if _apply_extra_payload_actor(structure["context"], actor, e):
 						_spawn_beam_vfx(n.global_position + Vector3.UP * 0.9, actor.global_position + Vector3.UP * 0.9, extra[0])
 		if float(structure["remaining"]) <= 0:
@@ -1699,8 +1796,7 @@ func _tick_structures(delta: float) -> void:
 func _magnet(context: Dictionary, at: Vector3) -> void:
 	var repel: bool = (context["spell"]["elements"] as Array).has(Elements.Type.LIGHTNING)
 	var radius: float = context.spell.radius
-	_ring(at, Elements.Type.MAGNETISM, radius)
-	_spawn_magnet_force_lines(at, repel, 2.6)
+	_ring(at, Elements.Type.MAGNETISM, radius, repel)
 	for actor in _combat_actors():
 		if _actor_is_metal(actor) and _within(at, actor.global_position, radius):
 			var direction := at.direction_to(actor.global_position) if repel else actor.global_position.direction_to(at)
@@ -2198,7 +2294,7 @@ func _line(start: Vector3, end: Vector3, color: Color, width: float, seconds: fl
 	_flashes.append({"node": mi, "remaining": seconds, "duration": seconds})
 
 
-func _ring(at: Vector3, element: int, radius: float) -> void:
+func _ring(at: Vector3, element: int, radius: float, repel := false) -> void:
 	if _flashes.size() >= MAX_FLASHES:
 		_remove_effect(_flashes, 0)
 	var pal := _element_palette(element)
@@ -2210,33 +2306,18 @@ func _ring(at: Vector3, element: int, radius: float) -> void:
 		Mats.spell_zone_pool(), Vector3(-90.0, 0.0, 0.0))
 	disc.set_instance_shader_parameter("primary_color", pal[0])
 	disc.set_instance_shader_parameter("accent_color", pal[1])
-	disc.set_instance_shader_parameter("style_id", 3.0)
+	var magnetic := element == Elements.Type.MAGNETISM
+	disc.set_instance_shader_parameter("style_id", (6.0 if repel else 5.0) if magnetic else 3.0)
+	disc.set_instance_shader_parameter("field_age", 0.0)
 	disc.set_instance_shader_parameter("fade_alpha", 1.0)
 	disc.set_instance_shader_parameter("world_radius", radius * 1.05)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fx.pulse(element, at, radius)
+	disc.visible = not fx.is_soft(element)
+	if magnetic:
+		fx.magnetic_pulse(at, radius, repel)
+	else:
+		fx.pulse(element, at, radius)
 	_flashes.append({"node": root, "remaining": 0.52, "duration": 0.52, "pool": disc})
-
-
-func _spawn_magnet_force_lines(at: Vector3, repel: bool, radius: float) -> void:
-	if _flashes.size() >= MAX_FLASHES:
-		_remove_effect(_flashes, 0)
-	var pal := _element_palette(Elements.Type.MAGNETISM)
-	var root := Node3D.new()
-	root.name = "MagnetForce"
-	add_child(root)
-	root.global_position = Vector3(at.x, 0.35, at.z)
-	var movers: Array[Dictionary] = []
-	for i in 10:
-		var a := float(i) * TAU / 10.0
-		var radial := Vector3(cos(a), 0, sin(a))
-		var start_r := 0.35 if repel else radius
-		var streak := Build.box(root, Vector3(0.045, 0.045, 0.42), radial * start_r,
-			Mats.altar_energy(pal[1] if i % 2 == 0 else pal[0], 2.5))
-		streak.look_at(root.global_position + radial * (start_r + 1.0), Vector3.UP)
-		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		movers.append({"node": streak, "vel": radial * (5.2 if repel else -5.2)})
-	_flashes.append({"node": root, "remaining": 0.40, "duration": 0.40, "movers": movers})
 
 
 func _tick_flashes(delta: float) -> void:
@@ -2248,12 +2329,8 @@ func _tick_flashes(delta: float) -> void:
 		if f.has("pool") and is_instance_valid(f["pool"]):
 			var disc: MeshInstance3D = f["pool"]
 			disc.set_instance_shader_parameter("effect_time", _clock)
+			disc.set_instance_shader_parameter("field_age", clampf((dur - rem) / 0.4, 0.0, 1.0))
 			disc.set_instance_shader_parameter("fade_alpha", clampf(rem / dur, 0.0, 1.0))
-		if f.has("movers"):
-			for mover: Dictionary in f["movers"]:
-				if is_instance_valid(mover["node"]):
-					var mn: Node3D = mover["node"]
-					mn.position += (mover["vel"] as Vector3) * delta
 		if rem <= 0.0:
 			_remove_effect(_flashes, i)
 

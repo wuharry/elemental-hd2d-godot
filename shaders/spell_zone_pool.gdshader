@@ -2,11 +2,13 @@ shader_type spatial;
 render_mode blend_mix, unshaded, cull_disabled, depth_draw_never;
 // 地面法術場。像素格固定 32 px／公尺（world_radius 由程式傳入），不隨場的大小縮放。
 // style_id：0 熔岩（暗色岩殼＋流動的亮裂縫）、1 毒池（濁液＋冒起又破掉的泡）、
-//           2 火場（焦黑地面＋忽明忽暗的餘燼裂紋）、3 法陣環（超導／磁力／治療脈衝）。
+//           2 火場、3 通用脈衝、4 超導、5 磁吸、6 磁斥。
 
 instance uniform vec4 primary_color : source_color = vec4(0.95, 0.45, 0.15, 1.0);
 instance uniform vec4 accent_color : source_color = vec4(1.0, 0.85, 0.25, 1.0);
 instance uniform float effect_time = 0.0;
+// Negative age keeps environmental lava vents on their original, persistent surface.
+instance uniform float field_age = -1.0;
 instance uniform float fade_alpha = 1.0;
 instance uniform float style_id = 0.0;
 instance uniform float world_radius = 1.5;
@@ -56,8 +58,15 @@ void fragment() {
 	float a = atan(q.y, q.x);
 	float t = effect_time;
 
-	float wobble = (style_id < 2.5) ? (0.06 * sin(a * 5.0 + t * 1.3) + 0.035 * cos(a * 9.0 - t * 1.9)) : 0.0;
-	float limit = 0.9 + wobble;
+	bool field = field_age >= 0.0 && (style_id < 1.5 || (style_id > 3.5 && style_id < 4.5));
+	float wobble = 0.06 * sin(a * 5.0 + t * 1.3) + 0.035 * cos(a * 9.0 - t * 1.9);
+	float limit = style_id < 2.5 ? 0.9 + wobble : 0.9;
+	float front = smoothstep(0.0, 0.24, field_age);
+	if (field) {
+		limit = (0.93 + wobble * 0.56) * mix(0.19, 1.0, front);
+	} else if (style_id > 4.5) {
+		limit = 1.0 / 1.05;
+	}
 	if (r > limit) {
 		discard;
 	}
@@ -66,7 +75,7 @@ void fragment() {
 	vec3 col;
 	float alpha;
 
-	if (style_id < 0.5) {
+	if (style_id < 0.5 && !field) {
 		vec3 c = cells(m * 2.6 + vec2(0.0, t * 0.12), t * 0.5);
 		float crack = 1.0 - smoothstep(0.03, 0.13, c.y);
 		float heat = 0.5 + 0.5 * sin(t * 1.6 + c.z * 6.2831);
@@ -76,19 +85,28 @@ void fragment() {
 		// 池邊一圈燒紅的岸
 		col = mix(col, primary_color.rgb * 1.7, step(1.0 - px * 3.0 / 0.9, rn) * 0.85);
 		alpha = 0.96;
+	} else if (style_id < 0.5) {
+		// A moving current underneath larger, slowly shearing islands of basalt.
+		vec2 shear = sin(m.yx * 4.0 + t * 0.72 + sin(m * 6.0));
+		vec3 c = cells((m + shear * 0.056 + sin(m.yx * 15.0 + shear) * 0.023) * 2.23, t * 0.23);
+		float flow = 0.5 + 0.5 * sin(8.0 * m.y + 3.0 * shear.x - t * 2.6 + c.z);
+		float seam = c.y - flow * 0.083 - smoothstep(0.82, 1.0, rn) * 0.14;
+		float heat = 1.0 - smoothstep(0.01, 0.135, seam);
+		vec3 crust = mix(vec3(0.045, 0.017, 0.037), vec3(0.19, 0.044, 0.029), step(0.39, c.z));
+		crust += vec3(0.45, 0.04, 0.006) * (1.0 - smoothstep(0.04, 0.25, seam));
+		vec3 melt = mix(vec3(1.67, 0.083, 0.014), vec3(2.84, 1.28, 0.14), flow * heat);
+		col = mix(crust, melt, heat);
+		alpha = 0.96;
 	} else if (style_id < 1.5) {
-		vec3 c = cells(m * 3.2, 0.0);
-		float grow = fract(t * (0.35 + c.z * 0.4) + c.z * 7.0);
-		float size = 0.12 + 0.3 * grow;
-		float alive = step(0.45, c.z) * step(grow, 0.86);
-		float outline = step(abs(c.x - size), 0.045) * alive;
-		float glint = step(length(vec2(c.x - size * 0.5)), 0.05) * alive * step(0.3, grow);
-		float swirl = sin(m.x * 5.0 + sin(m.y * 4.0 + t * 0.7) * 1.6 + t * 0.5);
-		vec3 base = mix(primary_color.rgb * 0.34, primary_color.rgb * 0.62, step(0.15, swirl));
-		base = mix(base, primary_color.rgb * 0.2, step(swirl, -0.72));
-		col = mix(base, accent_color.rgb * 1.9, clamp(outline + glint, 0.0, 1.0));
-		col = mix(col, primary_color.rgb * 0.16, step(1.0 - px * 2.0 / 0.9, rn));
-		alpha = 0.9;
+		vec2 eddy = sin(4.6 * m.yx + sin(m * 3.4 + t) + vec2(0.9, -1.13) * t);
+		float swirl = sin(8.0 * r - t * 1.28 + eddy.x * 2.4 + eddy.y * 1.8 + 0.31 * sin(17.0 * m.x + eddy.y * 2.0));
+		vec3 c = cells((m + 0.06 * eddy) * 2.4, t * 0.25);
+		float grow = fract(t * (0.5 + c.z * 0.4) + c.z * 7.0);
+		float foam = (1.0 - smoothstep(0.018, 0.076, abs(c.x - 0.27 * grow))) * step(0.52, c.z) * (1.0 - grow);
+		float scum = smoothstep(0.68, 0.99, swirl) * 0.46 + smoothstep(0.89, 1.0, rn) * 0.56;
+		vec3 liquid = mix(vec3(0.012, 0.064, 0.075), vec3(0.06, 0.29, 0.07), step(-0.18, swirl));
+		col = mix(liquid, vec3(0.76, 1.46, 0.09), clamp(scum + foam * 1.4, 0.0, 1.0));
+		alpha = 0.92;
 	} else if (style_id < 2.5) {
 		vec3 c = cells(m * 3.6, 0.0);
 		float flicker = 0.5 + 0.5 * sin(t * (3.0 + c.z * 5.0) + c.z * 40.0);
@@ -102,6 +120,31 @@ void fragment() {
 			discard;
 		}
 		alpha = 0.9;
+	} else if (style_id > 4.5) {
+		// Two poles. A wide moving crest makes the force readable even mid-cast.
+		float travel = style_id > 5.5 ? field_age : 1.0 - field_age;
+		float bend = sin(2.0 * a) * sin(rn * 3.14159);
+		float line = sin(10.0 * a + 4.3 * bend);
+		float strand = smoothstep(0.69, 1.0, line);
+		float wave = abs(rn - travel - 0.075 * bend);
+		float crest = 1.0 - smoothstep(0.01, 0.18, wave);
+		float rim = (1.0 - smoothstep(px, 3.5 * px, 1.0 - rn)) * smoothstep(-0.32, 1.0, line);
+		vec3 pole = mix(vec3(0.06, 0.53, 2.0), vec3(2.1, 0.065, 0.42), smoothstep(-0.15, 0.15, q.x));
+		col = pole * (1.0 + 0.55 * crest) + vec3(0.57) * strand * crest;
+		alpha = (strand * (0.28 + 0.77 * crest) + 0.38 * crest + rim) * smoothstep(0.04, 0.24, rn);
+	} else if (style_id > 3.5) {
+		// Electric impulse crosses static, fractured ice sheets.
+		vec2 vein = 0.052 * sin(m.yx * 18.0 + sin(m * 9.0) * 2.0);
+		vec3 ice = cells(m * vec2(2.23, 3.07) + vec2(m.y * 0.68, 0.0) + vein, 0.0);
+		float pulse = fract(t * 1.44 - rn * 0.57 - ice.z * 0.12);
+		float charge = 1.0 - smoothstep(0.0, 0.36, pulse);
+		float crack = 1.0 - smoothstep(0.016, 0.091 + charge * 0.19, ice.y);
+		float facet = floor(ice.z * 4.0) * 0.25;
+		vec3 sheet = mix(vec3(0.028, 0.058, 0.22), vec3(0.058, 0.43, 0.78), facet);
+		sheet += vec3(0.06, 0.21, 0.32) * step(0.82, sin(27.0 * (m.x + 0.64 * m.y) + ice.z * 8.0)) * facet;
+		float rim = smoothstep(0.88, 1.0, rn) * step(0.38, ice.z);
+		col = mix(sheet, mix(vec3(0.28, 0.47, 1.32), vec3(1.46, 2.58, 2.94), charge), max(crack, rim));
+		alpha = 0.67 + 0.31 * max(crack, rim);
 	} else {
 		// 靠邊緣的微光交代範圍，脈衝由數股不規則流線帶過。
 		float twist = a + rn * 1.7 - t * 1.35;
@@ -118,6 +161,9 @@ void fragment() {
 		alpha = detail + edge * 0.19 + glint * smoothstep(0.15, 0.85, rn) * 0.15;
 	}
 
+	if (field) {
+		col += accent_color.rgb * (1.0 - front) * smoothstep(0.63, 0.98, rn) * 1.9;
+	}
 	ALBEDO = col;
 	ALPHA = clamp(alpha * fade_alpha, 0.0, 0.96);
 }

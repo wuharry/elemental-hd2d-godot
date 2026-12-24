@@ -92,6 +92,8 @@ const INTERACTION_LABELS := {
 	"go_lava_mine": "前往熔岩礦坑",
 	"go_astral_nexus": "星環主殿",
 	"go_frost_belfry": "霜鐘斷崖",
+	"go_storm_terrace": "鳴雷高地",
+	"go_prism_vault": "稜光晶窟",
 	"go_sunken_crypt": "沉水古墓",
 	"go_ash_foundry": "灰燼熔爐",
 	"warp_nexus": "歸返主殿",
@@ -1249,7 +1251,8 @@ func _enemy_plates(vis: Rect2, training: Array[Rect2] = []) -> Array[Dictionary]
 		if not enemy.active() or not enemy.is_visible_in_tree() or enemy.global_position.distance_squared_to(_player.global_position) > 256.0:
 			continue
 		var slime := enemy.kind == "mire_slime"
-		var at := enemy.global_position + Vector3.UP * (1.0 if slime else 1.6)
+		# 留出波冠跳起、岩衛抬頭與晶翼展開的高度，血條本身不跟著上下跳。
+		var at := enemy.global_position + Vector3.UP * (1.17 if slime else 1.74)
 		if _rig.camera.is_position_behind(at):
 			continue
 		var point := _rig.camera.unproject_position(at).round()

@@ -2,7 +2,7 @@ class_name TrainingTarget
 extends StaticBody3D
 ## 木樁與金屬測試標的；受傷與狀態仍由純 CombatState 決定。
 ## 狀態視覺參考 Magicka：潮濕呈現深色濕亮反光、全身滴落水珠與腳下漣漪水窪；
-## 燃燒起火、冰凍覆冰、中毒冒毒泡、纏繞生藤。
+## 冰凍覆冰、中毒冒毒泡、纏繞生藤。燃燒的火由 SpellRuntime 交給特效層畫。
 
 var combat_state := CombatState.new()
 var is_metal := false
@@ -19,9 +19,6 @@ var _wet_root: Node3D
 var _wet_puddle: MeshInstance3D
 var _wet_drips: Array[MeshInstance3D] = []
 var _wet_splashes: Array[MeshInstance3D] = []
-var _burn_root: Node3D
-var _burn_flames: Array[MeshInstance3D] = []
-var _burn_embers: Array[MeshInstance3D] = []
 var _freeze_root: Node3D
 var _freeze_flakes: Array[MeshInstance3D] = []
 var _poison_root: Node3D
@@ -80,7 +77,7 @@ func _ready() -> void:
 
 
 func _build_status_fx() -> void:
-	# 1. 潮濕：腳下濕地水窪漣漪 + 10 顆重力下滴藍青水珠 + 4 顆落地濺起水花
+	# 潮濕：腳下濕地水窪漣漪 + 10 顆重力下滴藍青水珠 + 4 顆落地濺起水花
 	_wet_root = Node3D.new()
 	_wet_root.name = "WetStatusFX"
 	add_child(_wet_root)
@@ -99,24 +96,7 @@ func _build_status_fx() -> void:
 		splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_wet_splashes.append(splash)
 
-	# 2. 燃燒：交叉像素火舌包覆身軀與肩頭 + 上升火星
-	_burn_root = Node3D.new()
-	_burn_root.name = "BurnStatusFX"
-	add_child(_burn_root)
-	for angle: float in [25.0, 115.0]:
-		# 正面火舌要在胸前，否則只看得見腳邊的亮點。
-		var at := Vector3(0.14, 1.05, 0.33) if angle == 25.0 else Vector3(0, 1.12, 0)
-		var flame := Build.box(_burn_root, Vector3(1.18, 1.38, 0.015625), at,
-			Mats.altar_surface("flame"), Vector3(0, angle, 0))
-		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_burn_flames.append(flame)
-	for i in 6:
-		var ember := Build.box(_burn_root, Vector3(0.04, 0.065, 0.04), Vector3.ZERO,
-			Mats.altar_energy(Color("#ffb038"), 2.6))
-		ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_burn_embers.append(ember)
-
-	# 3. 冰凍：棱角寒冰晶簇包覆身軀 + 飄落冰屑
+	# 冰凍：棱角寒冰晶簇包覆身軀 + 飄落冰屑
 	_freeze_root = Node3D.new()
 	_freeze_root.name = "FreezeStatusFX"
 	add_child(_freeze_root)
@@ -135,7 +115,7 @@ func _build_status_fx() -> void:
 		flake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_freeze_flakes.append(flake)
 
-	# 4. 中毒：湧升的螢光毒泡
+	# 中毒：湧升的螢光毒泡
 	_poison_root = Node3D.new()
 	_poison_root.name = "PoisonStatusFX"
 	add_child(_poison_root)
@@ -145,7 +125,7 @@ func _build_status_fx() -> void:
 		bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_poison_bubbles.append(bubble)
 
-	# 5. 纏繞：環抱底座的木質藤蔓
+	# 纏繞：環抱底座的木質藤蔓
 	_root_vines = Node3D.new()
 	_root_vines.name = "RootedStatusFX"
 	add_child(_root_vines)
@@ -186,14 +166,6 @@ func _animate_status_fx() -> void:
 			var a := float(i) * TAU / 4.0 + _time * 0.4
 			var r := 0.18 + p * 0.28
 			_wet_splashes[i].position = Vector3(cos(a) * r, 0.04 + sin(p * PI) * 0.18, sin(a) * r)
-
-	if _burn_root.visible:
-		for flame in _burn_flames:
-			flame.set_instance_shader_parameter("effect_time", _time)
-		for i in _burn_embers.size():
-			var p := fposmod(_time * 0.95 + float(i) / 6.0, 1.0)
-			var a := float(i) * TAU / 6.0 + _time * 1.4
-			_burn_embers[i].position = Vector3(cos(a) * (0.28 + p * 0.16), 0.55 + p * 1.25, sin(a) * (0.24 + p * 0.14))
 
 	if _freeze_root.visible:
 		for i in _freeze_flakes.size():
@@ -246,7 +218,6 @@ func _refresh() -> void:
 	for mi in _body_meshes:
 		mi.material_override = body_mat
 	_wet_root.visible = wet and not combat_state.has_status("petrified")
-	_burn_root.visible = combat_state.has_status("burning") or combat_state.has_status("heavy_burning")
 	_freeze_root.visible = combat_state.has_status("frozen")
 	_poison_root.visible = combat_state.has_status("poisoned")
 	_root_vines.visible = combat_state.has_status("rooted")

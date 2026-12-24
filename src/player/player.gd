@@ -12,6 +12,8 @@ signal casting_changed
 signal shield_raised(element: int)
 signal style_changed
 signal physical_impact
+## 倒地結束、生命回滿後發出。由場上的 SpellRuntime 送回本區入口並重置遭遇。
+signal revived
 
 const Action := PhysicalCombat.Action
 const BLADE := preload("res://assets/weapons/amber_blade.res")
@@ -20,6 +22,7 @@ const SPEED := 5.2
 const AIM_INNER_RATIO := 0.55
 const CHARGE_SECONDS := 1.0
 const MUZZLE_OFFSET := 0.5
+const DOWNED_SECONDS := 2.0
 const CharacterAnimation := preload("res://src/player/character_animation.gd")
 const PaperDoll := preload("res://src/player/paper_doll.gd")
 const WARDROBE: PaperDoll = preload("res://assets/characters/wardrobe.res")
@@ -308,11 +311,13 @@ func _physics_process(delta: float) -> void:
 		cancel_physical()
 		cancel_element_holds()
 		velocity = Vector3.ZERO
-		if training_mode:
-			_revive_time += delta
-			if _revive_time >= 2.0:
-				combat_state.reset()
-				_revive_time = 0.0
+		if _revive_time == 0.0:
+			notice.emit("力竭倒下")
+		_revive_time += delta
+		if _revive_time >= DOWNED_SECONDS:
+			combat_state.reset()
+			_revive_time = 0.0
+			revived.emit()
 		return
 	_revive_time = 0.0
 	_tick_element_holds(delta)

@@ -347,6 +347,8 @@ func _run() -> void:
 		"frost_belfry": {"count": 1, "level": 0.022},
 		"sunken_crypt": {"count": 1, "level": -0.32},
 		"ash_foundry": {"count": 0, "level": 0.0},
+		"storm_terrace": {"count": 1, "level": 0.022},
+		"prism_vault": {"count": 1, "level": -0.34},
 	}
 	var tod: TimeOfDay
 	for scene_id: String in Scenes.LIST:

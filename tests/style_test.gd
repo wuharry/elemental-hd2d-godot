@@ -7,8 +7,11 @@ extends SceneTree
 ## 圖像風格、shader 畫面與效能仍須以 tools/capture.sh 開視窗驗收；這支只抓「規則被破壞」。
 
 const PX_PER_M := 32.0
-## 這些 sampler 是資料查表，不是像素貼圖：遮罩先對齊像素格再取樣，所以允許線性過濾。
-const LINEAR_SAMPLER_EXEMPT := ["ground.gdshader:mask_tex"]
+## 這些 sampler 允許線性過濾：ground 的遮罩是資料查表，先對齊像素格再取樣；
+## fx_ 開頭的是法術特效的寫實柔邊（BLUEPRINT 第 2 節法術例外），新增時只能是 fx_*／spell_* 著色器。
+const LINEAR_SAMPLER_EXEMPT := ["ground.gdshader:mask_tex",
+	"fx_soft.gdshaderinc:light_atlas", "fx_soft.gdshaderinc:body_atlas", "fx_soft.gdshaderinc:water_atlas",
+	"fx_refract.gdshader:screen_tex", "fx_water.gdshaderinc:screen_tex", "fx_ice.gdshaderinc:screen_tex"]
 ## 場景檔（src/world/scenes/*.gd）不准自己建這些東西：材質走 Mats、幾何走 Build／Builder、光影走 TimeOfDay。
 const SCENE_FORBIDDEN := [
 	"StandardMaterial3D.new", "ShaderMaterial.new", "BoxMesh.new", "PrismMesh.new", "QuadMesh.new",

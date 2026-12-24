@@ -6,6 +6,8 @@ extends RefCounted
 const CAPACITY := 4
 const ORDINARY_PREFIX := "ordinary:"
 const PROTOTYPE := {"damage_per_token": 12.0, "radius": 0.55, "duration": 4.0}
+## 同一種元素的第 1–4 顆各算幾成威力。疊單一元素仍有用，但不再勝過混搭與連鎖（試玩值）。
+const REPEAT_POWER: Array[float] = [1.0, 1.0, 0.7, 0.5]
 const NAMED := {
 	"rain": {"name": "降雨", "recipe": [Elements.Type.MIST, Elements.Type.WATER, Elements.Type.WATER],
 		"kind": "rain", "damage": 0.0, "range": 0.0, "radius": 10.0, "duration": 30.0},
@@ -146,7 +148,7 @@ static func resolve(elements: Array[int], named_id: String = "", catalog: Dictio
 	var spell_name := "＋".join(labels)
 	var cast_type := str(profile.get("cast_type", "projectile"))
 	var combo_style := ""
-	var dmg := float(PROTOTYPE["damage_per_token"]) * float(sorted.size())
+	var dmg := float(PROTOTYPE["damage_per_token"]) * _power(sorted)
 	var rad := 2.4 if dominant == Elements.Type.MIST else float(profile.get("radius", PROTOTYPE["radius"]))
 	var dur := 6.0 if dominant == Elements.Type.MIST else float(profile.get("duration", PROTOTYPE["duration"]))
 
@@ -170,6 +172,17 @@ static func resolve(elements: Array[int], named_id: String = "", catalog: Dictio
 		"cast_type": cast_type, "combo_style": combo_style,
 		"elements": sorted, "dominant": dominant,
 		"damage": dmg, "range": rng, "radius": rad, "duration": dur}
+
+
+## 佇列的總威力，以「顆」計。融合元素自成一種，不還原成材料。
+static func _power(elements: Array[int]) -> float:
+	var counts: Dictionary = {}
+	var total := 0.0
+	for element in elements:
+		var nth: int = counts.get(element, 0)
+		total += REPEAT_POWER[nth]
+		counts[element] = nth + 1
+	return total
 
 
 static func _dominant(elements: Array[int]) -> int:
