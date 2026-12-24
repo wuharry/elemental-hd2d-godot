@@ -8,6 +8,8 @@ const WEST := Vector2(-40.5, 1.0)
 const GATE := Vector2(33.5, -10.2)
 const POOL := Rect2(-10.5, 2.2, 13.5, 6.2)
 const CLIFF_Z := -13.5
+## 北壁紫晶裂隙：側身擠進去就是稜光晶窟。
+const FISSURE := Vector2(5.5, -10.4)
 
 
 func _init() -> void:
@@ -17,10 +19,12 @@ func _init() -> void:
 	world_size = 132.0
 	play_half = Vector2(44.0, 22.0)
 	player_start = Vector3(6.0, 0.0, -0.8)
-	interactions = {"go_snow": WEST, "go_dungeon": GATE}
+	interactions = {"go_snow": WEST, "go_dungeon": GATE, "go_prism_vault": FISSURE}
 	# 北側可走區止於崖壁，後方只留給洞頂與天光。
 	walk_thresholds["go_dungeon"] = Vector2(GATE.x, CLIFF_Z + 1.55)
+	walk_thresholds["go_prism_vault"] = Vector2(FISSURE.x, CLIFF_Z + 1.55)
 	entry_directions["go_dungeon"] = Vector2.DOWN
+	entry_directions["go_prism_vault"] = Vector2.DOWN
 	env_props = [
 		{"kind": "frost_crystal", "pos": Vector2(-21.5, -4.2)},
 		{"kind": "puddle", "pos": Vector2(19.5, 5.5), "radius": 1.45, "spawn_mesh": true},
@@ -34,6 +38,7 @@ func _init() -> void:
 	paths = [
 		{"pts": [Vector2(-56, 1.4), WEST, Vector2(-24, 0.6), Vector2(-6, -0.4), Vector2(8, -1.2), Vector2(22, -4.2), GATE, Vector2(33.5, -12.6)], "width": 2.8},
 		{"pts": [Vector2(8, -1.2), Vector2(9.5, -6.5), threshold], "width": 2.15},
+		{"pts": [Vector2(9.5, -6.5), Vector2(6.2, -9.2), FISSURE, walk_thresholds["go_prism_vault"]], "width": 1.6},
 		{"pts": [Vector2(8, -1.2), Vector2(14, 8.5), Vector2(28, 9.5), Vector2(36, 1.5), Vector2(28, -5.5)], "width": 1.9},
 		{"pts": [Vector2(-24, 0.6), Vector2(-18, -8.5), Vector2(-4, -9.2), Vector2(4, -1.0)], "width": 1.8},
 	]

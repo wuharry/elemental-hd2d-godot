@@ -72,6 +72,8 @@ var _player_wet_root: Node3D
 var _player_wet_puddle: MeshInstance3D
 var _player_wet_drips: Array[MeshInstance3D] = []
 var _clock := 0.0
+## 玩家進入本區的落點，第一個物理幀記下，倒地後送回這裡。
+var _entry := Vector3.INF
 var fx: SpellFx
 var _emitters: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -103,6 +105,7 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	_setup_env_props()
 	_setup_encounters()
 	player.style_changed.connect(_sync_combat_style)
+	player.revived.connect(_return_to_entry)
 	_sync_combat_style()
 	_build_shield()
 	_build_player_wet_fx()
@@ -291,6 +294,10 @@ func _setup_encounters() -> void:
 	add_child(alerts)
 	alerts.setup(enemies, player)
 	alerts.mobilize.connect(_spawn_enemy)
+	_fill_encounters()
+
+
+func _fill_encounters() -> void:
 	for spec: Dictionary in _def.encounters:
 		if spec.get("social") == "squad" and spec.get("role") == "reserve" and spec.has("group_id"):
 			alerts.reserves.append(spec)
@@ -298,9 +305,31 @@ func _setup_encounters() -> void:
 			_spawn_enemy(spec)
 
 
+## 倒地的代價：退回本區入口，遭遇全部重置。金幣、道具存量與捷徑不變。
+func _return_to_entry() -> void:
+	for collection: Array[Dictionary] in [projectiles, zones, mines, structures]:
+		while not collection.is_empty():
+			_remove_effect(collection, collection.size() - 1)
+	_bursts.clear()
+	for enemy in enemies:
+		if is_instance_valid(enemy):
+			remove_child(enemy)
+			enemy.queue_free()
+	enemies.clear()
+	alerts.clear()
+	_fill_encounters()
+	if _entry.is_finite():
+		player.position = _entry
+		player.velocity = Vector3.ZERO
+	feedback.emit("退回本區入口" if _def.encounters.is_empty() else "退回本區入口 · 敵人已重整")
+
+
 func _spawn_enemy(spec: Dictionary, clue := Vector2.INF, event_id := 0) -> void:
 	var enemy := ElementalEnemy.new()
 	enemy.configure(str(spec.get("kind", "mire_slime")), spec.get("pos", Vector2.ZERO), _def, spec)
+	var index := _def.encounters.find(spec)
+	if index >= 0:
+		enemy.bounty = "%s:%d" % [_def.id, index]
 	add_child(enemy)
 	enemy.defeated.connect(_on_enemy_defeated)
 	enemy.bolt_fired.connect(_on_enemy_bolt_fired)
@@ -329,8 +358,7 @@ func _on_enemy_defeated(enemy: ElementalEnemy, by_fall: bool) -> void:
 	if not enemies.has(enemy):
 		return
 	enemies.erase(enemy)
-	if player.physical_enabled:
-		player.kit.earn()
+	if player.physical_enabled and player.kit.earn(enemy.bounty):
 		feedback.emit("金幣 +%d" % FieldKit.REWARD)
 	if is_instance_valid(enemy):
 		var elem := Elements.Type.STEAM if by_fall else Elements.Type.ARCANE
@@ -705,6 +733,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(time_of_day):
 		return
 	_clock += delta
+	if not _entry.is_finite():
+		_entry = player.position
 	# 放晴後仍有雨絲淡出與濕地反光，但不再累計雨淋時間。
 	var rain := _def.outer_ground and time_of_day.weather == "rain" and time_of_day.rain_intensity > 0.15
 	player.combat_state.is_concealed = is_in_mist(player.global_position)

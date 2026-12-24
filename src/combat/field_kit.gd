@@ -32,6 +32,8 @@ var gold := INITIAL_GOLD
 var owned: Array[int] = [Item.MOUSE, Item.SMOKE]
 var needle := Item.POISON
 var stock: Array[int] = []
+## 這一趟已付過賞金的怪物。回村補給時清空，不寫入存檔。
+var _paid := {}
 var selected := NONE
 var source := ""
 var aim := Vector3.ZERO
@@ -72,9 +74,15 @@ func set_slots(values: Array) -> bool:
 	return true
 
 
-func earn() -> void:
+## bounty 是怪物在該區的固定編號，同一趟只付一次。空字串代表沒有編號的臨時怪物，照常付款。
+func earn(bounty := "") -> bool:
+	if not bounty.is_empty():
+		if _paid.has(bounty):
+			return false
+		_paid[bounty] = true
 	gold += REWARD
 	changed.emit()
+	return true
 
 
 func buy(item: int) -> bool:
@@ -139,6 +147,7 @@ func restore(data: Variant) -> void:
 
 func refill() -> bool:
 	cancel()
+	_paid.clear()
 	var used := false
 	for item in owned:
 		used = used or stock[item] < CAPACITY[item]

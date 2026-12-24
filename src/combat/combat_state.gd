@@ -26,8 +26,8 @@ const PROTOTYPE_BALANCE := {
 	"wet_lightning_multiplier": 1.5,
 	"stone_armor_hp": 48.0,
 	"stone_armor_damage_ratio": 0.20,
-	"shatter_bonus": 18.0,
-	"crust_shatter_bonus": 22.0,
+	"shatter_bonus": 26.0,
+	"crust_shatter_bonus": 32.0,
 }
 
 const PROTOTYPE_SHIELD_CLEANSES := {

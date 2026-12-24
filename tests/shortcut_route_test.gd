@@ -55,7 +55,7 @@ func _graph(mask: int) -> void:
 				links.append("forest" if action == "to_altar" else "village")
 		graph[id] = links
 		edges += links.size()
-	_check(edges == 46 + open_bits * 2, "路網 %d 連接數 (%d)" % [mask, edges])
+	_check(edges == 52 + open_bits * 2, "路網 %d 連接數 (%d)" % [mask, edges])
 	var queue := ["plaza"]
 	var distance := {"plaza": 0}
 	while not queue.is_empty():
@@ -65,7 +65,7 @@ func _graph(mask: int) -> void:
 			if not distance.has(next):
 				distance[next] = distance[id] + 1
 				queue.append(next)
-	_check(distance.size() == Scenes.LIST.size(), "路網 %d 全部二十區可達（含主殿與雙職業據點）" % mask)
+	_check(distance.size() == Scenes.LIST.size(), "路網 %d 全部二十二區可達（含主殿與雙職業據點）" % mask)
 	if mask < 4:
 		_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
 	# 終局升降梯（ABYSS_LIFT）打通後，星環主殿與灰燼熔爐形成 1 步直達垂直大回環。

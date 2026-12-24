@@ -15,6 +15,8 @@ const State := EnemyAwareness.State
 
 var awareness: EnemyAwareness
 var rank := "normal"
+## 本區遭遇的固定編號。重生的同一隻怪沿用，賞金不重複付。
+var bounty := ""
 var notice_time := 0.0
 var _stalled := 0.0
 var _blocked := false

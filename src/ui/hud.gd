@@ -94,6 +94,8 @@ const INTERACTION_LABELS := {
 	"go_lava_mine": "前往熔岩礦坑",
 	"go_astral_nexus": "星環主殿",
 	"go_frost_belfry": "霜鐘斷崖",
+	"go_storm_terrace": "鳴雷高地",
+	"go_prism_vault": "稜光晶窟",
 	"go_sunken_crypt": "沉水古墓",
 	"go_ash_foundry": "灰燼熔爐",
 	"warp_nexus": "歸返主殿",

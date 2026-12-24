@@ -11,6 +11,8 @@ extends Node3D
 ## 鏡頭看的點相對角色的偏移：往畫面深處看一點，讓房子完整入鏡。
 @export var look_offset := Vector3(0.0, 1.0, -2.2)
 @export var follow_speed := 5.0
+## 角色被送回入口這類瞬移超過此距離時直接切鏡，不橫掃整張地圖。
+@export var snap_distance := 12.0
 ## 對焦點前後各多少公尺內是清楚的。
 @export var focus_near := 3.5
 @export var focus_far := 4.5
@@ -65,7 +67,10 @@ func _process(delta: float) -> void:
 	_shake *= exp(-14.0 * delta)
 	if target:
 		var goal := target.global_position + look_offset
-		global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))
+		if global_position.distance_to(goal) > snap_distance:
+			global_position = goal
+		else:
+			global_position = global_position.lerp(goal, 1.0 - exp(-follow_speed * delta))
 	_update_offsets()
 	if target:
 		RenderingServer.global_shader_parameter_set("foliage_focus", target.global_position + Vector3(0, 0.85, 0))

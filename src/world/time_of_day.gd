@@ -201,6 +201,28 @@ const PRESETS := {
 			"dusk": {"ambient_color": Color("#7680c8"), "sky_top": Color("#2f3d80"), "sky_horizon": Color("#f29d6c"), "vol_density": 0.013, "lamps": 1.55, "glow": 0.9},
 			"night": {"ambient_color": Color("#2c3f78"), "ambient_energy": 0.92, "sun_color": Color("#98baff"), "sun_energy": 0.72, "vol_density": 0.015, "lamps": 1.9, "glow": 0.9},
 		},
+		# 稜光晶窟：紫藍洞光，營火與火盆點出路線。
+		"prism_vault": {
+			"*": {
+				"sun_yaw": 176.0, "sun_pitch": -70.0,
+				"sky_top": Color("#070818"), "sky_horizon": Color("#141838"),
+				"ambient_color": Color("#6a74b8"), "ambient_energy": 1.5,
+				"fog_color": Color("#1e2048"), "fog_density": 0.004,
+				"vol_density": 0.01, "vol_albedo": Color("#b8b0ff"),
+				"lamps": 1.25, "night": 0.0, "glow": 0.86, "saturation": 1.12,
+			},
+			"morning": {"sun_color": Color("#c4d8ff"), "sun_energy": 2.2},
+			"day": {"sun_color": Color("#d8e4ff"), "sun_energy": 3.0},
+			"dusk": {"sun_color": Color("#e0a0c8"), "sun_energy": 2.0},
+			"night": {"sun_color": Color("#8a90ff"), "sun_energy": 1.3},
+		},
+		# 鳴雷高地：延續風峽秋金，雲層壓低。
+		"storm_terrace": {
+			"*": {"saturation": 1.08, "contrast": 1.08},
+			"day": {"ambient_color": Color("#a8b0d8"), "sun_color": Color("#ffe6b0")},
+			"dusk": {"sky_horizon": Color("#e8a060"), "fog_color": Color("#a08098")},
+			"night": {"ambient_color": Color("#2e3a70")},
+		},
 		# 霜鐘斷崖棧道：承接風峽秋金與雪原鋼藍高空冷光，突顯古鐘樓營火與冰面反光。
 		"frost_belfry": {
 			"*": {"saturation": 1.08, "contrast": 1.1},

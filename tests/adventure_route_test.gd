@@ -175,6 +175,11 @@ func _run() -> void:
 		"cavern_entry", "snow", "frost_pass", "forest", "falls", "plaza", "market",
 		"dye_quay", "wind_gorge", "root_hollow", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "village",
 	])
+	# 風峽上方的高地支線，以及把雪山接回染坊環線的晶窟。
+	await _walk_loop(main, [
+		"village", "market", "dye_quay", "wind_gorge", "storm_terrace", "wind_gorge", "root_hollow", "prism_vault",
+		"cavern_entry", "prism_vault", "root_hollow", "sewer", "village",
+	])
 	main.player.set_physical_enabled(true)
 	await _walk_loop(main, ["village", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "plaza", "falls", "forest", "astral_nexus", "forest", "falls", "plaza", "village"])
 	print("adventure route: %d passed, %d failed" % [_passed, _failed])

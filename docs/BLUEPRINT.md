@@ -91,6 +91,7 @@ godot --headless --path . --script res://tests/hud_input_test.gd  # 操作路徑
 godot --headless --path . --script res://tests/hud_input_test.gd -- --dev # DEV 天象抽屜與快捷鍵
 godot --headless --path . --script res://tests/physical_combat_test.gd # 連段、冷卻、翻滾與處決條件
 godot --headless --fixed-fps 60 --path . --script res://tests/physical_runtime_test.gd # 另加 -- --dev --physical 驗試玩入口
+godot --headless --fixed-fps 60 --path . --script res://tests/stakes_test.gd # 同元素遞減、收招、失敗回入口、每趟一次賞金與鎖定血條
 godot --headless --fixed-fps 60 --path . --script res://tests/stealth_runtime_test.gd # 潛行、刺殺、道具上限與三種鏢、森林繞行與回村補給
 godot --headless --path . --script res://tests/enemy_awareness_test.gd # 視距分階、感知與搜索記憶
 godot --headless --fixed-fps 60 --path . --script res://tests/encounter_test.gd # 遮擋、霧、巡邏、通報與援軍。加 -- --dev 驗 V 鍵
@@ -104,7 +105,7 @@ godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫�
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
-godot --headless --path . --script res://tests/river_route_test.gd # 二十區出口、橋心與地圖邊界，含開通後的捷徑端點
+godot --headless --path . --script res://tests/river_route_test.gd # 二十二區出口、橋心與地圖邊界，含開通後的捷徑端點
 godot --headless --path . --script res://tests/route_ambience_test.gd # 兩條環線的循環、遠近、過門、四季與雨雪
 godot --headless --path . --script res://tools/record_route_ambience.gd # 輸出 test_output/route_ambience.wav，從市集一路試聽到村井
 godot --headless --path . --script res://tools/record_route_ambience.gd -- --seasons # 輸出 test_output/season_ambience.wav，村莊、森林與瀑谷四季

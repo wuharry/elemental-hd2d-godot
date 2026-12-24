@@ -1,6 +1,8 @@
 extends "res://src/world/seasonal_scene.gd"
 ## 南面吊橋越過風眼，北面窄橋穿過岩柱。西岸曬布，東岸的花燈逐漸長出根鬚。
 const LEVEL := -5.1
+## 西岸岩柱之間的石階，往北爬上鳴雷高地。
+const STAIRS := Vector2(-14.5, -13.6)
 
 
 func _init() -> void:
@@ -11,13 +13,15 @@ func _init() -> void:
 	play_half = Vector2(23, 15)
 	world_size = 80
 	player_start = Vector3(-1.9, 0, 0.48)
-	interactions = {"go_dye_quay": Vector2(-21.6, 0), "go_root_hollow": Vector2(21.6, 0)}
+	interactions = {"go_dye_quay": Vector2(-21.6, 0), "go_root_hollow": Vector2(21.6, 0), "go_storm_terrace": STAIRS}
+	entry_directions["go_storm_terrace"] = Vector2.DOWN
 	ground["path"] = "dirt"
 	bridges = [Rect2(-5, -2, 10, 4), Rect2(-5, -11, 10, 2)]
 	paths = [
 		{"pts": [Vector2(-34, 0), Vector2(-13, 0.8), Vector2(-6, 0), Vector2(6, 0), Vector2(14, -0.75), Vector2(32, 0)], "width": 3.1},
 		{"pts": [Vector2(-13, 1), Vector2(-10, -6), Vector2(-7, -10), Vector2(8, -10), Vector2(12, -5), Vector2(14, 0)], "width": 1.9},
 		{"pts": [Vector2(8, -10), Vector2(11.5, -9.8)], "width": 2.0},
+		{"pts": [Vector2(-10, -6), STAIRS, STAIRS + Vector2(0, -4)], "width": 1.8},
 	]
 
 
@@ -43,6 +47,8 @@ func populate(w: GameWorld) -> void:
 			var h := 2.9 + sin(i * 7.0 + side) * 1.6
 			w.place(SetPieces.basalt_needle(i + 12, h, 2.6, snow), Vector2(side * 4.24, -14 + 3 * i), 0, LEVEL)
 		for i in 6:
+			if side < 0 and i in [2, 3]:
+				continue
 			var p := Vector2(side * (7 + i * 3), -15 + 1.2 * sin(i * 3.8))
 			w.place(SetPieces.basalt_needle(10 + side + i, 5.2 + cos(i * 2.1 + side) * 3.8, 4.2, snow), p)
 		w.place(TownPieces.seed_post(3.1), Vector2(side * 5.5, -2.45), -side * 90)
@@ -56,6 +62,8 @@ func populate(w: GameWorld) -> void:
 		for i in 5:
 			w.conifer(Vector2(side * (6.6 + i * 3.5), 11.75 + 1.25 * sin(i)), 1.18, Color("#99bec1"), snow)
 			w.place(PropBuilder.rock(i, 1.0 + 0.38 * i), Vector2(side * (6 + i * 3.75), 13.5))
+	w.place(SetPieces.pass_arch(snow), STAIRS, 90)
+	w.place(TownPieces.banner_post(Color("#d6a83a"), 3.2), STAIRS + Vector2(2.6, 1.4))
 	w.place(TownPieces.dye_rack(4, snow), Vector2(-17.5, -3.8), 7)
 	w.place(TownPieces.seed_post(), Vector2(-24, -3.1))
 	w.place(TownPieces.dye_rack(3, snow), Vector2(-27.5, -4.7), -18)

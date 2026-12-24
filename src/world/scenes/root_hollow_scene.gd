@@ -13,12 +13,14 @@ func _init() -> void:
 	world_size = 48
 	outer_ground = false
 	player_start = Vector3(0.86, 0, 0.6)
-	interactions = {"go_wind_gorge": Vector2(-15.6, 0), "go_sewer": Vector2(10.5, -11.6)}
+	interactions = {"go_wind_gorge": Vector2(-15.6, 0), "go_sewer": Vector2(10.5, -11.6), "go_prism_vault": Vector2(-10.5, 11.6)}
 	entry_directions["go_sewer"] = Vector2.DOWN
+	entry_directions["go_prism_vault"] = Vector2.UP
 	bridges = [Rect2(-4, -2, 8, 4)]
 	paths = [
 		{"pts": [Vector2(-17, 0), Vector2(8, 0), Vector2(10.5, -2), Vector2(10.5, -13)], "width": 3.2},
 		{"pts": [Vector2(-7.5, -9.6), Vector2(-7.5, -11.2)], "width": 2.0},
+		{"pts": [Vector2(-8, 9.6), Vector2(-10.5, 13)], "width": 1.8},
 	]
 	for side: int in [-1, 1]:
 		paths.append({"pts": [Vector2(-11, 0), Vector2(-8, side * 9.6), Vector2(8, side * 9.6), Vector2(11, 0)], "width": 1.8})
@@ -51,6 +53,9 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.stone_bridge(8.6, 4), Vector2.ZERO)
 	w.place(SetPieces.root_door(), Vector2(-16.65, 0), 90)
 	w.place(SetPieces.root_door(), Vector2(10.5, -12.48))
+	# 西南花門嵌著紫晶，另一側就是稜光晶窟。
+	w.place(SetPieces.root_door(true), Vector2(-10.5, 12.48), 180)
+	w.place(SetPieces.crystals(46, Color("#b48cff"), 0.9), Vector2(-13.2, 11.0))
 	for side: int in [-1, 1]:
 		w.place(SetPieces.lantern_root(-side, 1.08 if side < 0 else 0.78, 5 + side), Vector2(side * 5.18, -4.65 + side * 0.88))
 		w.place(SetPieces.lantern_root(-side, 0.72, 24 + side), Vector2(side * 6.55, 7.45), 25 * side)
@@ -69,7 +74,8 @@ func populate(w: GameWorld) -> void:
 				w.place(SetPieces.mushrooms(6 + i + side, i % 2 == 0), Vector2(side * (4.85 + 0.53 * offset), -5.4 + 2.27 * i))
 			if side < 0 or i not in [2, 3]:
 				w.place(SetPieces.mushrooms(19 + i, (i + side) % 3 == 0), Vector2(side * (6.5 + i * 1.7), -4.6 - 1.32 * offset))
-			w.place(PropBuilder.rock(31 + i, 1.6 + 0.6 * cos(i)), Vector2(side * (1.6 + i * 2.75), 12.6))
+			if side > 0 or i not in [3, 4]:
+				w.place(PropBuilder.rock(31 + i, 1.6 + 0.6 * cos(i)), Vector2(side * (1.6 + i * 2.75), 12.6))
 		var drip := DRIP_CENTER + Vector2(side * 1.8, 0)
 		w.add_child(AmbientLife.drips(w.v3(drip, 4), Vector3(0.7, 0.15, 0.5)))
 		w.add_child(AmbientLife.splash(w.v3(drip, LEVEL + 0.04), 0.22))

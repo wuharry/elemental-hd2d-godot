@@ -24,6 +24,12 @@ func setup(members: Array[ElementalEnemy], listener: Player) -> void:
 		add_child(_sound)
 
 
+## 遭遇重置時忘掉待命後備與進行中的通報。
+func clear() -> void:
+	reserves.clear()
+	_active.clear()
+
+
 func tick(now: float) -> void:
 	_now = now
 	if _active.is_empty():
