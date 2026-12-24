@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 // 電弧與能量束的光帶（BLUEPRINT 第 2 節法術例外）。頂點由 SoftFx 每幀攤成面向鏡頭的帶子。
-// UV = 沿線公尺數、橫向 -1..1；UV2 = 樣式（0 電弧、1 光暈、2 能量流、4 風絲；3 是水柱，另有材質）、亂數；COLOR = 色相與強度。
+// UV = 沿線公尺數、橫向 -1..1；UV2 = 樣式（0 電弧、1 光暈、2 能量流、4 風絲、5 光束；3 是水柱，另有材質）、亂數；COLOR = 色相與強度。
 
 #include "res://shaders/fx_light.gdshaderinc"
 
@@ -42,6 +42,16 @@ void fragment() {
 		g *= 0.7 + 0.5 * noise(vec2(UV.x * 1.7 - TIME * 9.0, seed));
 		glow = burn(g * 0.5) * g * power;
 		cover = min(peak(glow) * 2.2, 0.8);
+	} else if (UV2.x > 4.5) {
+		// 光束：筆直乾淨的白芯，外面一圈元素色的暈。不像電弧會斷成一段段：減弱時整條一起收細、退成元素色，最後剩一絲才熄。
+		float shimmer = 0.92 + 0.08 * noise(vec2(UV.x * 2.6 - TIME * 38.0, seed));
+		float pinch = clamp(power, 0.12, 1.0);
+		float core = exp(-y * y * 58.0 / (pinch * pinch));
+		float sheath = max(exp(-y * y * 4.4 / pinch) - 0.0123, 0.0) * 0.46;
+		float g = (core + sheath) * shimmer;
+		glow = burn(g * (0.16 + 0.92 * power)) * min(g, 1.0) * min(power * 2.4, 1.0);
+		cover = smoothstep(0.02, 0.30, g) * 0.9 * min(power * 1.6, 1.0);
+		glow += hue.rgb * hue.rgb * cover * (1.0 - min(g, 1.0)) * 0.6;
 	} else if (UV2.x > 3.5) {
 		// 風絲：沒有亮芯，幾縷細絲各走各的、忽有忽無，看得出流向但不成一條線。
 		float drift = noise(vec2(UV.x * 0.9 - TIME * 5.0, seed)) - 0.5;

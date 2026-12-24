@@ -89,6 +89,16 @@ func smolder(_gem: Vector3, _clock: float, _delta: float) -> void:
 	pass
 
 
+## 構造物立著的時候每幀呼叫，core 是它發光的位置；strong 是儲了能。
+func hum(_core: Vector3, _clock: float, _delta: float, _strong: bool) -> void:
+	pass
+
+
+## 構造物纏住一個目標：from 是構造物的腳邊，to 是目標的腳邊，who 是認得出這個目標的編號。纏著的期間每半秒呼叫一次。
+func bind(_from: Vector3, _to: Vector3, _who: int) -> void:
+	pass
+
+
 func tick(_delta: float) -> void:
 	pass
 

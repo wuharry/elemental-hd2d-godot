@@ -3,9 +3,11 @@ extends SceneTree
 ## 法術粒子池與雙平台火花契約：固定容量、不逐顆建節點、水反層隔離、HDR <= 1.95、會自行消失。
 ## 畫面好不好看仍要看 tools/capture.sh 與實機渲染截圖。
 
-## 已經換成寫實柔邊的基礎元素；水與融合元素仍是像素粒子。
+## 已經換成寫實柔邊的元素：六種基礎元素與八種融合元素。水、毒、熔岩、超導、磁力仍是像素粒子。
 const SOFT_SET: Array[int] = [Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
-	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
+	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE,
+	Elements.Type.STEAM, Elements.Type.MIST, Elements.Type.WOOD, Elements.Type.PLASMA,
+	Elements.Type.CRYSTAL, Elements.Type.METAL, Elements.Type.LIGHT, Elements.Type.MAGIC_CRYSTAL]
 ## 其中只有起手、飛行與光束在柔邊層的元素：冰的命中、寒氣與領域沿用像素粒子。
 const CAST_ONLY: Array[int] = [Elements.Type.ICE]
 
@@ -90,7 +92,7 @@ func _check_profile_variants() -> void:
 	compat_fx.free()
 
 
-## 寫實柔邊層（BLUEPRINT 第 2 節法術例外）：只接管基礎元素、固定容量、不穿牆、手機減量且不折射。
+## 寫實柔邊層（BLUEPRINT 第 2 節法術例外）：只接管列出的元素、固定容量、不穿牆、手機減量且不折射。
 func _check_soft_layer() -> void:
 	var fire := Elements.Type.FIRE
 	var wall := PackedFloat32Array([1.6, 1.6, 1.6, 1.6, 1.6])
@@ -102,7 +104,7 @@ func _check_soft_layer() -> void:
 		var nodes := soft.get_child_count()
 		_check(Elements.Type.values().all(func(e: int) -> bool:
 			return fx.is_soft(e) == SOFT_SET.has(e) and fx.lands_soft(e) == (SOFT_SET.has(e) and not CAST_ONLY.has(e))),
-			"%s 柔邊層只接管六種基礎元素，其中冰只交出起手與飛行" % method)
+			"%s 柔邊層接管六種基礎元素與八種融合元素，其中冰只交出起手與飛行" % method)
 		fx.spray(fire, Vector3(0, 0.9, 0), Vector3.RIGHT, wall, 0.38, 1.0 / 60.0)
 		fx.call("_process", 1.0 / 60.0)
 		_check(soft.mote_count() >= 8 and fx.particle_count() == soft.mote_count(), "%s 噴火第一幀就有火鋒，且不再發像素粒子" % method)
@@ -261,7 +263,7 @@ func _check_pixel_split() -> void:
 		if not CAST_ONLY.has(e):
 			fx.impact(e, Vector3(-2, 0.9, 0))
 	fx.call("_process", 1.0 / 60.0)
-	_check(fx.active_spark_bursts() == 0, "柔邊命中的五種元素不噴放射狀的直線火花，實際 %d 格" % fx.active_spark_bursts())
+	_check(fx.active_spark_bursts() == 0, "柔邊命中的十三種元素都不噴放射狀的直線火花，實際 %d 格" % fx.active_spark_bursts())
 	fx.free()
 
 

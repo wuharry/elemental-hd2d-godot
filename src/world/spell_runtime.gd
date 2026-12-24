@@ -15,13 +15,14 @@ const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
 const MAX_STRUCTURES := 8
 const MAX_MINES := 15
-## 待機的地雷只有玩家附近的才冒煙、漏電，畫面外的不必畫。
+## 待機的地雷與立著的魔晶，只有玩家附近的才冒煙、漏電、發光，畫面外的不必畫。
 const IDLE_FX_NEAR := 18.0
 const MAX_FLASHES := 48
 const TURRET_INTERVAL := 2.2
 const TURRET_RANGE := 7.0
 const PROJECTILE_SPEED := 11.0
 const ZONE_TICK := 0.5
+const FusionStructure := preload("res://src/world/fusion_structure.gd")
 ## 雙圈重疊連鎖半徑（spell_table.md S4：連鎖圈與觸電圈可獨立調校；潮濕單位兩圈皆大幅放大）
 const CHAIN_OUT_DRY := 0.65
 const CHAIN_IN_DRY := 0.50
@@ -1478,6 +1479,8 @@ func _mist_zone(at: Vector3, radius: float, seconds: float, context: Dictionary 
 	add_child(n)
 	n.global_position = at
 	var motes: Array[Node3D] = []
+	# 法術霧由柔邊層畫時，像素雲片留著不顯示；乾煙是道具，沿用像素雲片。
+	var soft := not dry and fx.zone_floor(Elements.Type.MIST, at, radius, seconds)
 	for i in 12:
 		var a := float(i) * TAU / 12.0
 		var dist := radius * (0.28 if i % 3 == 0 else 0.62)
@@ -1485,6 +1488,7 @@ func _mist_zone(at: Vector3, radius: float, seconds: float, context: Dictionary 
 		var puff := Build.quad(n, size, Vector3(sin(a) * dist, 0.65 + (i % 3) * 0.24, cos(a) * dist), Mats.spell_mist())
 		puff.rotation.y = float(i % 4) * PI / 4.0
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		puff.visible = not soft
 		if dry:
 			puff.set_instance_shader_parameter("dry_smoke", true)
 		else:
@@ -1667,9 +1671,10 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 	var core_mesh: MeshInstance3D = null
 	var orbiters: Array[Node3D] = []
 	if element in [Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL, Elements.Type.WOOD, Elements.Type.METAL]:
-		var visual := preload("res://src/world/fusion_structure.gd").new()
+		var visual := FusionStructure.new()
 		n.add_child(visual)
-		core_mesh = visual.build(element, orbiters)
+		# 切回像素特效的元素，本體也照原本的方式由地下升起。
+		core_mesh = visual.build(element, orbiters, fx.is_soft(element))
 	else:
 		var stone := Mats.tri("stone_wall", Color("#766e72"))
 		core_mesh = Build.box(n, Vector3(0.46, 1.05, 0.38), Vector3(0, 0.52, 0), stone)
@@ -1681,8 +1686,12 @@ func _structure(context: Dictionary, at: Vector3, element: int) -> void:
 		"element": element, "charge": 0.0, "context": context, "remaining": 12.0, "tick": 0.0}
 	structures.append(data)
 	fx.raise(element, at)
-	sounds.contact(element, at)
-	impact.emit(0.5)
+	if element == Elements.Type.METAL and fx.is_soft(element):
+		# 鐵柱是砸下來的：聲音與震動等它著地，由 _tick_structures 送出。
+		data["lands_in"] = FusionStructure.METAL_FALL
+	else:
+		sounds.contact(element, at)
+		impact.emit(0.5)
 	_credit(context)
 
 
@@ -1693,6 +1702,12 @@ func _tick_structures(delta: float) -> void:
 		structure["tick"] = float(structure["tick"]) - delta
 		var n: Node3D = structure["node"]
 		var e: int = structure["element"]
+		if structure.has("lands_in"):
+			structure["lands_in"] = float(structure["lands_in"]) - delta
+			if float(structure["lands_in"]) <= 0.0:
+				structure.erase("lands_in")
+				sounds.contact(e, n.global_position)
+				impact.emit(0.7)
 		if bool(structure.get("is_auto_turret", false)):
 			if float(structure["tick"]) <= 0.0:
 				structure["tick"] = 1.65
@@ -1722,6 +1737,11 @@ func _tick_structures(delta: float) -> void:
 			for j in orbiters.size():
 				var a := _clock * speed + j * TAU / float(orbiters.size())
 				(orbiters[j] as Node3D).position = Vector3(cos(a) * 0.46, 0.55 + j * 0.18 + sin(_clock * 3.0 + j) * 0.08, sin(a) * 0.46)
+			# 晶芯慢慢自轉，光一明一暗；儲了能轉得更急。
+			if fx.is_soft(e):
+				mi.rotation.y = _clock * (1.9 if charge > 0 else 0.6)
+				if n.global_position.distance_to(player.global_position) < IDLE_FX_NEAR:
+					fx.hum(e, n.global_position + Vector3.UP * 1.155, _clock, delta, charge > 0)
 		if float(structure["tick"]) <= 0:
 			structure["tick"] = ZONE_TICK
 			var extra := _extra_elements(structure["context"], e)
@@ -1739,8 +1759,9 @@ func _tick_structures(delta: float) -> void:
 					if e == Elements.Type.WOOD:
 						cs.statuses["rooted"] = 1.5
 						cs.changed.emit()
-						_line(n.global_position + Vector3.UP * 0.15, actor.global_position + Vector3.UP * 0.2,
-							Elements.color(Elements.Type.WOOD), 0.06, 0.45)
+						if not fx.bind(e, n.global_position, actor.global_position, actor.get_instance_id()):
+							_line(n.global_position + Vector3.UP * 0.15, actor.global_position + Vector3.UP * 0.2,
+								Elements.color(Elements.Type.WOOD), 0.06, 0.45)
 					if _apply_extra_payload_actor(structure["context"], actor, e):
 						_spawn_beam_vfx(n.global_position + Vector3.UP * 0.9, actor.global_position + Vector3.UP * 0.9, extra[0])
 		if float(structure["remaining"]) <= 0:

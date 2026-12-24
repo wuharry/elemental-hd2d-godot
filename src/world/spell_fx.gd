@@ -41,9 +41,11 @@ var _spark_warmed_up := false
 var _beams: Array[Dictionary] = []
 var _soft: SoftFx
 ## 已搬到寫實柔邊層的元素（BLUEPRINT 第 2 節法術例外），其餘沿用像素粒子。清空可對照舊版。
-## 水定案用像素水花，不在這裡。
+## 水定案用像素水花，不在這裡；毒、熔岩、超導、磁力的像素版已經達標，也不在這裡。
 var soft_elements: Array[int] = [Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
-	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
+	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE,
+	Elements.Type.STEAM, Elements.Type.MIST, Elements.Type.WOOD, Elements.Type.PLASMA,
+	Elements.Type.CRYSTAL, Elements.Type.METAL, Elements.Type.LIGHT, Elements.Type.MAGIC_CRYSTAL]
 ## 只把起手、飛行與光束交給柔邊層的元素：命中和留在場上的東西（霜地、領域）沿用像素粒子。
 var soft_cast_only: Array[int] = [Elements.Type.ICE]
 var _rng := RandomNumberGenerator.new()
@@ -1251,6 +1253,21 @@ func _bolt(start: Vector3, end: Vector3, side: Vector3, lift: Vector3, jitter: f
 ## 領域落地時鋪一次底圖。回傳 false 表示這個元素沿用 spell_zone_pool 的像素池面。
 func zone_floor(e: int, center: Vector3, radius: float, seconds: float) -> bool:
 	return lands_soft(e) and _soft.spell(e).zone_floor(center, radius, seconds)
+
+
+## 構造物立著的時候每幀呼叫（魔晶晶芯的呼吸光）。沒有柔邊版的元素不做事。
+func hum(e: int, core: Vector3, clock: float, delta: float, strong := false) -> void:
+	if is_soft(e):
+		_soft.spell(e).hum(core, clock, delta, strong)
+
+
+## 構造物纏住目標的連結。回傳 false 表示這個元素沒有柔邊版，由呼叫端畫原本的像素線。
+## who 給目標的 instance id：擠在一起的兩隻怪各有各的藤蔓，被推開的那一隻藤蔓也跟得上。
+func bind(e: int, from: Vector3, to: Vector3, who := 0) -> bool:
+	if not is_soft(e):
+		return false
+	_soft.spell(e).bind(from, to, who)
+	return true
 
 
 ## 角色身上的燃燒狀態，每幀補火舌。lit 只給其中一個目標，免得把閃光燈池占滿。

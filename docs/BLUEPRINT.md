@@ -31,7 +31,7 @@
 
 **例外：法術特效是寫實柔邊（Harvey 2026-12-23 定案）。** 只適用 `src/world/spell_fx.gd`、`src/world/soft_fx.gd`、`src/world/soft_spells/` 與 `shaders/fx_*`、`shaders/spell_*`。這些檔案可以用線性取樣、半透明混色與平滑曲面，不受 A2、A3 限制。貼圖仍由工具產生（A5），單顆粒子的亮度仍不超過 1.95。世界、角色、敵人與 UI 一律照 A1–A11，不能引用這條；掛在標的、怪物與玩家身上的潮濕水珠和凍住的冰晶也算世界，照 A3 用方塊與三角柱。
 
-哪些元素是柔邊由 `SpellFx.soft_elements` 與 `soft_cast_only` 決定。目前火、雷、土、奧術、生命五種基礎元素與它們的組招整套是柔邊；冰只有起手、冰錐與冰束是柔邊。**水整套，以及冰的命中和留在場上的東西（寒氣雲、領域、凍住的冰晶、結冰水窪）是像素粒子：Harvey 2026-12-24 看過兩版後選了原本的樣子，不要再換成柔邊。** 12 種融合元素還是像素粒子，照[簡報](design/spell_vfx_brief.md)分批更換。
+哪些元素是柔邊由 `SpellFx.soft_elements` 與 `soft_cast_only` 決定。目前火、雷、土、奧術、生命五種基礎元素與它們的組招整套是柔邊；冰只有起手、冰錐與冰束是柔邊；融合元素裡蒸汽、霧、木、電漿、水晶、金屬、光、魔晶八種是柔邊。**水整套，以及冰的命中和留在場上的東西（寒氣雲、領域、凍住的冰晶、結冰水窪）是像素粒子：Harvey 2026-12-24 看過兩版後選了原本的樣子，不要再換成柔邊。** 毒、熔岩、超導、磁力四種融合元素在[簡報](design/spell_vfx_brief.md)的判定是保留，仍是像素粒子。樹、晶柱、鐵柱、魔晶這些構造物的本體算世界，照 A3 用方塊與三角柱；柔邊的只有它們登場與周圍的特效。
 
 ## 3. 算繪設定
 
@@ -108,6 +108,7 @@ godot --headless --fixed-fps 60 --path . --script res://tests/job_menu_test.gd #
 godot --headless --path . --script res://tests/wardrobe_test.gd # 出生點到服飾店、試穿、換區、新舊存檔
 godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身的元素小靈
 godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池與柔邊層：固定容量、不新增節點、火不穿牆、會自行消失
+godot --headless --path . --script res://tests/fusion_fx_test.gd    # 12 種融合元素：構造物登場與白閃對拍、霧不出界、藤蔓續纏、切回像素版、全部回收
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返

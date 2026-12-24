@@ -33,6 +33,7 @@ const int WET = 16;
 const int FROST = 17;
 const int CRACK = 18;
 const int GROVE = 19;
+const int HAZE = 20;
 
 varying flat vec4 hue;
 varying flat vec4 data;
@@ -332,6 +333,21 @@ void fragment() {
 			alpha = clamp(gap * 0.90 + pit * 0.55, 0.0, 0.92) * cover;
 			tint = soot * alpha;
 			glow = burn(gap * heat * (1.0 - smoothstep(0.05, 0.55, d))) * gap;
+			gloss = 0.0;
+		} else if (kind == HAZE) {
+			// 地面的霧：兩層雲紋各往一邊流，整團慢慢旋轉；中心濃，外緣撕成絮狀，剛好停在遮蔽半徑上。
+			float t = data.y;
+			float turn = TIME * 0.10 + seed * 6.0;
+			vec2 p = vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn));
+			float broad = fbm(p * 1.7 + vec2(TIME * 0.09, -TIME * 0.06) + seed * 31.0);
+			float fine = fbm(p * 4.4 - vec2(TIME * 0.17, TIME * 0.11) + seed * 17.0);
+			float cloud = broad * 0.62 + fine * 0.38;
+			// 落成時由中心往外鋪開。
+			float reach = mix(0.12, 0.93, smoothstep(0.0, 0.07, t));
+			float rim = 1.0 - smoothstep(reach - 0.46, reach, d + (cloud - 0.5) * 0.46);
+			alpha = rim * (0.16 + 0.84 * smoothstep(0.26, 0.70, cloud)) * cover;
+			tint = soot * alpha;
+			glow = hue.rgb * heat * alpha * (0.50 + 0.50 * cloud);
 			gloss = 0.0;
 		} else {
 			// 治療範圍：兩股藤蔓般的光繞成一圈，沿圈長葉；圈就是判定半徑，不往外擴。

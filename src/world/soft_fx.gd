@@ -7,8 +7,8 @@ extends Node3D
 ## 0–3 是氣體序列幀（tools/gen_soft_fx.gd 的列），JET 起是液體的序列幀（tools/gen_soft_water.gd，目前只有泥漿在用），
 ## GLOW 起在 fx_soft.gdshaderinc 裡算，SCORCH 起貼在地面。
 enum Kind { FLAME, SMOKE, BLAST, TONGUE, JET, CROWN, BURST, SPOUT, GLOW, EMBER, FLARE, DROP, LEAF, RUNE,
-	SCORCH, GROUND_GLOW, WET, FROST, CRACK, GROVE }
-enum Ribbon { ARC, HALO, STREAM, LIQUID, WISP }
+	SCORCH, GROUND_GLOW, WET, FROST, CRACK, GROVE, HAZE }
+enum Ribbon { ARC, HALO, STREAM, LIQUID, WISP, RAY }
 ## 立體碎塊：冰晶與碎石各一批。
 enum Solid { ICE, ROCK }
 
@@ -81,6 +81,7 @@ class Look:
 	var aligned := false           # 沿速度方向擺放
 	var sway := 0.7                # 沿速度方向擺放時，左右歪斜的總幅度（弧度）
 	var upright := false           # 圖有上下之分，只微傾；其餘隨機轉向，看不出是同一張圖
+	var squat := 1.0               # 高度是寬度的幾倍；貼地的霧壓扁成一層
 	var spin := 0.0
 	var contact := 0.3             # 接觸面淡出的公尺數
 	var frames := Vector2(0, 15)
@@ -144,6 +145,14 @@ class Arc:
 	var uvs := PackedVector2Array()
 	var uv2s := PackedVector2Array()
 
+	## 續命：年齡撥回去，並照現在的鏡頭重新攤平。一直掛在場上的帶子（纏人的藤蔓）用它續著，不必另外再長一條。
+	func renew(held: float) -> void:
+		age = minf(age, held)
+		verts.clear()
+		sides.clear()
+		uvs.clear()
+		uv2s.clear()
+
 
 ## 冰晶與碎石：有真正的網格，會落地、彈一下、滑行停住，最後縮小消失。
 class Shard:
@@ -192,9 +201,14 @@ func _init(owner_fx: SpellFx, graphics: GraphicsProfile) -> void:
 		Elements.Type.FIRE: SoftFire.new(self), Elements.Type.LIGHTNING: SoftVolt.new(self),
 		Elements.Type.ICE: SoftIce.new(self), Elements.Type.EARTH: SoftEarth.new(self),
 		Elements.Type.ARCANE: SoftArcane.new(self), Elements.Type.LIFE: SoftLife.new(self),
+		Elements.Type.STEAM: SoftSteam.new(self), Elements.Type.MIST: SoftMist.new(self),
+		Elements.Type.WOOD: SoftWood.new(self), Elements.Type.PLASMA: SoftPlasma.new(self),
+		Elements.Type.CRYSTAL: SoftCrystal.new(self), Elements.Type.METAL: SoftMetal.new(self),
+		Elements.Type.LIGHT: SoftLight.new(self), Elements.Type.MAGIC_CRYSTAL: SoftMagicCrystal.new(self),
 	}
 	for recipe: SoftSpell in _spells.values():
 		_looks.merge(recipe.looks())
+	_looks.merge(SoftFusion.pulls())
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	_multi = _batch("SoftParticles", MAX_MOTES, quad, Mats.fx_soft(not profile.is_mobile))
@@ -420,7 +434,7 @@ func _tick_motes(delta: float, view: Basis) -> void:
 		var size := lerpf(m.size0, m.size1, 1.0 - (1.0 - t) * (1.0 - t))
 		var angle := m.angle
 		var wide := size
-		var tall := size
+		var tall := size * look.squat
 		if look.aligned:
 			var flat := Vector2(m.velocity.dot(across), m.velocity.dot(up))
 			var speed := flat.length()

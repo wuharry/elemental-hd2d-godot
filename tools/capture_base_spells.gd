@@ -6,7 +6,9 @@ extends SceneTree
 ##   FX_FRAMES=1,3,6,12       出手後第幾幀（預設 5,14,30,45）
 ##   FX_CAM=game              用正式遊戲鏡頭（預設 near，近拍）
 ##   FX_AT=x,z                站在哪裡（預設森林的練習標的前 5 公尺；其他地圖沒有標的，不給就站在入口）
+##   FX_BACK=6.7              離練習標的幾公尺（預設 5）；構造物要退遠一點，正前方才放得下
 ##   FX_OUT=名稱              輸出資料夾（預設 fx_review）
+##   FX_PIXEL=mist,steam      這些元素改回像素版再拍（比較兩種畫法用；all 是全部融合元素）
 ##   FX_REST=0                招式之間等幾幀（預設 150，讓上一招的煙散掉）；錄連續施法時設 0，
 ##                            並在 --path 後面加 --write-movie test_output/reel.avi
 const E := Elements.Type
@@ -23,6 +25,9 @@ const MORE := {"lightning2": [E.LIGHTNING, E.LIGHTNING], "sear_beam": [E.FIRE, E
 	"cryo_mend": [E.ICE, E.LIFE], "voltaic_frost": [E.LIGHTNING, E.ICE], "thermal_boulder": [E.FIRE, E.ICE, E.EARTH],
 	"gravel_beam": [E.EARTH, E.ARCANE], "mending_mines": [E.EARTH, E.LIFE], "chaos_beam": [E.ARCANE, E.LIFE],
 	"arcane2": [E.ARCANE, E.ARCANE], "life2": [E.LIFE, E.LIFE],
+	"steam": [E.STEAM], "mist": [E.MIST], "wood": [E.WOOD], "plasma": [E.PLASMA], "crystal": [E.CRYSTAL], "metal": [E.METAL],
+	"light": [E.LIGHT], "magic_crystal": [E.MAGIC_CRYSTAL], "poison": [E.POISON], "lava": [E.LAVA], "superconduct": [E.SUPERCONDUCT],
+	"magnetism": [E.MAGNETISM], "steam2": [E.STEAM, E.STEAM], "mist_fire": [E.MIST, E.FIRE],
 	"fire_zone": [E.FIRE], "burning": [E.FIRE], "hostile_fire": [E.FIRE], "hostile_ice": [E.ICE], "rain_ring": [E.WATER], "soaked": [E.WATER], "frozen": [E.ICE]}
 ## 地雷類在這一幀引爆第一顆，之後的格子才拍得到爆炸。
 const TRIP_FRAME := 20
@@ -53,7 +58,7 @@ func _run() -> void:
 	var aim := Vector3(5.1, 0, -2.3).normalized()
 	var mark := player.position
 	if not runtime.targets.is_empty():
-		mark = runtime.targets[0].position - aim * 5.0
+		mark = runtime.targets[0].position - aim * (float(OS.get_environment("FX_BACK")) if OS.get_environment("FX_BACK") != "" else 5.0)
 	if OS.get_environment("FX_AT") != "":
 		var spot := OS.get_environment("FX_AT").split_floats(",")
 		mark = Vector3(spot[0], 0, spot[1])
@@ -64,6 +69,10 @@ func _run() -> void:
 		main.rig.look_offset = Vector3.UP * 0.65 + aim * 2.5
 	main._place_player(Vector2(mark.x, mark.z))
 	player.aim_dir = aim
+	for text in OS.get_environment("FX_PIXEL").split(",", false):
+		for e: int in Elements.FUSED_ICON_ORDER:
+			if text == "all" or MORE.get(text, []) == [e]:
+				runtime.fx.soft_elements.erase(e)
 	for label: String in wanted:
 		var elements: Array = BASE.get(label, MORE.get(label, []))
 		if elements.is_empty():
@@ -72,6 +81,10 @@ func _run() -> void:
 			return
 		for t in runtime.targets:
 			t.reset_target()
+		# 上一招留下的領域與構造物會擋住下一招的落點。
+		for group: Array[Dictionary] in [runtime.zones, runtime.structures]:
+			while not group.is_empty():
+				runtime._remove_effect(group, 0)
 		for i in mini(rest, 60):
 			await process_frame
 		if label == "fire_zone":

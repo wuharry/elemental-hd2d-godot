@@ -1,23 +1,48 @@
 extends Node3D
 ## 僅移動構造物的外觀。碰撞、旋轉、移動與反射都由上層的 SpellRuntime 處理。
+## 每種構造物登場的方式不同：樹和水晶由地面刺出、鐵柱從上方砸下、魔晶在半空凝聚成形。
+## 特效（SoftFx）與落地的聲音、震動都照這裡的秒數對拍。
 const E := Elements.Type
+const WOOD_RISE := 0.34
+const CRYSTAL_RISE := 0.15
+## 鐵柱從多高砸下來、花多久落地。
+const METAL_DROP := 3.2
+const METAL_FALL := 0.12
+## 魔晶先收攏光點多久才現形，現形後再花多久沉到定位。
+const ARCANE_GATHER := 0.2
+const ARCANE_SETTLE := 0.16
+## 埋在地下多深開始往上刺。
+const BURIED := 1.16
 var _age := 0.0
 var _duration := 0.24
+var _element := -1
+var _staged := true
 
 
-func build(element: int, orbiters: Array[Node3D]) -> MeshInstance3D:
+## staged 為 false 時是原本的登場：四種都由地下升起。元素切回像素特效（不在 SpellFx.soft_elements）時用這個，
+## 特效、聲音和本體才對得上拍子。
+func build(element: int, orbiters: Array[Node3D], staged := true) -> MeshInstance3D:
 	name = "Emergence"
-	position.y = -1.16
+	_element = element
+	_staged = staged
+	position.y = -BURIED
 	match element:
 		E.WOOD:
-			_duration = 0.34
+			_duration = WOOD_RISE
 			return _sapling()
 		E.METAL:
-			_duration = 0.18
+			_duration = METAL_FALL if staged else 0.18
+			if staged:
+				position.y = METAL_DROP
 			return _iron()
 		E.CRYSTAL:
+			_duration = CRYSTAL_RISE if staged else 0.24
 			return _ice()
 		E.MAGIC_CRYSTAL:
+			_duration = (ARCANE_GATHER + ARCANE_SETTLE) if staged else 0.24
+			if staged:
+				position.y = 0.22
+				visible = false
 			return _arcane(orbiters)
 	return null
 
@@ -25,9 +50,23 @@ func build(element: int, orbiters: Array[Node3D]) -> MeshInstance3D:
 func _process(delta: float) -> void:
 	_age += delta
 	var t := minf(_age / _duration, 1.0)
-	position.y = -1.16 * (1.0 - t) * (1.0 - t) + 0.085 * sin(t * PI)
+	if not _staged:
+		position.y = -BURIED * (1.0 - t) * (1.0 - t) + 0.085 * sin(t * PI)
+	elif _element == E.METAL:
+		# 越落越快，著地就停，不回彈：鐵是重的。
+		position.y = METAL_DROP * (1.0 - t * t)
+	elif _element == E.MAGIC_CRYSTAL:
+		visible = _age >= ARCANE_GATHER
+		var settle := clampf((_age - ARCANE_GATHER) / ARCANE_SETTLE, 0.0, 1.0)
+		position.y = 0.22 * (1.0 - settle) * (1.0 - settle)
+	else:
+		# 衝過頭一點再落回定位。不縮放節點（A6），所以是整個往上多頂幾公分。
+		var back := 1.7 if _element == E.CRYSTAL else 1.25
+		var u := t - 1.0
+		position.y = -BURIED * -(u * u * ((back + 1.0) * u + back))
 	if t >= 1.0:
 		position.y = 0.0
+		visible = true
 		set_process(false)
 
 
