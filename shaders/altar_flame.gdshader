@@ -2,7 +2,6 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 
 instance uniform float effect_time = 0.0;
-instance uniform float flame_size = 1.0;
 varying vec3 local_position;
 
 float hash21(vec2 p) {
@@ -26,7 +25,6 @@ void vertex() {
 void fragment() {
 	// 32 px/m pixel-quantized flame coordinates across the crossed planes.
 	vec2 p = (floor(local_position.xy * 32.0) + 0.5) / 32.0;
-	p /= flame_size;
 	p.y = (p.y + 0.66) / 1.32;
 	float t = floor(effect_time * 16.0) / 16.0;
 

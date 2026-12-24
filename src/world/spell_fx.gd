@@ -1404,16 +1404,25 @@ func raise(e: int, at: Vector3) -> void:
 	flash(at + Vector3.UP * 0.6, pal[0], 1.4, 3.0, 0.3)
 
 
-## 熄火冒白煙、擊碎冰晶或石甲濺出碎片。只在狀態轉換的瞬間播放。
+const MUD_CLODS := 9
+
+## 熄火冒白煙、石甲化泥滑下泥塊、擊碎冰晶或石甲濺出碎片。只在狀態轉換的瞬間播放。
+## 反應名稱逐項比對：armor_melted 裡也有 melted 這幾個字，用子字串找會把化泥畫成滅火。
 func reaction(at: Vector3, result: String) -> void:
-	if "blocked" in result:
+	var parts := result.split("+", false)
+	if parts.has("blocked"):
 		emit(Shape.STAR, at, Vector3.ZERO, 0.24, 32, 4, Color(4, 3.6, 2), Color("#ffae46"))
-	if "extinguished" in result or "melted" in result:
+	if parts.has("extinguished") or parts.has("melted"):
 		for i in 5:
 			emit(Shape.PUFF, at + _disc(0.35), Vector3.UP * _r(1.0, 2.0), _r(0.38, 0.63),
 				8, 20, Color("#f0faff"), Color(0.5, 0.63, 0.69, 0))
-	if "shattered" in result or "armor_broken" in result:
-		var stone := "crust_shattered" in result or "armor_broken" in result
+	if parts.has("armor_melted"):
+		# 泥塊從甲面往外鬆脫、往下掉，不往上噴。
+		for i in MUD_CLODS:
+			emit(Shape.CHUNK, at + _disc(0.45) + Vector3.UP * _r(-0.25, 0.35), _disc(1.0).normalized() * _r(1.1, 2.1) + Vector3.UP * _r(0.4, 1.3),
+				_r(0.5, 0.75), _r(9, 13), 5, Color("#6b4322"), Color("#2e1f12"), 11, 0, false, _r(-5, 5))
+	var stone := parts.has("crust_shattered") or parts.has("armor_broken")
+	if stone or parts.has("shattered"):
 		for i in 9:
 			emit(Shape.CHUNK if stone else Shape.SHARD, at, _dome() * _r(2.4, 4.1), 0.46, 9, 3,
 				Color("#ffcf84") if stone else Color(0.75, 1.84, 2.4),

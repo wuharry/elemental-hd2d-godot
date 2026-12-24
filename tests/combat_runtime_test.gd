@@ -44,6 +44,15 @@ func clear_effects() -> void:
 		collection.clear()
 
 
+## 柔邊層裡還活著的火舌數。
+func _tongues() -> int:
+	var soft := runtime.fx.soft_layer()
+	var total := 0
+	for m in soft.mote_count():
+		total += 1 if soft._motes[m].look.kind == SoftFx.Kind.TONGUE else 0
+	return total
+
+
 func reset_targets() -> void:
 	for target in runtime.targets:
 		target.reset_target()
@@ -110,12 +119,35 @@ func _run() -> void:
 
 	reset_targets()
 	clear_effects()
+	# 前面火焰扇形的餘火先放完，柔邊層有空位，下面才量得到玩家身上的火。
+	runtime._bursts.clear()
+	for i in 40:
+		runtime.fx.call("_process", 0.1)
+	var tongues := _tongues()
 	player.combat_state.apply([Elements.Type.FIRE], 2)
 	runtime._physics_process(0.12)
-	check(runtime._player_burning and not runtime._player_wet_root.visible, "點燃玩家後身上燒起柔邊火焰")
+	var lit_tongues := _tongues()
+	check(runtime._player_burning and not runtime._player_wet_root.visible and lit_tongues > tongues,
+		"點燃玩家後身上燒起柔邊火焰（火舌 %d → %d 撮）" % [tongues, lit_tongues])
+	# 站著不動、只轉鏡頭：火源跟著繞到背後，但不能算成角色在移動。
+	var soft := runtime.fx.soft_layer()
+	var first_new := soft.mote_count()
+	player.camera_yaw += 1.0
+	runtime._physics_process(0.12)
+	var new_tongues := 0
+	var sideways := 0.0
+	for m in range(first_new, soft.mote_count()):
+		var mote := soft._motes[m]
+		if mote.look.kind == SoftFx.Kind.TONGUE:
+			new_tongues += 1
+			sideways = maxf(sideways, Vector2(mote.velocity.x, mote.velocity.z).length())
+	check(new_tongues > 0 and sideways < 0.01,
+		"轉鏡頭不會把玩家身上的火甩向一側（新火舌 %d 撮，水平速度最大 %.2f）" % [new_tongues, sideways])
+	player.camera_yaw -= 1.0
+	lit_tongues = _tongues()
 	player.combat_state.apply([Elements.Type.WATER], 2)
 	runtime._physics_process(0.12)
-	check(not runtime._player_burning and runtime._player_wet_root.visible, "水滅火的同一幀改為滴水")
+	check(not runtime._player_burning and runtime._player_wet_root.visible and _tongues() <= lit_tongues, "水滅火的同一幀改為滴水，不再補火舌")
 	player.combat_state.apply([Elements.Type.ICE], 2)
 	runtime._physics_process(0.12)
 	check(runtime._player_ice.visible and not runtime._player_wet_root.visible, "冰封時收起水滴")

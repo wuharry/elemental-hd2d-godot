@@ -332,10 +332,29 @@ func _check_low_frame_rate() -> void:
 		fx.free()
 
 
+func _check_reactions() -> void:
+	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+	root.add_child(fx)
+	var at := Vector3(0, 0.9, 0)
+	fx.reaction(at, "wet+armor_melted")
+	_check(fx._air.count == SpellFx.MUD_CLODS, "石甲化泥只掉泥塊，不冒滅火的白煙（%d 顆）" % fx._air.count)
+	var before := fx._air.count
+	fx.reaction(at, "melted")
+	_check(fx._air.count == before + 5, "融冰照舊冒五團白汽")
+	before = fx._air.count
+	fx.reaction(at, "crust_shattered")
+	_check(fx._air.count == before + 9, "破殼只濺一次碎石，不因名稱裡有 shattered 重複")
+	before = fx._air.count
+	fx.reaction(at, "wet+burning")
+	_check(fx._air.count == before, "沒有轉換的反應不播特效")
+	fx.free()
+
+
 func _run() -> void:
 	_check_graphics_profiles()
 	_check_profile_variants()
 	_check_soft_layer()
+	_check_reactions()
 
 	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
 	root.add_child(fx)

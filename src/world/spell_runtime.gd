@@ -1595,10 +1595,12 @@ func _tick_bodies(delta: float) -> void:
 	var own := player.combat_state
 	var own_heavy := own.has_status("heavy_burning")
 	if own.health > 0.0 and (own_heavy or own.has_status("burning")):
-		var at := player.global_position + Vector3(0, 0, -PLAYER_BURN_BACK).rotated(Vector3.UP, player.camera_yaw)
+		# 飄移只看角色自己走了多遠。火源的後退量跟著鏡頭轉，算進去的話轉鏡頭也會把火甩歪。
+		var feet := player.global_position
 		var id := player.get_instance_id()
-		var drift := ((at - (_body_spots.get(id, at) as Vector3)) / delta).limit_length(5.0)
-		spots[id] = at
+		var drift := ((feet - (_body_spots.get(id, feet) as Vector3)) / delta).limit_length(5.0)
+		spots[id] = feet
+		var at := feet + Vector3(0, 0, -PLAYER_BURN_BACK).rotated(Vector3.UP, player.camera_yaw)
 		fx.burn_body(at, PLAYER_BURN_HEIGHT, drift, own_heavy, _clock, delta, lit)
 	_body_spots = spots
 
