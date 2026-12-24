@@ -7,7 +7,6 @@ static var _crystal: ArrayMesh
 static var _rubble: ArrayMesh
 static var _lance: ArrayMesh
 static var _hail: ArrayMesh
-static var _casing: ArrayMesh
 
 
 ## 六角冰晶，長軸是 Y，寬與長都是 1；尖端朝 +Y，根部較短。
@@ -48,23 +47,6 @@ static func hail() -> ArrayMesh:
 			_add_crystal(tool, Transform3D(turn * Basis.from_scale(Vector3(0.20, 0.34, 0.20)), out * 0.29))
 		_hail = tool.commit()
 	return _hail
-
-
-## 凍住身體的冰殼：腳邊一圈往外斜的冰晶，四高四矮，上半身露在外面。配合 1.5 公尺高的身體。
-static func casing() -> ArrayMesh:
-	if _casing == null:
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in 8:
-			var tall := i % 2 == 0
-			var length := (1.02 + 0.10 * (i % 3)) if tall else (0.50 + 0.07 * (i % 5))
-			var wide := 0.25 if tall else 0.30
-			var out := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8.0 + 0.22 * sin(i * 2.7))
-			var up := (Vector3.UP + out * ((0.14 if tall else 0.42) + 0.05 * (i % 3))).normalized()
-			var turn := Basis(Quaternion(Vector3.UP, up))
-			_add_crystal(tool, Transform3D(turn * Basis.from_scale(Vector3(wide, length, wide)), out * (0.30 if tall else 0.38) + up * length * 0.42))
-		_casing = tool.commit()
-	return _casing
 
 
 ## 不規則的碎石，直徑約 1。

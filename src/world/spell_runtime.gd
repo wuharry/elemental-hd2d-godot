@@ -15,7 +15,7 @@ const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
 const MAX_STRUCTURES := 8
 const MAX_MINES := 15
-## 一直都在的狀態特效只畫玩家附近的：軟泥整場都是濕的，畫面外的不必滴水。
+## 待機的地雷只有玩家附近的才冒煙、漏電，畫面外的不必畫。
 const IDLE_FX_NEAR := 18.0
 const MAX_FLASHES := 48
 const TURRET_INTERVAL := 2.2
@@ -70,15 +70,16 @@ var _shield_light: OmniLight3D
 var _shield_element := -1
 var _shield_cast_flash := 0.0
 var _shield_was_active := false
+var _player_wet_root: Node3D
+var _player_wet_puddle: MeshInstance3D
+var _player_wet_drips: Array[MeshInstance3D] = []
 var _clock := 0.0
 ## 玩家進入本區的落點，第一個物理幀記下，倒地後送回這裡。
 var _entry := Vector3.INF
 var fx: SpellFx
 var _emitters: Array[Dictionary] = []
-## 著火或濕透的目標上一幀的位置，火舌與水珠才會跟著身體走。
+## 著火的目標上一幀的位置，火舌才會跟著身體走。
 var _body_spots := {}
-## 凍住的目標身上的冰殼：實例編號 → 節點、位置、身高。目標倒下時仍要知道在哪裡碎開。
-var _casings := {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -111,6 +112,7 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	player.revived.connect(_return_to_entry)
 	_sync_combat_style()
 	_build_shield()
+	_build_player_wet_fx()
 
 
 ## 換季後靜態碰撞體的 RID 已更新，角色和場上物件沿用原本的狀態。
@@ -149,7 +151,7 @@ func _setup_env_props() -> void:
 						Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
 					puddle_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var ice_sz := Vector3(radius * 1.62, 0.05, radius * 1.15)
-				var ice_sheet := Build.box(root, ice_sz, Vector3(0, 0.028, 0), Mats.fx_ice(not fx.graphics_profile().is_mobile))
+				var ice_sheet := Build.box(root, ice_sz, Vector3(0, 0.028, 0), Mats.altar_ice(ice_sz))
 				ice_sheet.visible = false
 				env_objects.append({"kind": "puddle", "node": root, "pos": pos3, "radius": radius,
 					"puddle_quad": puddle_quad, "ice_mesh": ice_sheet, "frozen_remaining": 0.0, "interacted": false})
@@ -609,6 +611,40 @@ func _update_shield(delta: float) -> void:
 		_shield_sparks[i].rotation = Vector3(p * 3.0, a, PI * 0.25)
 
 
+func _build_player_wet_fx() -> void:
+	_player_wet_root = Node3D.new()
+	_player_wet_root.name = "PlayerWetFX"
+	add_child(_player_wet_root)
+	_player_wet_puddle = Build.quad(_player_wet_root, Vector2(1.20, 1.20), Vector3(0, 0.032, 0),
+		Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
+	_player_wet_puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat_a := Mats.altar_energy(Color("#38bfff"), 2.3)
+	var mat_b := Mats.altar_energy(Color("#a2f4ff"), 2.5)
+	for i in 8:
+		var drip := Build.box(_player_wet_root, Vector3(0.038, 0.085, 0.038), Vector3.ZERO,
+			mat_b if i % 2 == 0 else mat_a)
+		drip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_player_wet_drips.append(drip)
+	_player_wet_root.visible = false
+
+
+func _update_player_wet_fx() -> void:
+	_player_wet_root.global_position = player.global_position
+	var wet := player.combat_state.is_wet_conductive()
+	_player_wet_root.visible = wet
+	if not wet:
+		return
+	_player_wet_puddle.set_instance_shader_parameter("effect_time", _clock)
+	for i in _player_wet_drips.size():
+		var speed := 1.1 + float(i % 4) * 0.17
+		var phase := fposmod(_clock * speed + float(i) * 0.173, 1.0)
+		var fall := clampf((phase - 0.14) / 0.86, 0.0, 1.0)
+		var a := float(i) * TAU / 8.0 + 0.35
+		var r := 0.34 if i % 2 == 0 else 0.22
+		var start_y := 1.32 if i % 2 == 0 else 0.88
+		_player_wet_drips[i].position = Vector3(cos(a) * r, lerpf(start_y, 0.05, fall * fall), sin(a) * r)
+
+
 # ---------- 法術施放與場上結算 ----------
 
 ## 先驗證能否放出，讓無效落點和室內降雨保留手動佇列、免扣快捷冷卻。
@@ -748,6 +784,7 @@ func _physics_process(delta: float) -> void:
 	_tick_emitters(delta)
 	_tick_turret(delta)
 	_update_shield(delta)
+	_update_player_wet_fx()
 
 
 func _cast_burst(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
@@ -959,7 +996,7 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 		orb_mesh.set_instance_shader_parameter("primary_color", pal[0])
 		orb_mesh.set_instance_shader_parameter("accent_color", pal[1])
 		orb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# 柔邊層的火球、雷球與水球由 fx.trail() 畫頭，像素光球只留給融合元素。
+		# 柔邊層的火球與雷球由 fx.trail() 畫頭，像素光球留給水與融合元素。
 		orb_mesh.visible = not fx.is_soft(e)
 	var light := OmniLight3D.new()
 	light.light_color = pal[0].lerp(pal[1], 0.3)
@@ -1364,7 +1401,6 @@ func _spawn_chill_patch(at: Vector3) -> void:
 	disc.set_instance_shader_parameter("fade_alpha", 0.85)
 	disc.set_instance_shader_parameter("world_radius", 1.35)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	disc.visible = not fx.zone_floor(Elements.Type.ICE, p, 1.4, 2.4)
 	_chill_patches.append({"node": root, "disc": disc, "pos": p, "radius": 1.4, "remaining": 2.4})
 
 
@@ -1513,52 +1549,28 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	_credit(context)
 
 
-## 狀態特效要包住多高的身體。
+## 燃燒的火要包住多高的身體。
 func _body_height(actor: Node3D) -> float:
 	if actor is ElementalEnemy:
 		return 0.75 if (actor as ElementalEnemy).kind == "mire_slime" else 1.15
-	return 1.35 if actor == player else 1.5
+	return 1.5
 
 
-## 標的、怪物與玩家身上的燃燒、潮濕與冰凍，畫面統一由特效層負責；狀態與傷害仍在 CombatState。
+## 標的與怪物身上的燃燒由特效層畫；潮濕與冰凍是掛在各自身上的像素件。狀態與傷害仍在 CombatState。
 func _tick_bodies(delta: float) -> void:
-	var water := fx.soft_layer().spell(Elements.Type.WATER) as SoftWater
-	var ice := fx.soft_layer().spell(Elements.Type.ICE) as SoftIce
 	var lit := true
 	var spots := {}
-	var cased := {}
-	var bodies := _combat_actors()
-	bodies.append(player)
-	for actor in bodies:
-		var cs := player.combat_state if actor == player else _actor_state(actor)
+	for actor in _combat_actors():
+		var cs := _actor_state(actor)
 		var heavy := cs.has_status("heavy_burning")
-		var burning := actor != player and (heavy or cs.has_status("burning"))
-		var frozen := cs.has_status("frozen")
-		var wet := not frozen and cs.is_wet_conductive() and not cs.has_status("petrified")
-		if not (burning or frozen or wet):
+		if not (heavy or cs.has_status("burning")):
 			continue
 		var at := actor.global_position
 		var id := actor.get_instance_id()
-		var tall := _body_height(actor)
 		var drift := ((at - (_body_spots.get(id, at) as Vector3)) / delta).limit_length(5.0)
 		spots[id] = at
-		if burning:
-			fx.burn_body(at, tall, drift, heavy, _clock, delta, lit)
-			lit = false
-		if frozen:
-			var node: MeshInstance3D = _casings[id]["node"] if _casings.has(id) and is_instance_valid(_casings[id]["node"]) else ice.freeze_body(actor, tall)
-			cased[id] = {"node": node, "at": at, "tall": tall}
-			ice.chill_body(at, tall, _clock, delta)
-		elif wet and at.distance_to(player.global_position) < IDLE_FX_NEAR:
-			water.soak_body(at, tall, drift, _clock, delta)
-	for id: int in _casings:
-		if cased.has(id):
-			continue
-		var gone: Dictionary = _casings[id]
-		ice.thaw_body(gone["at"], gone["tall"])
-		if is_instance_valid(gone["node"]):
-			(gone["node"] as Node).queue_free()
-	_casings = cased
+		fx.burn_body(at, _body_height(actor), drift, heavy, _clock, delta, lit)
+		lit = false
 	_body_spots = spots
 
 

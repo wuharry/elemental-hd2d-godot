@@ -1,8 +1,8 @@
 class_name TrainingTarget
 extends StaticBody3D
 ## 木樁與金屬測試標的；受傷與狀態仍由純 CombatState 決定。
-## 狀態視覺參考 Magicka：潮濕時身體變深、反光，中毒冒毒泡、纏繞生藤。
-## 燃燒的火、滴落的水與凍住身體的冰由 SpellRuntime 交給特效層畫。
+## 狀態視覺參考 Magicka：潮濕呈現深色濕亮反光、全身滴落水珠與腳下漣漪水窪；
+## 冰凍覆冰、中毒冒毒泡、纏繞生藤。燃燒的火由 SpellRuntime 交給特效層畫。
 
 var combat_state := CombatState.new()
 var is_metal := false
@@ -15,11 +15,26 @@ var _dry_mat: Material
 var _wet_mat: Material
 var _mud_mat: Material
 var _petrified_mat: Material
+var _wet_root: Node3D
+var _wet_puddle: MeshInstance3D
+var _wet_drips: Array[MeshInstance3D] = []
+var _wet_splashes: Array[MeshInstance3D] = []
+var _freeze_root: Node3D
+var _freeze_flakes: Array[MeshInstance3D] = []
 var _poison_root: Node3D
 var _poison_bubbles: Array[MeshInstance3D] = []
 var _root_vines: Node3D
 var _reset_after := 0.0
 var _time := 0.0
+
+# 水滴從頭頂、雙肩、橫臂與身軀各處自然滴落
+const DRIP_ORIGINS := [
+	Vector3(-0.42, 1.02, 0.10), Vector3(0.42, 1.02, -0.08),
+	Vector3(-0.24, 1.32, 0.16), Vector3(0.24, 1.30, 0.14),
+	Vector3(-0.14, 1.56, 0.15), Vector3(0.16, 1.52, -0.14),
+	Vector3(-0.28, 0.92, -0.16), Vector3(0.28, 0.95, 0.16),
+	Vector3(0.0, 1.24, 0.22), Vector3(-0.36, 0.96, 0.02),
+]
 
 
 func _ready() -> void:
@@ -62,6 +77,44 @@ func _ready() -> void:
 
 
 func _build_status_fx() -> void:
+	# 潮濕：腳下濕地水窪漣漪 + 10 顆重力下滴藍青水珠 + 4 顆落地濺起水花
+	_wet_root = Node3D.new()
+	_wet_root.name = "WetStatusFX"
+	add_child(_wet_root)
+	_wet_puddle = Build.quad(_wet_root, Vector2(1.25, 1.25), Vector3(0, 0.03, 0),
+		Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
+	_wet_puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var drop_mat_a := Mats.altar_energy(Color("#38bfff"), 2.4)
+	var drop_mat_b := Mats.altar_energy(Color("#9ef3ff"), 2.6)
+	for i in DRIP_ORIGINS.size():
+		var drip := Build.box(_wet_root, Vector3(0.042, 0.095, 0.042), DRIP_ORIGINS[i],
+			drop_mat_b if i % 3 == 0 else drop_mat_a)
+		drip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wet_drips.append(drip)
+	for i in 4:
+		var splash := Build.box(_wet_root, Vector3(0.036, 0.048, 0.036), Vector3.ZERO, drop_mat_b)
+		splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wet_splashes.append(splash)
+
+	# 冰凍：棱角寒冰晶簇包覆身軀 + 飄落冰屑
+	_freeze_root = Node3D.new()
+	_freeze_root.name = "FreezeStatusFX"
+	add_child(_freeze_root)
+	var ice_main := Vector3(0.76, 1.32, 0.56)
+	var ice_side := Vector3(0.42, 0.85, 0.36)
+	for spec: Array in [
+		[ice_main, Vector3(0, 0.68, 0), Vector3(0, 12, 0)],
+		[ice_side, Vector3(-0.28, 0.44, 0.14), Vector3(8, 30, 18)],
+		[ice_side, Vector3(0.28, 0.42, -0.10), Vector3(-6, -24, -16)],
+	]:
+		var crystal := Build.prism(_freeze_root, spec[0], spec[1], Mats.altar_ice(spec[0]), spec[2])
+		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 4:
+		var flake := Build.box(_freeze_root, Vector3(0.04, 0.04, 0.04), Vector3.ZERO,
+			Mats.altar_energy(Color("#c4f7ff"), 2.3))
+		flake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_freeze_flakes.append(flake)
+
 	# 中毒：湧升的螢光毒泡
 	_poison_root = Node3D.new()
 	_poison_root.name = "PoisonStatusFX"
@@ -98,6 +151,29 @@ func _physics_process(delta: float) -> void:
 
 
 func _animate_status_fx() -> void:
+	if _wet_root.visible:
+		_wet_puddle.set_instance_shader_parameter("effect_time", _time)
+		for i in _wet_drips.size():
+			var speed := 1.05 + float(i % 4) * 0.18
+			var phase := fposmod(_time * speed + float(i) * 0.193, 1.0)
+			var start: Vector3 = DRIP_ORIGINS[i]
+			# 前 15% 掛在身體邊緣凝結，後 85% 受重力加速下墜！
+			var fall := clampf((phase - 0.15) / 0.85, 0.0, 1.0)
+			var y := lerpf(start.y, 0.05, fall * fall)
+			_wet_drips[i].position = Vector3(start.x, y, start.z)
+		for i in _wet_splashes.size():
+			var p := fposmod(_time * 1.65 + float(i) * 0.27, 1.0)
+			var a := float(i) * TAU / 4.0 + _time * 0.4
+			var r := 0.18 + p * 0.28
+			_wet_splashes[i].position = Vector3(cos(a) * r, 0.04 + sin(p * PI) * 0.18, sin(a) * r)
+
+	if _freeze_root.visible:
+		for i in _freeze_flakes.size():
+			var p := fposmod(_time * 0.35 + float(i) * 0.25, 1.0)
+			var a := float(i) * TAU / 4.0 + _time * 0.6
+			_freeze_flakes[i].position = Vector3(cos(a) * 0.48, 1.65 - p * 1.5, sin(a) * 0.42)
+			_freeze_flakes[i].rotation = Vector3(0, a, PI * 0.25)
+
 	if _poison_root.visible:
 		for i in _poison_bubbles.size():
 			var p := fposmod(_time * 0.72 + float(i) / 6.0, 1.0)
@@ -141,6 +217,8 @@ func _refresh() -> void:
 		body_mat = _wet_mat
 	for mi in _body_meshes:
 		mi.material_override = body_mat
+	_wet_root.visible = wet and not combat_state.has_status("petrified")
+	_freeze_root.visible = combat_state.has_status("frozen")
 	_poison_root.visible = combat_state.has_status("poisoned")
 	_root_vines.visible = combat_state.has_status("rooted")
 	_animate_status_fx()

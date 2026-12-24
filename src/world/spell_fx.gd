@@ -41,8 +41,11 @@ var _spark_warmed_up := false
 var _beams: Array[Dictionary] = []
 var _soft: SoftFx
 ## 已搬到寫實柔邊層的元素（BLUEPRINT 第 2 節法術例外），其餘沿用像素粒子。清空可對照舊版。
-var soft_elements: Array[int] = [Elements.Type.WATER, Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
+## 水定案用像素水花，不在這裡。
+var soft_elements: Array[int] = [Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
 	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
+## 只把起手、飛行與光束交給柔邊層的元素：命中和留在場上的東西（霜地、領域）沿用像素粒子。
+var soft_cast_only: Array[int] = [Elements.Type.ICE]
 var _rng := RandomNumberGenerator.new()
 var _reach := 0.0
 
@@ -362,6 +365,11 @@ func segment_count() -> int:
 
 func is_soft(e: int) -> bool:
 	return e in soft_elements
+
+
+## 命中、脈衝與領域是否也由柔邊層畫。
+func lands_soft(e: int) -> bool:
+	return e in soft_elements and not e in soft_cast_only
 
 
 func soft_layer() -> SoftFx:
@@ -886,7 +894,7 @@ func _fusion_hit(e: int, at: Vector3, power: float) -> void:
 
 ## 命中爆點。power 1 是一般命中；較小的值給連鎖、餘波用。
 func impact(e: int, at: Vector3, power := 1.0) -> void:
-	if is_soft(e):
+	if lands_soft(e):
 		_soft.spell(e).hit(at, power)
 		return
 	if e in Elements.FUSED_ICON_ORDER:
@@ -1242,7 +1250,7 @@ func _bolt(start: Vector3, end: Vector3, side: Vector3, lift: Vector3, jitter: f
 
 ## 領域落地時鋪一次底圖。回傳 false 表示這個元素沿用 spell_zone_pool 的像素池面。
 func zone_floor(e: int, center: Vector3, radius: float, seconds: float) -> bool:
-	return is_soft(e) and _soft.spell(e).zone_floor(center, radius, seconds)
+	return lands_soft(e) and _soft.spell(e).zone_floor(center, radius, seconds)
 
 
 ## 角色身上的燃燒狀態，每幀補火舌。lit 只給其中一個目標，免得把閃光燈池占滿。
@@ -1252,7 +1260,7 @@ func burn_body(feet: Vector3, height: float, drift: Vector3, heavy: bool, clock:
 
 ## 持續場每幀補少量粒子；數量跟面積走，場消失就自然停。
 func zone_ambient(e: int, center: Vector3, radius: float, delta: float) -> void:
-	if is_soft(e):
+	if lands_soft(e):
 		_soft.spell(e).zone_ambient(center, radius, delta)
 		return
 	var pal := palette(e)
@@ -1330,7 +1338,7 @@ func magnetic_pulse(center: Vector3, radius: float, repel: bool) -> void:
 
 ## 以角色或落點為中心的一次性脈衝（治療、降雨起手）。
 func pulse(e: int, center: Vector3, radius: float) -> void:
-	if is_soft(e):
+	if lands_soft(e):
 		_soft.spell(e).pulse(center, radius)
 		return
 	var pal := palette(e)

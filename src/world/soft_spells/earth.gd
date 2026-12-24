@@ -1,10 +1,13 @@
 class_name SoftEarth
 extends SoftSpell
-## 土：碎石有真正的網格與重量，塵土受場景光，地面留下龜裂。泥漿沿用水的序列幀，改成不透光。
+## 土：碎石有真正的網格與重量，塵土受場景光，地面留下龜裂。泥漿用液體的序列幀，改成不透光。
 
 const DUST := Color(0.25, 0.185, 0.130)
 const MUD := Color(0.115, 0.072, 0.045)
 const GLOW := Color(1.0, 0.60, 0.22)
+## 泥漿受的重力。比真實世界重一點，弧線才看得出來。
+const FALL := 13.0
+const RANGE_TIME := 0.42
 
 
 static func looks() -> Dictionary:
@@ -20,12 +23,12 @@ static func looks() -> Dictionary:
 		"crack": SoftFx.Look.new({"kind": SoftFx.Kind.CRACK, "hue": GLOW, "soot": Color(0.030, 0.020, 0.014), "heat": Vector2(0.36, -1.6), "opacity": 0.92, "cover": 1.0,
 			"fade_out": 0.62, "frames": Vector2(0, 1), "contact": 0.0}),
 		"mud_jet": SoftFx.Look.new({"kind": SoftFx.Kind.JET, "hue": MUD, "soot": MUD, "heat": Vector2(0.10, 0.10), "opacity": 1.0, "cover": 1.0,
-			"fade_in": 0.06, "fade_out": 0.75, "erode": 0.9, "gravity": SoftWater.FALL, "aligned": true, "sway": 0.28, "stretch": 0.03,
+			"fade_in": 0.06, "fade_out": 0.75, "erode": 0.9, "gravity": FALL, "aligned": true, "sway": 0.28, "stretch": 0.03,
 			"frames": Vector2(1, 15), "contact": 0.12}),
 		"mud_crown": SoftFx.Look.new({"kind": SoftFx.Kind.CROWN, "hue": MUD, "soot": MUD, "heat": Vector2(0.10, 0.10), "opacity": 1.0, "cover": 1.0,
 			"fade_out": 0.6, "erode": 0.8, "frames": Vector2(1, 11), "contact": 0.0, "upright": true}),
 		"mud_drop": SoftFx.Look.new({"kind": SoftFx.Kind.DROP, "hue": MUD, "soot": MUD, "heat": Vector2(0.10, 0.10), "opacity": 1.0, "cover": 1.0,
-			"fade_out": 0.85, "gravity": SoftWater.FALL, "drag": 0.4, "aligned": true, "stretch": 0.12, "contact": 0.0}),
+			"fade_out": 0.85, "gravity": FALL, "drag": 0.4, "aligned": true, "stretch": 0.12, "contact": 0.0}),
 		"mud_stain": SoftFx.Look.new({"kind": SoftFx.Kind.WET, "soot": Color(0.040, 0.025, 0.015), "heat": Vector2.ZERO, "opacity": 0.85, "cover": 1.0,
 			"fade_in": 0.02, "fade_out": 0.6, "frames": Vector2(0, 1), "contact": 0.0}),
 	}
@@ -111,24 +114,25 @@ func beam(start: Vector3, end: Vector3, power: float) -> void:
 	s.fx.flash(start.lerp(end, 0.4) + Vector3.UP * 0.2, light(), 1.5, minf(span * 0.5 + 2.0, 5.0), 0.36)
 
 
-## 泥漿：和水同一套弧線，但又稠又重，不透光。
+## 泥漿：由杖尖甩出一道連續的弧，越遠越散，末端砸在判定距離上。又稠又重，不透光。
 func spray(origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, delta: float, power: float) -> void:
 	var last := reaches.size() - 1
 	if last < 0:
 		return
 	var mouth := origin + dir * 0.5 - Vector3.UP * 0.04
 	if _opens(origin):
-		SoftWater.stream(self, mouth, dir, reaches, half_angle, power, MUD, 0.86)
+		_stream(mouth, dir, reaches, half_angle, power)
+		# 第一幀沿路先排好泥舌，3 幀內整道泥柱就看得到。
 		var ahead := _some(10.0 * power)
 		for i in ahead:
 			var share := (i + rng.randf()) / ahead
-			SoftWater.squirt(self, "mud_jet", mouth, dir, reaches, half_angle * (0.2 + 0.7 * share), power, share, share * 0.05)
+			_squirt(mouth, dir, reaches, half_angle * (0.2 + 0.7 * share), power, share, share * 0.05)
 	for i in _n(34.0 * power * delta):
-		SoftWater.squirt(self, "mud_jet", mouth, dir, reaches, half_angle, power, 0.0, 0.0)
+		_squirt(mouth, dir, reaches, half_angle, power, 0.0, 0.0)
 	for i in _n(90.0 * delta):
 		var ray := _spread(dir, reaches, half_angle * 1.1)
 		var pace := _r(0.34, 0.5)
-		s.puff("mud_drop", mouth + _sphere() * 0.06, SoftWater.lob(ray, maxf(_reach * _r(0.5, 1.0) - 0.5, 0.1), mouth.y, pace) + _sphere() * 0.7, pace, _r(0.06, 0.13), 0.06)
+		s.puff("mud_drop", mouth + _sphere() * 0.06, _lob(ray, maxf(_reach * _r(0.5, 1.0) - 0.5, 0.1), mouth.y, pace) + _sphere() * 0.7, pace, _r(0.06, 0.13), 0.06)
 	for i in _n(14.0 * power * delta):
 		var ray := _spread(dir, reaches, half_angle)
 		var at := origin + ray * _reach * _r(0.8, 1.0)
@@ -136,6 +140,37 @@ func spray(origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angl
 		s.puff("mud_crown", at, Vector3.ZERO, _r(0.32, 0.46), 0.6, _r(1.1, 1.6) * power)
 		if rng.randf() < 0.45:
 			s.puff("mud_stain", at, Vector3.ZERO, _r(1.6, 2.2), _r(1.2, 1.8) * power, _r(1.3, 1.9) * power)
+
+
+## 沿著 ray 飛 distance 公尺、從 height 高處落到地面需要的初速。
+func _lob(ray: Vector3, distance: float, height: float, seconds: float) -> Vector3:
+	return ray * distance / seconds + Vector3.UP * ((0.12 - height) / seconds + 0.5 * FALL * seconds)
+
+
+## 三道連續的泥柱：中間一道粗，兩側各一道細的把扇形補滿。
+func _stream(mouth: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, power: float) -> void:
+	var last := reaches.size() - 1
+	for lane: float in [0.0, -0.5, 0.5]:
+		var ray := dir.rotated(Vector3.UP, lane * half_angle)
+		var reach := maxf(reaches[clampi(roundi((lane * 0.5 + 0.5) * last), 0, last)] - 0.5, 0.2)
+		var pace := RANGE_TIME * clampf(reach / 5.0, 0.45, 1.0)
+		var v := _lob(ray, reach * (0.86 if lane != 0.0 else 0.92), mouth.y, pace)
+		var path := PackedVector3Array()
+		for k in 15:
+			var t := pace * k / 14.0
+			path.append(mouth + v * t - Vector3.UP * 0.5 * FALL * t * t)
+		s.arc(path, (0.62 if lane == 0.0 else 0.36) * power * 0.86, MUD, 1.0, 0.58, SoftFx.Ribbon.LIQUID, Vector2(0.42, 1.25), 0.07, true)
+
+
+## 一截泥舌，沿著同一道弧線飛；share 是出手當下已經走了多遠。
+func _squirt(mouth: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, power: float, share: float, delay: float) -> void:
+	var ray := _spread(dir, reaches, half_angle)
+	var reach := maxf(_reach * _r(0.86, 1.0) - 0.5, 0.2)
+	var pace := RANGE_TIME * clampf(reach / 5.0, 0.45, 1.0)
+	var v := _lob(ray, reach, mouth.y, pace)
+	var gone := pace * share
+	s.puff("mud_jet", mouth + v * gone - Vector3.UP * 0.5 * FALL * gone * gone, v - Vector3.UP * FALL * gone, maxf(pace - gone, 0.12),
+		_r(0.8, 1.0) * power * (1.0 + share), _r(1.9, 2.5) * power, 1.0, delay)
 
 
 ## 隆起：地面裂開，石筍由內往外頂出來，最外圈就是判定半徑。

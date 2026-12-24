@@ -4,7 +4,7 @@ extends Node3D
 ## 固定容量的繪製批次：粒子（預乘 alpha，遠到近排序）、光帶、水柱、冰晶與碎石、螢幕折射。不逐顆建立或刪除節點。
 ## 每種元素放什麼、怎麼飛寫在 soft_spells/ 的配方裡，這個檔案只管把它們畫出來。
 
-## 0–3 是氣體序列幀（tools/gen_soft_fx.gd 的列），JET 起是水的序列幀（tools/gen_soft_water.gd），
+## 0–3 是氣體序列幀（tools/gen_soft_fx.gd 的列），JET 起是液體的序列幀（tools/gen_soft_water.gd，目前只有泥漿在用），
 ## GLOW 起在 fx_soft.gdshaderinc 裡算，SCORCH 起貼在地面。
 enum Kind { FLAME, SMOKE, BLAST, TONGUE, JET, CROWN, BURST, SPOUT, GLOW, EMBER, FLARE, DROP, LEAF, RUNE,
 	SCORCH, GROUND_GLOW, WET, FROST, CRACK, GROVE }
@@ -189,10 +189,9 @@ func _init(owner_fx: SpellFx, graphics: GraphicsProfile) -> void:
 	_ripple_buffer.resize(MAX_REFRACT * STRIDE)
 	_solid_buffer.resize(MAX_SOLIDS * STRIDE)
 	_spells = {
-		Elements.Type.WATER: SoftWater.new(self), Elements.Type.FIRE: SoftFire.new(self),
-		Elements.Type.LIGHTNING: SoftVolt.new(self), Elements.Type.ICE: SoftIce.new(self),
-		Elements.Type.EARTH: SoftEarth.new(self), Elements.Type.ARCANE: SoftArcane.new(self),
-		Elements.Type.LIFE: SoftLife.new(self),
+		Elements.Type.FIRE: SoftFire.new(self), Elements.Type.LIGHTNING: SoftVolt.new(self),
+		Elements.Type.ICE: SoftIce.new(self), Elements.Type.EARTH: SoftEarth.new(self),
+		Elements.Type.ARCANE: SoftArcane.new(self), Elements.Type.LIFE: SoftLife.new(self),
 	}
 	for recipe: SoftSpell in _spells.values():
 		_looks.merge(recipe.looks())

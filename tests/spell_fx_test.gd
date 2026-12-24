@@ -3,9 +3,11 @@ extends SceneTree
 ## 法術粒子池與雙平台火花契約：固定容量、不逐顆建節點、水反層隔離、HDR <= 1.95、會自行消失。
 ## 畫面好不好看仍要看 tools/capture.sh 與實機渲染截圖。
 
-## 已經換成寫實柔邊的七種基礎元素；融合元素仍是像素粒子。
-const SOFT_SET: Array[int] = [Elements.Type.WATER, Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
+## 已經換成寫實柔邊的基礎元素；水與融合元素仍是像素粒子。
+const SOFT_SET: Array[int] = [Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
 	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
+## 其中只有起手、飛行與光束在柔邊層的元素：冰的命中、寒氣與領域沿用像素粒子。
+const CAST_ONLY: Array[int] = [Elements.Type.ICE]
 
 var _passed := 0
 var _failed := 0
@@ -98,7 +100,9 @@ func _check_soft_layer() -> void:
 		root.add_child(fx)
 		var soft := fx.soft_layer()
 		var nodes := soft.get_child_count()
-		_check(Elements.Type.values().all(func(e: int) -> bool: return fx.is_soft(e) == SOFT_SET.has(e)), "%s 柔邊層只接管七種基礎元素" % method)
+		_check(Elements.Type.values().all(func(e: int) -> bool:
+			return fx.is_soft(e) == SOFT_SET.has(e) and fx.lands_soft(e) == (SOFT_SET.has(e) and not CAST_ONLY.has(e))),
+			"%s 柔邊層只接管六種基礎元素，其中冰只交出起手與飛行" % method)
 		fx.spray(fire, Vector3(0, 0.9, 0), Vector3.RIGHT, wall, 0.38, 1.0 / 60.0)
 		fx.call("_process", 1.0 / 60.0)
 		_check(soft.mote_count() >= 8 and fx.particle_count() == soft.mote_count(), "%s 噴火第一幀就有火鋒，且不再發像素粒子" % method)
@@ -114,12 +118,10 @@ func _check_soft_layer() -> void:
 					reach = maxf(reach, mote.at.x)
 		counts[method] = peak
 		_check(reach < 1.6 + 0.35, "%s 貼牆噴火，火舌中心停在牆前（最遠 %.2f 公尺）" % [method, reach])
-		# 最壞情況：八個目標各自著火、濕透或結凍，同時連放七種基礎元素。
+		# 最壞情況：八個目標同時著火，並連放全部柔邊元素。
 		var full := 0
 		var arcs := 0
 		var solids := 0
-		var water := soft.spell(Elements.Type.WATER) as SoftWater
-		var ice := soft.spell(Elements.Type.ICE) as SoftIce
 		for i in 60:
 			for e in SOFT_SET:
 				fx.muzzle(e, Vector3.UP, Vector3.RIGHT)
@@ -129,12 +131,7 @@ func _check_soft_layer() -> void:
 				fx.trail(e, Vector3(i * 0.2, 1, 0), Vector3.RIGHT, 1.0 / 60.0, 0.2)
 			for k in 8:
 				fx.burn_body(Vector3(k, 0, 0), 1.2, Vector3.ZERO, true, i / 60.0, 1.0 / 60.0, k == 0)
-				water.soak_body(Vector3(k, 0, 2), 1.5, Vector3.ZERO, i / 60.0, 1.0 / 60.0)
-				ice.chill_body(Vector3(k, 0, 4), 1.5, i / 60.0, 1.0 / 60.0)
-				if i % 20 == 0:
-					ice.thaw_body(Vector3(k, 0, 4), 1.5)
 			fx.zone_floor(fire, Vector3.ZERO, 1.6, 0.5)
-			fx.zone_floor(Elements.Type.ICE, Vector3.ZERO, 1.6, 0.5)
 			fx.zone_ambient(fire, Vector3.ZERO, 1.6, 1.0 / 60.0)
 			fx.call("_process", 1.0 / 60.0)
 			full = maxi(full, soft.mote_count())
@@ -155,6 +152,7 @@ func _check_soft_layer() -> void:
 	_check_crowded_heads()
 	_check_reach()
 	_check_debris()
+	_check_pixel_split()
 	for look_name: String in SoftFx._looks:
 		var look: SoftFx.Look = SoftFx._looks[look_name]
 		_check(look.opacity <= 1.0 and look.cover <= 1.0 and maxf(look.hue.r, maxf(look.hue.g, look.hue.b)) <= 1.0,
@@ -168,6 +166,8 @@ func _check_reach() -> void:
 	var soft := fx.soft_layer()
 	const RADIUS := 1.8
 	for e in SOFT_SET:
+		if CAST_ONLY.has(e):
+			continue
 		var marks := 0
 		var widest := 0.0
 		fx.pulse(e, Vector3.ZERO, RADIUS)
@@ -198,27 +198,71 @@ func _check_reach() -> void:
 	fx.free()
 
 
-## 碎石與碎冰要有重量：會落地、彈一下、滑行後停住，不穿進地面也不浮在空中。
+## 碎石要有重量：會落地、彈一下、滑行後停住，不穿進地面也不浮在空中。
 func _check_debris() -> void:
-	for e: int in [Elements.Type.EARTH, Elements.Type.ICE]:
-		var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
-		root.add_child(fx)
-		var soft := fx.soft_layer()
-		var pile: Array = soft._solids[SoftFx.Solid.ROCK if e == Elements.Type.EARTH else SoftFx.Solid.ICE]
-		fx.impact(e, Vector3(0, 0.9, 0))
-		var thrown := pile.size()
-		var top := 0.0
-		var lowest := INF
-		for i in 54:
-			fx.call("_process", 1.0 / 60.0)
-			for c: SoftFx.Shard in pile:
-				if c.gravity > 0.0 and c.age > 0.0:
-					top = maxf(top, c.at.y)
-					lowest = minf(lowest, c.at.y)
-		var resting := pile.filter(func(c: SoftFx.Shard) -> bool: return c.gravity > 0.0 and c.at.y < 0.3 and c.velocity.length() < 1.2)
-		_check(thrown >= 10 and top > 0.9 and lowest > -0.02 and resting.size() >= 4,
-			"%s命中崩出 %d 塊，最高 %.1f 公尺，落地後停住 %d 塊" % [Elements.display_name(e), thrown, top, resting.size()])
-		fx.free()
+	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+	root.add_child(fx)
+	var pile: Array = fx.soft_layer()._solids[SoftFx.Solid.ROCK]
+	fx.impact(Elements.Type.EARTH, Vector3(0, 0.9, 0))
+	var thrown := pile.size()
+	var top := 0.0
+	var lowest := INF
+	for i in 54:
+		fx.call("_process", 1.0 / 60.0)
+		for c: SoftFx.Shard in pile:
+			if c.gravity > 0.0 and c.age > 0.0:
+				top = maxf(top, c.at.y)
+				lowest = minf(lowest, c.at.y)
+	var resting := pile.filter(func(c: SoftFx.Shard) -> bool: return c.gravity > 0.0 and c.at.y < 0.3 and c.velocity.length() < 1.2)
+	_check(thrown >= 10 and top > 0.9 and lowest > -0.02 and resting.size() >= 4,
+		"土命中崩出 %d 塊，最高 %.1f 公尺，落地後停住 %d 塊" % [thrown, top, resting.size()])
+	fx.free()
+
+
+## 水整套、冰的命中與留在場上的東西定案用像素粒子；冰的起手、冰錐尾跡與冰束在柔邊層。
+func _check_pixel_split() -> void:
+	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+	root.add_child(fx)
+	var soft := fx.soft_layer()
+	var water := Elements.Type.WATER
+	var ice := Elements.Type.ICE
+	var reaches := PackedFloat32Array([3.0, 4.0, 4.5])
+	fx.muzzle(water, Vector3.UP, Vector3.RIGHT)
+	fx.cast_circle(water, Vector3.ZERO)
+	fx.spray(water, Vector3.UP, Vector3.RIGHT, reaches, 0.38, 0.1)
+	fx.trail(water, Vector3.UP, Vector3.RIGHT, 0.1, 0.5)
+	fx.impact(water, Vector3(2, 0.9, 0))
+	fx.beam(water, Vector3.UP, Vector3(4, 1, 0))
+	fx.pulse(water, Vector3.ZERO, 1.4)
+	fx.call("_process", 1.0 / 60.0)
+	_check(soft.spell(water) == null and soft.is_idle() and fx._air.count > 40 and fx._ground.count > 0 and fx._segs.size() > 0
+		and not fx.zone_floor(water, Vector3.ZERO, 1.6, 2.0),
+		"水的出杖、噴射、命中、水束與範圍全是像素粒子（空中 %d 顆、貼地 %d 片），柔邊層沒有東西" % [fx._air.count, fx._ground.count])
+	_check(fx.active_spark_bursts() == 1, "水的命中沿用原本的飛濺火花池，實際 %d 格" % fx.active_spark_bursts())
+	for i in 240:
+		fx.call("_process", 1.0 / 60.0)
+	fx.impact(ice, Vector3(2, 0.9, 0))
+	fx.pulse(ice, Vector3.ZERO, 1.4)
+	fx.zone_ambient(ice, Vector3.ZERO, 1.5, 0.1)
+	var floored := fx.zone_floor(ice, Vector3.ZERO, 1.6, 2.0)
+	fx.call("_process", 1.0 / 60.0)
+	_check(not floored and soft.is_idle() and fx._air.count > 30 and fx._ground.count > 0,
+		"冰的命中、寒氣與領域是像素粒子（空中 %d 顆），領域沿用像素池面，柔邊層沒有東西" % fx._air.count)
+	for i in 240:
+		fx.call("_process", 1.0 / 60.0)
+	fx.muzzle(ice, Vector3.UP, Vector3.RIGHT)
+	fx.cast_circle(ice, Vector3.ZERO)
+	fx.trail(ice, Vector3.UP, Vector3.RIGHT, 1.0 / 60.0, 0.3)
+	fx.beam(ice, Vector3.UP, Vector3(4, 1, 0))
+	fx.call("_process", 1.0 / 60.0)
+	_check(soft.mote_count() > 20 and soft.solid_count() > 5 and soft.arc_count() >= 3 and fx._air.count == 0 and fx._ground.count == 0 and fx._segs.is_empty(),
+		"冰的起手、冰錐尾跡與冰束在柔邊層（粒子 %d、冰晶 %d、光帶 %d），不發像素粒子" % [soft.mote_count(), soft.solid_count(), soft.arc_count()])
+	for e in SOFT_SET:
+		if not CAST_ONLY.has(e):
+			fx.impact(e, Vector3(-2, 0.9, 0))
+	fx.call("_process", 1.0 / 60.0)
+	_check(fx.active_spark_bursts() == 0, "柔邊命中的五種元素不噴放射狀的直線火花，實際 %d 格" % fx.active_spark_bursts())
+	fx.free()
 
 
 ## 大混戰把粒子用完時，敵人射來的火球與雷球仍要看得見。
@@ -250,7 +294,6 @@ func _check_crowded_heads() -> void:
 ## 手機掉到 30、20 格時，物理仍是 60 格：彈頭要照樣畫得出來，身上的火不能忽疏忽密。
 func _check_low_frame_rate() -> void:
 	var step := 1.0 / 60.0
-	var steady_drip := 0.0
 	for shown: int in [60, 30, 20]:
 		var ticks := 60 / shown
 		var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
@@ -284,20 +327,6 @@ func _check_low_frame_rate() -> void:
 			_check(average > 15.0 and average < 23.0, "每秒 %d 格時身上的火苗平均 %.1f 撮，站在哪裡都差不多" % [shown, average])
 			for i in 120:
 				fx.call("_process", step)
-		var water := soft.spell(Elements.Type.WATER) as SoftWater
-		var drops := 0.0
-		for frame in shown * 4:
-			for i in ticks:
-				clock += step
-				water.soak_body(Vector3.ZERO, 1.5, Vector3.ZERO, clock, step)
-			fx.call("_process", 1.0 / shown)
-			if frame >= shown:
-				for m in soft.mote_count():
-					drops += 1.0 if soft._motes[m].look.kind == SoftFx.Kind.DROP else 0.0
-		drops /= shown * 3
-		if shown == 60:
-			steady_drip = drops
-		_check(drops > 1.0 and absf(drops - steady_drip) < steady_drip * 0.35, "每秒 %d 格時濕身的水珠平均 %.1f 顆，疏密不變" % [shown, drops])
 		fx.free()
 
 
@@ -361,7 +390,7 @@ func _run() -> void:
 		fx.call("_process", 1.0 / 60.0)
 	_check(all_hdr_safe, "19 種元素的火花色階全數 <= 1.95（雙平台 HDR 安全上限）")
 	_check(fx.particle_count() > 0 and fx.segment_count() > 0, "各元素的特效確實發出粒子與光束線段")
-	_check(fx.active_spark_bursts() == 0, "命中不再噴放射狀的直線火花，實際 %d 格" % fx.active_spark_bursts())
+	_check(fx.active_spark_bursts() == 2, "火花池只剩水與冰的命中在用，實際 %d 格" % fx.active_spark_bursts())
 	_check(fx.particle_count() <= SpellFx.MAX_AIR + SpellFx.MAX_GROUND + SoftFx.MAX_MOTES
 		and fx.segment_count() <= SpellFx.MAX_SEGMENTS + SoftFx.MAX_ARCS
 		and fx.active_spark_bursts() <= SpellFx.MAX_SPARK_BURSTS,
