@@ -21,13 +21,15 @@
 | A2 | 貼圖一律 nearest | 世界用 `NEAREST_WITH_MIPMAPS`，角色與 UI 用 `NEAREST` | 糊掉的像素不是像素風 |
 | A3 | 幾何只用方塊與三角柱 | `BoxMesh`、`PrismMesh`、交叉面片（花草）；可將這些原始幾何合併成 `ArrayMesh`，不改形狀；不用圓柱、球、平滑曲面 | 體素感來自方塊，圓滑幾何會出戲 |
 | A4 | 貼圖不畫光影 | 貼圖只放固有色與 `_n` 法線圖；明暗全部交給即時光 | 四個時段共用同一套貼圖，畫死的陰影在夜晚會穿幫 |
-| A5 | 貼圖不手改 | 改 `tools/gen_textures.gd`、`tools/gen_character.gd`、`tools/gen_element_icons.gd` 或 `tools/gen_fx_flipbooks.gd` 後重跑；PNG 是產物 | 可重現，也能一次調整全套色調 |
+| A5 | 貼圖不手改 | 改 `tools/gen_textures.gd`、`tools/gen_character.gd`、`tools/gen_element_icons.gd`、`tools/gen_fx_flipbooks.gd`、`tools/gen_soft_fx.gd` 或 `tools/gen_soft_water.gd` 後重跑；PNG 是產物 | 可重現，也能一次調整全套色調 |
 | A6 | 方塊貼圖走 triplanar | `Mats.tri()`（local triplanar），用 `BoxMesh.size` 定尺寸，**不要用 node scale**；合併時由 `Mats.batched_tri()` 與頂點自訂欄位保留原始座標、法線與切線 | scale 會把像素拉長，破壞 A1 |
 | A7 | 光影數值只放一處 | 四時段、場景微調、四季與晴雨天氣的太陽、環境光、霧、窗光、路燈全部在 `src/world/time_of_day.gd` 的 `PRESETS` | 調色時不用滿專案找數字 |
 | A8 | 暖冷對比 | 人造光（窗、路燈、營火）一律暖色；陰影與夜晚環境光偏冷 | 兩張參考圖的氛圍都靠這個 |
 | A9 | 角色是 2 頭身像素圖片 | `Sprite3D` 搭配 `shaders/pixel_character.gdshader`（Y 軸看板、立體法線圖、即時 3D 輪廓光、alpha cutout 深度寫入），以腳底為原點垂直補償鏡頭俯角 `1/cos(pitch)`，保留原像素寬度 | 維持紙片直立與接地，讓像素角色融入真實 3D 光影 |
 | A11 | Q 版世界比例 | 戴帽 B 主角基準高 1.65 公尺（44 原生像素 × 1.20 ÷ 32），33° 俯角下紙片補償高約 1.97 公尺。門高 1.5 公尺、一層樓 1.6 公尺、窗 0.75 公尺（24 px） | 用正常鏡頭同時看清主角和建築 |
 | A10 | 場景要有會動的東西 | 風吹花草與樹、落葉、蝴蝶、鳥、煙囪煙、塵埃光點、雲影、夜晚螢火蟲 | 驗收條件明寫「生動」 |
+
+**例外：法術特效是寫實柔邊（Harvey 2026-12-23 定案）。** 只適用 `src/world/spell_fx.gd`、`src/world/soft_fx.gd`、`src/world/soft_spells/` 與 `shaders/fx_*`、`shaders/spell_*`，包含它們掛在角色身上的水珠與冰殼。這些檔案可以用線性取樣、半透明混色與平滑曲面，不受 A2、A3 限制。貼圖仍由工具產生（A5），單顆粒子的亮度仍不超過 1.95。世界、角色、敵人與 UI 一律照 A1–A11，不能引用這條。目前水、火、雷、冰、土、奧術、生命七種基礎元素與它們的組招是柔邊；12 種融合元素還是像素粒子，照[簡報](design/spell_vfx_brief.md)分批更換。
 
 ## 3. 算繪設定
 
@@ -81,6 +83,8 @@ godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
 godot --headless --path . --script res://tools/gen_creatures.gd   # 重產四種怪物的像素圖集
 godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
 godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子與近戰刀光序列幀
+godot --path . --script res://tools/gen_soft_fx.gd                # 重產法術火焰與煙的流體序列幀（用 GPU 模擬，要開視窗，約 25 秒），之後跑 --import
+godot --path . --resolution 320x200 --script res://tools/gen_soft_water.gd # 重產法術的水序列幀（GPU 液體模擬，要開視窗），之後跑 --import
 godot --headless --path . --script res://tools/gen_ui_atlas.gd    # 重產 HUD、選角森林石台與木牌、試衣間與物理招式圖示
 godot --headless --path . --import                                # 讓引擎重新匯入（.import 由引擎產生，不手改）
 godot --headless --path . --script res://tests/run_tests.gd       # 純邏輯測試
@@ -101,7 +105,7 @@ godot --headless --path . --script res://tests/character_layers_test.gd # 逐格
 godot --headless --fixed-fps 60 --path . --script res://tests/job_menu_test.gd # 首次選職業、舊檔與重試、法師重擊、兩個隱藏據點、戰術八格與買斷
 godot --headless --path . --script res://tests/wardrobe_test.gd # 出生點到服飾店、試穿、換區、新舊存檔
 godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀態與角色周身的元素小靈
-godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池：固定容量、不新增節點、會自行消失
+godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池與柔邊層：固定容量、不新增節點、火不穿牆、會自行消失
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
@@ -124,6 +128,7 @@ godot --path . --script res://tools/capture_cycle.gd # 同一局的八張實窗�
 godot --headless --path . --script res://tests/river_seasons_test.gd -- --dev # 跨區換季時檢查天象鈕同步
 bash tests/capture_test.sh                                       # 缺圖、舊圖、失敗、逾時必須回報失敗
 godot --path . --script res://tools/benchmark.gd                # 固定路線效能基準（視窗要在前景；BENCH_LABEL／BENCH_COMPARE／BENCH_OFF 見檔頭）
+godot --resolution 1280x720 --fixed-fps 60 --path . --script res://tools/capture_base_spells.gd -- --dev --scene=forest --time=dusk --nohud # 逐格拍法術特效（FX_ONLY、FX_FRAMES、FX_CAM 等見檔頭）
 tools/capture.sh                                                  # 開視窗拍四個時段到 test_output/（可加 --scene=、--season=、--weather=、--nohud、--pos=x,z、--shots=day,night、--tag=名稱）
 godot --headless --path . --script res://tools/contact_sheet.gd   # 場景 × 時段總表 test_output/contact_sheet.png（先用 --tag=<場景> 拍齊）
 godot --path .                                                    # 實際遊玩

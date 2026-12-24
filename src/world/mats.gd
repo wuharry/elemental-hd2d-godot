@@ -254,6 +254,72 @@ static func fx_beam() -> ShaderMaterial:
 	return _cache[KEY]
 
 
+## 寫實柔邊層（BLUEPRINT 第 2 節法術例外）：火、煙、爆炸共用一份。contact 版會讀深度，在接觸面淡出。
+static func fx_soft(contact: bool) -> ShaderMaterial:
+	var key := "fx_soft:%s" % contact
+	if not _cache.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_soft.gdshader") if contact else preload("res://shaders/fx_soft_mobile.gdshader")
+		mat.set_shader_parameter("light_atlas", preload("res://assets/fx/soft_light.png"))
+		mat.set_shader_parameter("body_atlas", preload("res://assets/fx/soft_body.png"))
+		mat.set_shader_parameter("water_atlas", preload("res://assets/fx/soft_water.png"))
+		mat.render_priority = 2
+		_cache[key] = mat
+	return _cache[key]
+
+
+## 連續的水柱。比粒子先畫，水花與水滴才會疊在它前面。
+static func fx_liquid(contact: bool) -> ShaderMaterial:
+	var key := "fx_liquid:%s" % contact
+	if not _cache.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_liquid.gdshader") if contact else preload("res://shaders/fx_liquid_mobile.gdshader")
+		mat.render_priority = 1
+		_cache[key] = mat
+	return _cache[key]
+
+
+## 法術的冰：冰錐、冰晶與碎冰共用。
+static func fx_ice(refract: bool) -> ShaderMaterial:
+	var key := "fx_ice:%s" % refract
+	if not _cache.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_ice.gdshader") if refract else preload("res://shaders/fx_ice_mobile.gdshader")
+		mat.render_priority = 1
+		_cache[key] = mat
+	return _cache[key]
+
+
+static func fx_rock() -> ShaderMaterial:
+	const KEY := "fx_rock"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_rock.gdshader")
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
+static func fx_ribbon() -> ShaderMaterial:
+	const KEY := "fx_ribbon"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_ribbon.gdshader")
+		mat.render_priority = 3
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
+## 螢幕貼圖不含透明物，所以折射要比水面和火焰先畫。
+static func fx_refract() -> ShaderMaterial:
+	const KEY := "fx_refract"
+	if not _cache.has(KEY):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/fx_refract.gdshader")
+		mat.render_priority = -8
+		_cache[KEY] = mat
+	return _cache[KEY]
+
+
 static func element_wisp() -> ShaderMaterial:
 	const KEY := "element_wisp"
 	if not _cache.has(KEY):

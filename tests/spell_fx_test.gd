@@ -3,6 +3,10 @@ extends SceneTree
 ## 法術粒子池與雙平台火花契約：固定容量、不逐顆建節點、水反層隔離、HDR <= 1.95、會自行消失。
 ## 畫面好不好看仍要看 tools/capture.sh 與實機渲染截圖。
 
+## 已經換成寫實柔邊的七種基礎元素；融合元素仍是像素粒子。
+const SOFT_SET: Array[int] = [Elements.Type.WATER, Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
+	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
+
 var _passed := 0
 var _failed := 0
 
@@ -84,15 +88,229 @@ func _check_profile_variants() -> void:
 	compat_fx.free()
 
 
+## 寫實柔邊層（BLUEPRINT 第 2 節法術例外）：只接管基礎元素、固定容量、不穿牆、手機減量且不折射。
+func _check_soft_layer() -> void:
+	var fire := Elements.Type.FIRE
+	var wall := PackedFloat32Array([1.6, 1.6, 1.6, 1.6, 1.6])
+	var counts := {}
+	for method: String in ["forward_plus", "mobile", "gl_compatibility"]:
+		var fx := SpellFx.new(GraphicsProfile.for_method(method))
+		root.add_child(fx)
+		var soft := fx.soft_layer()
+		var nodes := soft.get_child_count()
+		_check(Elements.Type.values().all(func(e: int) -> bool: return fx.is_soft(e) == SOFT_SET.has(e)), "%s 柔邊層只接管七種基礎元素" % method)
+		fx.spray(fire, Vector3(0, 0.9, 0), Vector3.RIGHT, wall, 0.38, 1.0 / 60.0)
+		fx.call("_process", 1.0 / 60.0)
+		_check(soft.mote_count() >= 8 and fx.particle_count() == soft.mote_count(), "%s 噴火第一幀就有火鋒，且不再發像素粒子" % method)
+		var peak := 0
+		var reach := 0.0
+		for i in 26:
+			fx.spray(fire, Vector3(0, 0.9, 0), Vector3.RIGHT, wall, 0.38, 1.0 / 60.0)
+			fx.call("_process", 1.0 / 60.0)
+			peak = maxi(peak, soft.mote_count())
+			for m in soft.mote_count():
+				var mote: SoftFx.Mote = soft._motes[m]
+				if mote.look.kind == SoftFx.Kind.FLAME:
+					reach = maxf(reach, mote.at.x)
+		counts[method] = peak
+		_check(reach < 1.6 + 0.35, "%s 貼牆噴火，火舌中心停在牆前（最遠 %.2f 公尺）" % [method, reach])
+		# 最壞情況：八個目標各自著火、濕透或結凍，同時連放七種基礎元素。
+		var full := 0
+		var arcs := 0
+		var solids := 0
+		var water := soft.spell(Elements.Type.WATER) as SoftWater
+		var ice := soft.spell(Elements.Type.ICE) as SoftIce
+		for i in 60:
+			for e in SOFT_SET:
+				fx.muzzle(e, Vector3.UP, Vector3.RIGHT)
+				fx.impact(e, Vector3(2, 0.9, 0))
+				fx.beam(e, Vector3.UP, Vector3(6, 1, 0))
+				fx.pulse(e, Vector3.ZERO, 1.8)
+				fx.trail(e, Vector3(i * 0.2, 1, 0), Vector3.RIGHT, 1.0 / 60.0, 0.2)
+			for k in 8:
+				fx.burn_body(Vector3(k, 0, 0), 1.2, Vector3.ZERO, true, i / 60.0, 1.0 / 60.0, k == 0)
+				water.soak_body(Vector3(k, 0, 2), 1.5, Vector3.ZERO, i / 60.0, 1.0 / 60.0)
+				ice.chill_body(Vector3(k, 0, 4), 1.5, i / 60.0, 1.0 / 60.0)
+				if i % 20 == 0:
+					ice.thaw_body(Vector3(k, 0, 4), 1.5)
+			fx.zone_floor(fire, Vector3.ZERO, 1.6, 0.5)
+			fx.zone_floor(Elements.Type.ICE, Vector3.ZERO, 1.6, 0.5)
+			fx.zone_ambient(fire, Vector3.ZERO, 1.6, 1.0 / 60.0)
+			fx.call("_process", 1.0 / 60.0)
+			full = maxi(full, soft.mote_count())
+			arcs = maxi(arcs, soft.arc_count())
+			solids = maxi(solids, soft.solid_count())
+			if fx.get_node("SoftFx/SoftRefraction").multimesh.visible_instance_count > (0 if method == "mobile" else SoftFx.MAX_REFRACT):
+				arcs = 9999
+		_check(full > 200 and full <= SoftFx.MAX_MOTES and arcs > 20 and arcs <= SoftFx.MAX_ARCS and soft.get_child_count() == nodes,
+			"%s 連放一秒不超過容量也不加節點：粒子 %d、光帶 %d" % [method, full, arcs])
+		_check(solids > 20 and solids <= SoftFx.MAX_SOLIDS * (2 if method == "forward_plus" else 1),
+			"%s 冰晶與碎石有上限，手機減半：最多 %d 塊" % [method, solids])
+		for i in 240:
+			fx.call("_process", 1.0 / 60.0)
+		_check(soft.is_idle(), "%s 四秒後柔邊層全部清空" % method)
+		fx.free()
+	_check(counts["mobile"] < counts["forward_plus"] * 0.75, "手機噴火的粒子明顯較少：%d 對 %d" % [counts["mobile"], counts["forward_plus"]])
+	_check_low_frame_rate()
+	_check_crowded_heads()
+	_check_reach()
+	_check_debris()
+	for look_name: String in SoftFx._looks:
+		var look: SoftFx.Look = SoftFx._looks[look_name]
+		_check(look.opacity <= 1.0 and look.cover <= 1.0 and maxf(look.hue.r, maxf(look.hue.g, look.hue.b)) <= 1.0,
+			"柔邊外觀 %s 的色相、遮蔽與不透明度都在 0–1，亮度只由熱度決定" % look_name)
+
+
+## 玩家靠地上的痕跡判斷範圍，所以畫出來的圈要跟判定半徑一致；飄向目標的光點要真的抵達。
+func _check_reach() -> void:
+	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+	root.add_child(fx)
+	var soft := fx.soft_layer()
+	const RADIUS := 1.8
+	for e in SOFT_SET:
+		var marks := 0
+		var widest := 0.0
+		fx.pulse(e, Vector3.ZERO, RADIUS)
+		for i in 240:
+			fx.call("_process", 1.0 / 60.0)
+			for m in soft.mote_count():
+				var mote: SoftFx.Mote = soft._motes[m]
+				if mote.look.kind >= SoftFx.Kind.SCORCH:
+					marks += 1
+					widest = maxf(widest, Vector2(mote.at.x, mote.at.z).length() + maxf(mote.size0, mote.size1) * 0.5)
+		_check(marks > 0 and widest <= RADIUS * 1.35, "%s範圍技的貼地痕跡不超出判定半徑（圖框 %.2f／%.2f 公尺）" % [Elements.display_name(e), widest, RADIUS])
+	fx.impact(Elements.Type.LIFE, Vector3(0, 0.9, 0))
+	var ring := 0.0
+	for m in soft.mote_count():
+		if soft._motes[m].look.kind == SoftFx.Kind.GROVE:
+			ring = soft._motes[m].size1 * 0.5 * 0.84
+	_check(absf(ring - 1.35) < 0.02, "生命命中的藤蔓光環就是 1.35 公尺的治療範圍，實際 %.2f" % ring)
+	for i in 240:
+		fx.call("_process", 1.0 / 60.0)
+	var goal := Vector3(6, 1, 0)
+	for shown: int in [60, 30]:
+		var seed_mote := soft.waft("seed", Vector3(0, 1, 0), Vector3(3, 2.4, 1), goal, 0.6, 0.1, 0.1)
+		var closest := INF
+		for i in int(0.6 * shown):
+			fx.call("_process", 1.0 / shown)
+			closest = minf(closest, seed_mote.at.distance_to(goal))
+		_check(closest < 0.45, "每秒 %d 格時生命光點沿弧線飄到目標身上（差 %.2f 公尺）" % [shown, closest])
+	fx.free()
+
+
+## 碎石與碎冰要有重量：會落地、彈一下、滑行後停住，不穿進地面也不浮在空中。
+func _check_debris() -> void:
+	for e: int in [Elements.Type.EARTH, Elements.Type.ICE]:
+		var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+		root.add_child(fx)
+		var soft := fx.soft_layer()
+		var pile: Array = soft._solids[SoftFx.Solid.ROCK if e == Elements.Type.EARTH else SoftFx.Solid.ICE]
+		fx.impact(e, Vector3(0, 0.9, 0))
+		var thrown := pile.size()
+		var top := 0.0
+		var lowest := INF
+		for i in 54:
+			fx.call("_process", 1.0 / 60.0)
+			for c: SoftFx.Shard in pile:
+				if c.gravity > 0.0 and c.age > 0.0:
+					top = maxf(top, c.at.y)
+					lowest = minf(lowest, c.at.y)
+		var resting := pile.filter(func(c: SoftFx.Shard) -> bool: return c.gravity > 0.0 and c.at.y < 0.3 and c.velocity.length() < 1.2)
+		_check(thrown >= 10 and top > 0.9 and lowest > -0.02 and resting.size() >= 4,
+			"%s命中崩出 %d 塊，最高 %.1f 公尺，落地後停住 %d 塊" % [Elements.display_name(e), thrown, top, resting.size()])
+		fx.free()
+
+
+## 大混戰把粒子用完時，敵人射來的火球與雷球仍要看得見。
+func _check_crowded_heads() -> void:
+	for e: int in [Elements.Type.FIRE, Elements.Type.LIGHTNING]:
+		var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+		root.add_child(fx)
+		var soft := fx.soft_layer()
+		var peak := 0
+		var hidden := 0
+		for i in 90:
+			for k in 3:
+				fx.impact(Elements.Type.FIRE, Vector3(3, 0.6, k * 2))
+			for k in 4:
+				fx.trail(e, Vector3(k, 0.9, -6 + i * 0.1), Vector3.BACK, 1.0 / 60.0, 0.1)
+			fx.call("_process", 1.0 / 60.0)
+			peak = maxi(peak, soft.mote_count())
+			var heads := 0
+			for m in soft.mote_count():
+				var mote: SoftFx.Mote = soft._motes[m]
+				if mote.look.kind == SoftFx.Kind.BLAST and mote.look.vital and mote.age < 0.02:
+					heads += 1
+			hidden += 1 if heads < 4 else 0
+		_check(peak > SoftFx.MAX_MOTES - SoftFx.HEAD_ROOM and hidden == 0,
+			"粒子用完時（最多 %d 顆）四顆%s球的彈頭每幀都在，缺了 %d 幀" % [peak, "火" if e == Elements.Type.FIRE else "雷", hidden])
+		fx.free()
+
+
+## 手機掉到 30、20 格時，物理仍是 60 格：彈頭要照樣畫得出來，身上的火不能忽疏忽密。
+func _check_low_frame_rate() -> void:
+	var step := 1.0 / 60.0
+	var steady_drip := 0.0
+	for shown: int in [60, 30, 20]:
+		var ticks := 60 / shown
+		var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
+		root.add_child(fx)
+		var soft := fx.soft_layer()
+		for e: int in [Elements.Type.LIGHTNING, Elements.Type.FIRE]:
+			for i in ticks:
+				fx.trail(e, Vector3(i * 0.2, 1, 0), Vector3.RIGHT, step, 0.2)
+			fx.call("_process", 1.0 / shown)
+			var core := 0.0
+			for m in soft.mote_count():
+				var mote: SoftFx.Mote = soft._motes[m]
+				if mote.look.kind == SoftFx.Kind.BLAST:
+					core = maxf(core, 1.0 - mote.age / mote.life)
+			_check(core > 0.5, "每秒 %d 格時%s球的本體第一幀還有過半的壽命（%.2f）" % [shown, "雷" if e == Elements.Type.LIGHTNING else "火", core])
+			for i in 240:
+				fx.call("_process", step)
+		# 三個站位的補火拍子不同，平均數量都要接近 60 格時的樣子。
+		var clock := 0.0
+		for spot: float in [0.0, 0.9, 1.7]:
+			var total := 0.0
+			for frame in shown * 4:
+				for i in ticks:
+					clock += step
+					fx.burn_body(Vector3(spot, 0, 0), 1.5, Vector3.ZERO, false, clock, step, true)
+				fx.call("_process", 1.0 / shown)
+				if frame >= shown:
+					for m in soft.mote_count():
+						total += 1.0 if soft._motes[m].look.kind == SoftFx.Kind.TONGUE else 0.0
+			var average := total / (shown * 3)
+			_check(average > 15.0 and average < 23.0, "每秒 %d 格時身上的火苗平均 %.1f 撮，站在哪裡都差不多" % [shown, average])
+			for i in 120:
+				fx.call("_process", step)
+		var water := soft.spell(Elements.Type.WATER) as SoftWater
+		var drops := 0.0
+		for frame in shown * 4:
+			for i in ticks:
+				clock += step
+				water.soak_body(Vector3.ZERO, 1.5, Vector3.ZERO, clock, step)
+			fx.call("_process", 1.0 / shown)
+			if frame >= shown:
+				for m in soft.mote_count():
+					drops += 1.0 if soft._motes[m].look.kind == SoftFx.Kind.DROP else 0.0
+		drops /= shown * 3
+		if shown == 60:
+			steady_drip = drops
+		_check(drops > 1.0 and absf(drops - steady_drip) < steady_drip * 0.35, "每秒 %d 格時濕身的水珠平均 %.1f 顆，疏密不變" % [shown, drops])
+		fx.free()
+
+
 func _run() -> void:
 	_check_graphics_profiles()
 	_check_profile_variants()
+	_check_soft_layer()
 
 	var fx := SpellFx.new(GraphicsProfile.for_method("forward_plus"))
 	root.add_child(fx)
-	var expected_nodes := 4 + SpellFx.MAX_LIGHTS + SpellFx.MAX_SPARK_BURSTS + 1
+	var expected_nodes := 4 + SpellFx.MAX_LIGHTS + SpellFx.MAX_SPARK_BURSTS + 1 + 1
 	var nodes := fx.get_child_count()
-	_check(nodes == expected_nodes, "三個 MultiMesh、固定閃光燈、火花池與地板碰撞盒共 %d 個子節點，實際 %d" % [expected_nodes, nodes])
+	_check(nodes == expected_nodes, "四個 MultiMesh、固定閃光燈、火花池、地板碰撞盒與柔邊層共 %d 個子節點，實際 %d" % [expected_nodes, nodes])
 	for light: Node in fx.get_children():
 		if light is OmniLight3D:
 			_check(not light.shadow_enabled and light.light_volumetric_fog_energy == 0.0
@@ -142,10 +360,10 @@ func _run() -> void:
 		fx.spray(e, Vector3.UP, Vector3.RIGHT, PackedFloat32Array([3.0, 4.0, 4.5]), 0.38, 0.1)
 		fx.call("_process", 1.0 / 60.0)
 	_check(all_hdr_safe, "19 種元素的火花色階全數 <= 1.95（雙平台 HDR 安全上限）")
-	_check(fx.particle_count() > 0 and fx.segment_count() > 0 and fx.active_spark_bursts() > 0,
-		"各元素的特效確實發出粒子、光束線段與火花爆發")
-	_check(fx.particle_count() <= SpellFx.MAX_AIR + SpellFx.MAX_GROUND
-		and fx.segment_count() <= SpellFx.MAX_SEGMENTS
+	_check(fx.particle_count() > 0 and fx.segment_count() > 0, "各元素的特效確實發出粒子與光束線段")
+	_check(fx.active_spark_bursts() == 0, "命中不再噴放射狀的直線火花，實際 %d 格" % fx.active_spark_bursts())
+	_check(fx.particle_count() <= SpellFx.MAX_AIR + SpellFx.MAX_GROUND + SoftFx.MAX_MOTES
+		and fx.segment_count() <= SpellFx.MAX_SEGMENTS + SoftFx.MAX_ARCS
 		and fx.active_spark_bursts() <= SpellFx.MAX_SPARK_BURSTS,
 		"19 種元素同時全放也不超過容量：粒子 %d、線段 %d、火花池 %d" % [fx.particle_count(), fx.segment_count(), fx.active_spark_bursts()])
 	_check(fx.get_child_count() == nodes, "發射特效不新增節點")

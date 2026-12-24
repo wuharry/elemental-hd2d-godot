@@ -91,7 +91,14 @@ func _run() -> void:
 	check(not first.combat_state.has_status("frozen") and runtime._chill_patches.is_empty(), "冰塊飛行中不提前凍結或留雲")
 	runtime._tick_projectiles(0.4)
 	check(first.combat_state.has_status("frozen") and runtime._chill_patches.size() == 1, "碎冰命中濕木樁才凍結並留下寒氣雲")
+	runtime._tick_bodies(1.0 / 60.0)
+	runtime._tick_bodies(1.0 / 60.0)
+	check(first.find_children("IceCasing*", "MeshInstance3D", false, false).size() == 1 and not second.has_node("IceCasing"),
+		"凍住的標的長出一層冰殼，沒凍住的沒有")
 	reset_targets()
+	runtime._tick_bodies(1.0 / 60.0)
+	await frames()
+	check(not first.has_node("IceCasing") and runtime._casings.is_empty() and runtime.fx.soft_layer().solid_count() > 0, "解凍時冰殼清掉並碎成冰塊")
 	clear_effects()
 	cast_from(spell([Elements.Type.FIRE]), origin, Vector3.RIGHT)
 	for i in 4:
@@ -511,6 +518,17 @@ func _run() -> void:
 		runtime._physics_process(0.05)
 	check((runtime.env_objects[0]["pos"] as Vector3).x > -3.5 and sentinel.combat_state.health < hp_before_ram - 20.0,
 		"磁力拉動鐵礦車滑行並實際衝撞敵人造成重傷")
+
+	# 敵人凍住時被移除，冰殼要跟著清掉；玩家自己被凍住也看得到。
+	sentinel.combat_state.statuses["frozen"] = 2.0
+	player.combat_state.statuses["frozen"] = 2.0
+	runtime._tick_bodies(1.0 / 60.0)
+	check(sentinel.has_node("IceCasing") and player.has_node("IceCasing"), "敵人與玩家凍住時都有冰殼")
+	sentinel.free()
+	player.combat_state.reset()
+	runtime._tick_bodies(1.0 / 60.0)
+	await frames()
+	check(runtime._casings.is_empty() and not player.has_node("IceCasing"), "敵人消失或玩家解凍後不留冰殼")
 
 	var runtime_ref: WeakRef = weakref(runtime)
 	world.free()

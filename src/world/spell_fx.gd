@@ -39,6 +39,10 @@ var _spark_floor: GPUParticlesCollisionBox3D
 var _spark_trail_mat: StandardMaterial3D
 var _spark_warmed_up := false
 var _beams: Array[Dictionary] = []
+var _soft: SoftFx
+## 已搬到寫實柔邊層的元素（BLUEPRINT 第 2 節法術例外），其餘沿用像素粒子。清空可對照舊版。
+var soft_elements: Array[int] = [Elements.Type.WATER, Elements.Type.FIRE, Elements.Type.LIGHTNING, Elements.Type.ICE,
+	Elements.Type.EARTH, Elements.Type.ARCANE, Elements.Type.LIFE]
 var _rng := RandomNumberGenerator.new()
 var _reach := 0.0
 
@@ -214,8 +218,10 @@ func _init(profile: GraphicsProfile = null) -> void:
 		light.visible = false
 		light.add_to_group("magic_lights")
 		add_child(light)
-		_lights.append({"light": light, "energy": 0.0, "age": 0.0, "life": 0.0})
+		_lights.append({"light": light, "energy": 0.0, "age": 0.0, "life": 0.0, "key": 0})
 	_build_spark_pool()
+	_soft = SoftFx.new(self, _profile)
+	add_child(_soft)
 
 
 func _ready() -> void:
@@ -347,11 +353,19 @@ func _add_instance(label: String, multi: MultiMesh, material: Material) -> void:
 
 
 func particle_count() -> int:
-	return _air.count + _ground.count
+	return _air.count + _ground.count + _soft.mote_count()
 
 
 func segment_count() -> int:
-	return _segs.size()
+	return _segs.size() + _soft.arc_count()
+
+
+func is_soft(e: int) -> bool:
+	return e in soft_elements
+
+
+func soft_layer() -> SoftFx:
+	return _soft
 
 
 # ---------- 色盤與分類 ----------
@@ -559,10 +573,19 @@ func segment(a: Vector3, b: Vector3, width: float, from: Color, to: Color, secon
 
 
 func flash(at: Vector3, color: Color, energy: float, light_range: float, seconds: float) -> void:
+	hold_light(0, at, color, energy, light_range, seconds)
+
+
+## key 不為 0 時沿用同一盞燈：火舌與電弧逐幀更新位置，不會把燈池吃光。
+func hold_light(key: int, at: Vector3, color: Color, energy: float, light_range: float, seconds: float) -> void:
 	var best := _lights[0]
 	for slot in _lights:
+		if key != 0 and int(slot["key"]) == key and float(slot["life"]) > 0.0:
+			best = slot
+			break
 		if float(slot["life"]) - float(slot["age"]) < float(best["life"]) - float(best["age"]):
 			best = slot
+	best["key"] = key
 	var light: OmniLight3D = best["light"]
 	light.position = at
 	light.light_color = color
@@ -582,6 +605,7 @@ func _process(delta: float) -> void:
 		right = camera.global_basis.x
 		up = camera.global_basis.y
 	_tick_beams(delta)
+	_soft.tick(delta, camera)
 	_air.update(delta, right, up)
 	_ground.update(delta, right, up)
 	_warp.update(delta, right, up)
@@ -691,6 +715,9 @@ func _fan(dir: Vector3, spread: float) -> Vector3:
 
 ## 杖尖的爆閃：一小團白熱的爆心、往前噴的火花，和一下很快熄掉的局部光。
 func muzzle(e: int, at: Vector3, dir: Vector3) -> void:
+	if is_soft(e):
+		_soft.spell(e).muzzle(at, dir)
+		return
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.6)
 	var mid := hdr(pal[0], 1.5)
@@ -739,6 +766,9 @@ func _body(e: int) -> int:
 
 ## 腳下的雙股氣流只在出手瞬間掠過。
 func cast_circle(e: int, feet: Vector3) -> void:
+	if is_soft(e):
+		_soft.spell(e).cast_circle(feet)
+		return
 	var pal := palette(e)
 	decal(Shape.RUNE, feet, 0.42, 30, 40, hdr(pal[1], 1.7), hdr(pal[0], 1.1), 2.4)
 
@@ -748,6 +778,9 @@ func cast_circle(e: int, feet: Vector3) -> void:
 ## step 是這一格飛過的距離；發射點沿這段路徑打散，尾跡才不會一格一團。
 ## 四層：序列幀主體、白熱亮芯（主體自己的亮度階）、飛濺與黑煙、熱浪扭曲（色光由飛行物自己帶）。
 func trail(e: int, head: Vector3, dir: Vector3, delta: float, step := 0.0) -> void:
+	if is_soft(e):
+		_soft.spell(e).trail(head, dir, delta, step)
+		return
 	var at := head - dir * _r(0.0, step)
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.4)
@@ -853,6 +886,9 @@ func _fusion_hit(e: int, at: Vector3, power: float) -> void:
 
 ## 命中爆點。power 1 是一般命中；較小的值給連鎖、餘波用。
 func impact(e: int, at: Vector3, power := 1.0) -> void:
+	if is_soft(e):
+		_soft.spell(e).hit(at, power)
+		return
 	if e in Elements.FUSED_ICON_ORDER:
 		_fusion_hit(e, at, power)
 		return
@@ -955,7 +991,10 @@ func impact(e: int, at: Vector3, power := 1.0) -> void:
 
 ## reaches 是扇面各射線被牆擋住前的距離，粒子壽命依它截斷，不穿牆。
 ## 主體是沿噴射方向邊飛邊放大的序列幀團，噴口密集所以最亮；外圍是細碎飛濺。
-func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, delta: float) -> void:
+func spray(e: int, origin: Vector3, dir: Vector3, reaches: PackedFloat32Array, half_angle: float, delta: float, power := 1.0) -> void:
+	if is_soft(e):
+		_soft.spell(e).spray(origin, dir, reaches, half_angle, delta, power)
+		return
 	var pal := palette(e)
 	var hot := hdr(pal[1], 1.9)
 	var mid := hdr(pal[0], 1.4)
@@ -1043,8 +1082,12 @@ func _ray(dir: Vector3, reaches: PackedFloat32Array, half_angle: float) -> Vecto
 # ---------- 光束與閃電 ----------
 
 ## 光束在自己的生命內會重打幾次（閃電每次換一條折線），由 _tick_beams 排程。
-func beam(e: int, start: Vector3, end: Vector3) -> void:
+## power 只影響柔邊層的粗細：兩顆同元素較粗，連鎖跳電較細。
+func beam(e: int, start: Vector3, end: Vector3, power := 1.0) -> void:
 	if start.distance_to(end) < 0.05:
+		return
+	if is_soft(e):
+		_soft.spell(e).beam(start, end, power)
 		return
 	var strikes := 1
 	var gap := 0.07
@@ -1197,8 +1240,21 @@ func _bolt(start: Vector3, end: Vector3, side: Vector3, lift: Vector3, jitter: f
 
 # ---------- 地面場與脈衝 ----------
 
+## 領域落地時鋪一次底圖。回傳 false 表示這個元素沿用 spell_zone_pool 的像素池面。
+func zone_floor(e: int, center: Vector3, radius: float, seconds: float) -> bool:
+	return is_soft(e) and _soft.spell(e).zone_floor(center, radius, seconds)
+
+
+## 角色身上的燃燒狀態，每幀補火舌。lit 只給其中一個目標，免得把閃光燈池占滿。
+func burn_body(feet: Vector3, height: float, drift: Vector3, heavy: bool, clock: float, delta: float, lit: bool) -> void:
+	(_soft.spell(Elements.Type.FIRE) as SoftFire).burn_body(feet, height, drift, heavy, clock, delta, lit)
+
+
 ## 持續場每幀補少量粒子；數量跟面積走，場消失就自然停。
 func zone_ambient(e: int, center: Vector3, radius: float, delta: float) -> void:
+	if is_soft(e):
+		_soft.spell(e).zone_ambient(center, radius, delta)
+		return
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.3)
 	var mid := hdr(pal[0], 1.5)
@@ -1274,6 +1330,9 @@ func magnetic_pulse(center: Vector3, radius: float, repel: bool) -> void:
 
 ## 以角色或落點為中心的一次性脈衝（治療、降雨起手）。
 func pulse(e: int, center: Vector3, radius: float) -> void:
+	if is_soft(e):
+		_soft.spell(e).pulse(center, radius)
+		return
 	var pal := palette(e)
 	var hot := hdr(pal[1], 2.4)
 	var mid := hdr(pal[0], 1.5)
@@ -1294,6 +1353,9 @@ func pulse(e: int, center: Vector3, radius: float) -> void:
 
 ## 構造物從地面冒出時的塵土與碎屑。
 func raise(e: int, at: Vector3) -> void:
+	if is_soft(e):
+		_soft.spell(e).raise(at)
+		return
 	var pal := palette(e)
 	if e in [Elements.Type.WOOD, Elements.Type.METAL, Elements.Type.CRYSTAL, Elements.Type.MAGIC_CRYSTAL]:
 		_fusion_hit(e, at + Vector3.UP * 0.24, 0.95)

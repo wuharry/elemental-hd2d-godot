@@ -15,6 +15,8 @@ const MAX_PROJECTILES := 32
 const MAX_ZONES := 8
 const MAX_STRUCTURES := 8
 const MAX_MINES := 15
+## 一直都在的狀態特效只畫玩家附近的：軟泥整場都是濕的，畫面外的不必滴水。
+const IDLE_FX_NEAR := 18.0
 const MAX_FLASHES := 48
 const TURRET_INTERVAL := 2.2
 const TURRET_RANGE := 7.0
@@ -68,14 +70,15 @@ var _shield_light: OmniLight3D
 var _shield_element := -1
 var _shield_cast_flash := 0.0
 var _shield_was_active := false
-var _player_wet_root: Node3D
-var _player_wet_puddle: MeshInstance3D
-var _player_wet_drips: Array[MeshInstance3D] = []
 var _clock := 0.0
 ## 玩家進入本區的落點，第一個物理幀記下，倒地後送回這裡。
 var _entry := Vector3.INF
 var fx: SpellFx
 var _emitters: Array[Dictionary] = []
+## 著火或濕透的目標上一幀的位置，火舌與水珠才會跟著身體走。
+var _body_spots := {}
+## 凍住的目標身上的冰殼：實例編號 → 節點、位置、身高。目標倒下時仍要知道在哪裡碎開。
+var _casings := {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -108,7 +111,6 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	player.revived.connect(_return_to_entry)
 	_sync_combat_style()
 	_build_shield()
-	_build_player_wet_fx()
 
 
 ## 換季後靜態碰撞體的 RID 已更新，角色和場上物件沿用原本的狀態。
@@ -147,7 +149,7 @@ func _setup_env_props() -> void:
 						Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
 					puddle_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var ice_sz := Vector3(radius * 1.62, 0.05, radius * 1.15)
-				var ice_sheet := Build.box(root, ice_sz, Vector3(0, 0.028, 0), Mats.altar_ice(ice_sz))
+				var ice_sheet := Build.box(root, ice_sz, Vector3(0, 0.028, 0), Mats.fx_ice(not fx.graphics_profile().is_mobile))
 				ice_sheet.visible = false
 				env_objects.append({"kind": "puddle", "node": root, "pos": pos3, "radius": radius,
 					"puddle_quad": puddle_quad, "ice_mesh": ice_sheet, "frozen_remaining": 0.0, "interacted": false})
@@ -607,40 +609,6 @@ func _update_shield(delta: float) -> void:
 		_shield_sparks[i].rotation = Vector3(p * 3.0, a, PI * 0.25)
 
 
-func _build_player_wet_fx() -> void:
-	_player_wet_root = Node3D.new()
-	_player_wet_root.name = "PlayerWetFX"
-	add_child(_player_wet_root)
-	_player_wet_puddle = Build.quad(_player_wet_root, Vector2(1.20, 1.20), Vector3(0, 0.032, 0),
-		Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
-	_player_wet_puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat_a := Mats.altar_energy(Color("#38bfff"), 2.3)
-	var mat_b := Mats.altar_energy(Color("#a2f4ff"), 2.5)
-	for i in 8:
-		var drip := Build.box(_player_wet_root, Vector3(0.038, 0.085, 0.038), Vector3.ZERO,
-			mat_b if i % 2 == 0 else mat_a)
-		drip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_player_wet_drips.append(drip)
-	_player_wet_root.visible = false
-
-
-func _update_player_wet_fx() -> void:
-	_player_wet_root.global_position = player.global_position
-	var wet := player.combat_state.is_wet_conductive()
-	_player_wet_root.visible = wet
-	if not wet:
-		return
-	_player_wet_puddle.set_instance_shader_parameter("effect_time", _clock)
-	for i in _player_wet_drips.size():
-		var speed := 1.1 + float(i % 4) * 0.17
-		var phase := fposmod(_clock * speed + float(i) * 0.173, 1.0)
-		var fall := clampf((phase - 0.14) / 0.86, 0.0, 1.0)
-		var a := float(i) * TAU / 8.0 + 0.35
-		var r := 0.34 if i % 2 == 0 else 0.22
-		var start_y := 1.32 if i % 2 == 0 else 0.88
-		_player_wet_drips[i].position = Vector3(cos(a) * r, lerpf(start_y, 0.05, fall * fall), sin(a) * r)
-
-
 # ---------- 法術施放與場上結算 ----------
 
 ## 先驗證能否放出，讓無效落點和室內降雨保留手動佇列、免扣快捷冷卻。
@@ -771,6 +739,7 @@ func _physics_process(delta: float) -> void:
 	_tick_bursts(delta)
 	_tick_projectiles(delta)
 	_tick_zones(delta)
+	_tick_bodies(delta)
 	_tick_structures(delta)
 	_tick_mines(delta)
 	_tick_chill_patches(delta)
@@ -779,7 +748,6 @@ func _physics_process(delta: float) -> void:
 	_tick_emitters(delta)
 	_tick_turret(delta)
 	_update_shield(delta)
-	_update_player_wet_fx()
 
 
 func _cast_burst(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
@@ -841,7 +809,10 @@ func _deploy_mines(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 		var root := Node3D.new()
 		root.name = "ElementMine"
 		add_child(root)
-		root.global_position = pos
+		root.global_position = pos + Vector3.UP * 0.6
+		root.create_tween().tween_property(root, "global_position", pos, 0.24).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		if fx.is_soft(dom):
+			fx.soft_layer().spell(dom).plant(pos)
 		Build.box(root, Vector3(0.36, 0.08, 0.36), Vector3(0, 0.04, 0), Mats.metal(Color("#6a5c74")))
 		var gem := Build.prism(root, Vector3(0.20, 0.16, 0.20), Vector3(0, 0.14, 0),
 			Mats.altar_energy(Elements.color(dom), 2.1))
@@ -865,6 +836,9 @@ func _tick_mines(delta: float) -> void:
 			if not triggered and mine["style"] == "mending_mines" and _within(pos, player.global_position, 0.88) \
 					and player.combat_state.health < player.combat_state.max_health:
 				triggered = true
+		var dom: int = mine["element"]
+		if not triggered and fx.is_soft(dom) and pos.distance_to(player.global_position) < IDLE_FX_NEAR:
+			fx.soft_layer().spell(dom).smolder(pos + Vector3.UP * 0.16, _clock, delta)
 		if triggered:
 			_detonate_mine(mine)
 			_remove_effect(mines, i)
@@ -977,14 +951,16 @@ func _projectile(context: Dictionary, origin: Vector3, dir: Vector3, hostile: bo
 		Build.box(core, Vector3(0.46, 0.42, 0.44), Vector3.ZERO, rock_mat)
 		Build.box(core, Vector3(0.30, 0.26, 0.30), Vector3(0.14, 0.16, -0.08), rock_mat, Vector3(25, 35, 15))
 		Build.box(core, Vector3(0.22, 0.2, 0.24), Vector3(-0.16, -0.1, 0.1), rock_mat, Vector3(-20, 15, 30))
-	elif style == "hail_boulder" or _fragile_ice(spell):
-		var ice_sz := Vector3.ONE * (0.52 if style == "hail_boulder" else 0.32)
-		Build.box(core, ice_sz, Vector3.ZERO, Mats.altar_ice(ice_sz))
+	elif e == Elements.Type.ICE:
+		core.add_child(SoftIce.bolt(style == "hail_boulder", not fx.graphics_profile().is_mobile, _fx_power(spell)))
+		core.basis = Basis.looking_at(dir)
 	else:
 		orb_mesh = Build.quad(n, Vector2(0.625, 0.625), Vector3.ZERO, Mats.spell_orb())
 		orb_mesh.set_instance_shader_parameter("primary_color", pal[0])
 		orb_mesh.set_instance_shader_parameter("accent_color", pal[1])
 		orb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# 柔邊層的火球、雷球與水球由 fx.trail() 畫頭，像素光球只留給融合元素。
+		orb_mesh.visible = not fx.is_soft(e)
 	var light := OmniLight3D.new()
 	light.light_color = pal[0].lerp(pal[1], 0.3)
 	light.light_energy = 1.15
@@ -1045,7 +1021,11 @@ func _tick_projectiles(delta: float) -> void:
 			continue
 		n.global_position = finish
 		var core: Node3D = bolt["core"]
-		core.rotation += Vector3(2.8, 3.6, 1.9) * delta
+		if core.has_node("IceLance"):
+			# 冰錐尖端永遠朝前，只繞著飛行方向自轉。
+			core.rotate_object_local(Vector3.BACK, 12.0 * delta)
+		else:
+			core.rotation += Vector3(2.8, 3.6, 1.9) * delta
 		if is_instance_valid(bolt["orb"]):
 			(bolt["orb"] as MeshInstance3D).set_instance_shader_parameter("effect_time", _clock + age)
 		fx.trail(int(bolt["context"]["spell"]["dominant"]), finish, dir, delta, step)
@@ -1069,7 +1049,8 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 		if not blocked.is_empty() and not _is_combat_actor(blocked.collider) and not touched.has(blocked.rid):
 			touched[blocked.rid] = true
 			_hit(blocked.collider, context, ray)
-	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45})
+	_emitters.append({"element": e, "origin": origin, "dir": dir, "reaches": reaches, "remaining": 0.45,
+		"power": _fx_power(spell)})
 	fx.flash(origin + dir * 1.2, pal[0].lerp(pal[1], 0.4), 1.5, 4.0, 0.4)
 	for actor in _combat_actors():
 		var toward := actor.global_position - player.global_position
@@ -1084,7 +1065,8 @@ func _cone(context: Dictionary, origin: Vector3, dir: Vector3) -> void:
 func _tick_emitters(delta: float) -> void:
 	for i in range(_emitters.size() - 1, -1, -1):
 		var emitter: Dictionary = _emitters[i]
-		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], SpellRules.CONE_HALF_ANGLE, delta)
+		fx.spray(int(emitter["element"]), emitter["origin"], emitter["dir"], emitter["reaches"], SpellRules.CONE_HALF_ANGLE, delta,
+			float(emitter["power"]))
 		emitter["remaining"] = float(emitter["remaining"]) - delta
 		if float(emitter["remaining"]) <= 0.0:
 			_emitters.remove_at(i)
@@ -1101,7 +1083,7 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 		omit.append(player.get_rid())
 	var hit := _trace(origin, origin + dir * distance, omit)
 	var end: Vector3 = hit.get("position", origin + dir * distance)
-	_spawn_beam_vfx(origin, end, e)
+	_spawn_beam_vfx(origin, end, e, _fx_power(spell))
 	_environment_reactions(context, origin, end, 0.45)
 	if hit.is_empty():
 		return
@@ -1141,8 +1123,13 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 		_chain(context, collider, end)
 
 
-func _spawn_beam_vfx(start: Vector3, end: Vector3, e: int) -> void:
-	fx.beam(e, start, end)
+func _spawn_beam_vfx(start: Vector3, end: Vector3, e: int, power := 1.0) -> void:
+	fx.beam(e, start, end, power)
+
+
+## 同元素多投入一顆，畫面份量加三成五。只給特效用，傷害另由 SpellRules 算。
+func _fx_power(spell: Dictionary) -> float:
+	return 1.0 + 0.35 * clampi((spell["elements"] as Array).count(spell["dominant"]) - 1, 0, 2)
 
 
 func _actor_state(actor: Object) -> CombatState:
@@ -1217,7 +1204,7 @@ func _chain(context: Dictionary, first: Object, at: Vector3) -> void:
 				continue
 			if _clear_to(src_tip, cand_tip, candidate, omitted):
 				visited.append(candidate)
-				_spawn_beam_vfx(src_tip, cand_tip, Elements.Type.LIGHTNING)
+				_spawn_beam_vfx(src_tip, cand_tip, Elements.Type.LIGHTNING, 0.62)
 				_hit(candidate, chain_ctx, Vector3.ZERO)
 				frontier.append({"obj": candidate, "pos": cand_pos, "out_r": radii.x})
 
@@ -1377,6 +1364,7 @@ func _spawn_chill_patch(at: Vector3) -> void:
 	disc.set_instance_shader_parameter("fade_alpha", 0.85)
 	disc.set_instance_shader_parameter("world_radius", 1.35)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	disc.visible = not fx.zone_floor(Elements.Type.ICE, p, 1.4, 2.4)
 	_chill_patches.append({"node": root, "disc": disc, "pos": p, "radius": 1.4, "remaining": 2.4})
 
 
@@ -1508,6 +1496,8 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	pool_mesh.set_instance_shader_parameter("world_radius", radius * 1.05)
 	pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fx.impact(element, at + Vector3.UP * 0.1, 0.7)
+	var seconds := clampf(float(spell["duration"]), 4.0, 12.0)
+	pool_mesh.visible = not fx.zone_floor(element, at, radius, seconds)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0, 0.45, 0)
 	light.light_color = pal[0].lerp(pal[1], 0.35)
@@ -1519,8 +1509,57 @@ func _zone(context: Dictionary, at: Vector3, element: int) -> void:
 	light.add_to_group("magic_lights")
 	n.add_child(light)
 	zones.append({"node": n, "pool": pool_mesh, "motes": [], "element": element, "radius": radius,
-		"remaining": clampf(float(spell["duration"]), 4.0, 12.0), "tick": 0.0, "context": context, "born": _clock})
+		"remaining": seconds, "tick": 0.0, "context": context, "born": _clock})
 	_credit(context)
+
+
+## 狀態特效要包住多高的身體。
+func _body_height(actor: Node3D) -> float:
+	if actor is ElementalEnemy:
+		return 0.75 if (actor as ElementalEnemy).kind == "mire_slime" else 1.15
+	return 1.35 if actor == player else 1.5
+
+
+## 標的、怪物與玩家身上的燃燒、潮濕與冰凍，畫面統一由特效層負責；狀態與傷害仍在 CombatState。
+func _tick_bodies(delta: float) -> void:
+	var water := fx.soft_layer().spell(Elements.Type.WATER) as SoftWater
+	var ice := fx.soft_layer().spell(Elements.Type.ICE) as SoftIce
+	var lit := true
+	var spots := {}
+	var cased := {}
+	var bodies := _combat_actors()
+	bodies.append(player)
+	for actor in bodies:
+		var cs := player.combat_state if actor == player else _actor_state(actor)
+		var heavy := cs.has_status("heavy_burning")
+		var burning := actor != player and (heavy or cs.has_status("burning"))
+		var frozen := cs.has_status("frozen")
+		var wet := not frozen and cs.is_wet_conductive() and not cs.has_status("petrified")
+		if not (burning or frozen or wet):
+			continue
+		var at := actor.global_position
+		var id := actor.get_instance_id()
+		var tall := _body_height(actor)
+		var drift := ((at - (_body_spots.get(id, at) as Vector3)) / delta).limit_length(5.0)
+		spots[id] = at
+		if burning:
+			fx.burn_body(at, tall, drift, heavy, _clock, delta, lit)
+			lit = false
+		if frozen:
+			var node: MeshInstance3D = _casings[id]["node"] if _casings.has(id) and is_instance_valid(_casings[id]["node"]) else ice.freeze_body(actor, tall)
+			cased[id] = {"node": node, "at": at, "tall": tall}
+			ice.chill_body(at, tall, _clock, delta)
+		elif wet and at.distance_to(player.global_position) < IDLE_FX_NEAR:
+			water.soak_body(at, tall, drift, _clock, delta)
+	for id: int in _casings:
+		if cased.has(id):
+			continue
+		var gone: Dictionary = _casings[id]
+		ice.thaw_body(gone["at"], gone["tall"])
+		if is_instance_valid(gone["node"]):
+			(gone["node"] as Node).queue_free()
+	_casings = cased
+	_body_spots = spots
 
 
 func _tick_zones(delta: float) -> void:
@@ -2222,6 +2261,7 @@ func _ring(at: Vector3, element: int, radius: float, repel := false) -> void:
 	disc.set_instance_shader_parameter("fade_alpha", 1.0)
 	disc.set_instance_shader_parameter("world_radius", radius * 1.05)
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	disc.visible = not fx.is_soft(element)
 	if magnetic:
 		fx.magnetic_pulse(at, radius, repel)
 	else:

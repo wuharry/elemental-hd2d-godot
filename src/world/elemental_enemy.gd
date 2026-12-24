@@ -33,10 +33,6 @@ var is_metal := false
 var home := Vector3.ZERO
 var terrain: SceneDef
 var _body: CreatureSprite
-var _wet_puddle: MeshInstance3D
-var _burn_root: Node3D
-var _burn_flames: Array[MeshInstance3D] = []
-var _freeze_root: Node3D
 var _time := 0.0
 @onready var recoil := preload("res://src/world/spell_recoil.gd").new()
 var _attack_cd := 1.6
@@ -116,29 +112,8 @@ func _ready() -> void:
 	recoil.add_child(_body)
 	_body.setup(kind)
 	_body.rotation.y = atan2(awareness.facing.x, awareness.facing.y)
-	_build_status_fx()
 	combat_state.changed.connect(_refresh_visual)
 	_refresh_visual()
-
-
-func _build_status_fx() -> void:
-	_wet_puddle = Build.quad(self, Vector2(1.15, 1.15), Vector3(0, 0.03, 0),
-		Mats.status_wet_puddle(), Vector3(-90.0, 0.0, 0.0))
-	_wet_puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	_burn_root = Node3D.new()
-	add_child(_burn_root)
-	for angle: float in [25.0, 115.0]:
-		var flame := Build.box(_burn_root, Vector3(0.95, 1.10, 0.015625), Vector3(0, 0.76, 0),
-			Mats.altar_surface("flame"), Vector3(0, angle, 0))
-		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_burn_flames.append(flame)
-
-	_freeze_root = Node3D.new()
-	add_child(_freeze_root)
-	var ice_sz := Vector3(0.84, 1.24, 0.78)
-	var crystal := Build.prism(_freeze_root, ice_sz, Vector3(0, 0.62, 0), Mats.altar_ice(ice_sz), Vector3(0, 15, 0))
-	crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func active() -> bool:
@@ -196,12 +171,6 @@ func _step_behavior(delta: float, player: Player, now: float, visible: Vector2, 
 	if combat_state.health <= 0.0:
 		_die(false)
 		return
-
-	if _wet_puddle.visible:
-		_wet_puddle.set_instance_shader_parameter("effect_time", _time)
-	if _burn_root.visible:
-		for f in _burn_flames:
-			f.set_instance_shader_parameter("effect_time", _time)
 
 	if combat_state.is_immobilized():
 		_cancel_charge()
@@ -409,11 +378,4 @@ func _die(by_fall: bool) -> void:
 
 
 func _refresh_visual() -> void:
-	var wet := combat_state.is_wet_conductive()
 	_body.apply_state(combat_state)
-	if is_instance_valid(_wet_puddle):
-		_wet_puddle.visible = wet and not combat_state.has_status("petrified")
-	if is_instance_valid(_burn_root):
-		_burn_root.visible = combat_state.has_status("burning") or combat_state.has_status("heavy_burning")
-	if is_instance_valid(_freeze_root):
-		_freeze_root.visible = combat_state.has_status("frozen")
