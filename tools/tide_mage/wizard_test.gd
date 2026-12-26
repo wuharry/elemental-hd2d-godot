@@ -119,14 +119,80 @@ func _hair_turn(mage: Driver.Wizard) -> void:
 	mage.rotation.y = -PI+.02
 	mage.pose(1./60.,0.,0.,0.,0.)
 	var lag: Vector4 = mat.get_shader_parameter("hair_motion")
+	var tips: Vector4 = mat.get_shader_parameter("hair_tips")
 	_check(lag.x<0. and lag.x>-.018,"hair trails short arc across PI")
+	_check(tips.x<0. and tips.x>lag.x,"fine strands start later")
 	_check(mat.next_pass.get_shader_parameter("hair_motion")==lag,"hair and outline follow together")
+	_check(mat.next_pass.get_shader_parameter("hair_tips")==tips,"fine strands and outline follow together")
 	for frame in range(2,32):
 		mage.pose(frame/60.,0.,0.,0.,0.)
 	var rest: Vector4 = mat.get_shader_parameter("hair_motion")
-	_check(absf(rest.x)<.0001,"turn settles")
+	tips = mat.get_shader_parameter("hair_tips")
+	_check(absf(rest.x)<.0001 and absf(tips.x)<.0004,"turn settles")
 	mage.rotation.y = yaw
 	mage.pose(.31,0.,0.,0.,0.)
+	_check(mat.get_shader_parameter("hair_tips")==Vector4.ZERO,"timeline jump clears spring")
+	var spring := Driver.Wizard.Bob.Spring.new()
+	var target := Vector4(-.08,.02,.01,.03)
+	spring.advance(target,.1,15.,10.2)
+	var single := spring.offset
+	spring.reset()
+	for i in 12: spring.advance(target,1./120.,15.,10.2)
+	_check(spring.offset.is_equal_approx(single),"hair spring independent of frame subdivision")
+
+
+func _idles(driver: Driver, game: Node) -> void:
+	const Place := Driver.Wizard.Idle.Scene
+	var player := driver.player
+	var idle := driver.wizard.idle
+	var before := player.position
+	var sky: TimeOfDay = game.time_of_day
+	var weather := sky.weather
+	sky.weather = "clear"
+	var locations := {Vector2(-2,0):Place.BRIDGE, Vector2(6.4,4):Place.FIRE,
+			Vector2(8.7,-8.65):Place.ALTAR, Vector2(1.05,-2.65):Place.BANK, Vector2(22.8,-1.75):Place.FOREST}
+	for location: Vector2 in locations:
+		player.position = Vector3(location.x,0.,location.y)
+		_check(idle._choose(game.world,sky,player)==locations[location],"place reaction %s"%location)
+	sky.weather = "rain"
+	_check(idle._choose(game.world,sky,player)==(Place.COLD if sky.is_snowing() else Place.RAIN),"weather idle")
+	sky.weather = weather
+	player.position = before
+	var aim := player.aim_dir
+	var queued := player.queue.slots.duplicate()
+	idle.reset()
+	idle._rng.seed = 227
+	idle.advance(1.7,game.world,sky,player,false)
+	_check(idle.elapsed<0. and idle.head==Vector3.ZERO,"pause before gesture")
+	idle.advance(1.2,game.world,sky,player,false)
+	_check(idle.head.length()>.2 and idle.reach==0.,"look around first")
+	idle.advance(1.9,game.world,sky,player,false)
+	_check(idle.reach>.99 and not idle.special,"place gesture after looking")
+	idle.advance(2.4,game.world,sky,player,false)
+	_check(idle.elapsed<0. and idle.reach==0.,"rest between chains")
+	idle._rng.seed = 227
+	idle.advance(-idle.elapsed+5.4,game.world,sky,player,false)
+	idle.advance(-idle.elapsed+6.5,game.world,sky,player,false)
+	driver.wizard.pose(6.5,0.,0.,0.,0.)
+	_check(idle.special and idle._star.visible and idle.palm>.99,"star follows two ordinary chains")
+	_check(player.position==before and player.aim_dir==aim and queued==player.queue.slots,"idle leaves game controls intact")
+	idle.advance(2.3,game.world,sky,player,false)
+	idle.advance(-idle.elapsed+3.,game.world,sky,player,false)
+	_check(not idle.special and not idle._star.visible,"no consecutive specials")
+	idle.advance(.04,game.world,sky,player,true)
+	_check(idle.reach>0. and idle.reach<1.,"interruption blends out")
+	idle.advance(.10,game.world,sky,player,false)
+	_check(idle.reach==0. and idle.elapsed<0.,"gesture cancelled even after short input")
+	idle._last_bonus = false
+
+
+func _start_star(driver: Driver) -> void:
+	var idle := driver.wizard.idle
+	idle.reset()
+	idle._rng.seed = 0
+	idle.advance(8.3,driver._game.world,driver._game.time_of_day,driver.player,false)
+	driver.wizard.pose(8.3,0.,0.,0.,0.)
+	_check(idle._star.visible,"special idle playing")
 
 
 # 將實際前頸轉到頭部座標，從領口往上量。接近頦下時應更快地向前轉彎。
@@ -145,6 +211,60 @@ func _throat(neck: MeshInstance3D, head: Node3D) -> void:
 	_check((throat-upper)/.013 > (mid-collar)/.040,"throat curvature")
 
 
+# 連續檢查走路與出手的手腕、杖向。用前臂長度求腕端，不依賴握點的位置。
+func _movement(mage: Driver.Wizard) -> void:
+	var j := mage.j
+	var forward := mage.global_basis.z.normalized()
+	var max_bend := 0.
+	for motion: float in [0.,1.]:
+		for phase in 61:
+			var t := phase/60.
+			mage.pose(t,t*TAU,motion,t,0.)
+			var wrist: Vector3 = j.fore_r.to_global(Vector3.DOWN*mage.PALM*mage.reach)
+			_check(wrist.distance_to(j.hand_r.to_global(Vector3(0,.055,0)))<.0001,"wrist meets grip")
+			_check(mage.wand.global_position.distance_to(j.hand_r.global_position)<.0001,"staff stays in palm")
+			max_bend = maxf(max_bend,j.fore_r.global_basis.y.angle_to(j.hand_r.global_basis.y))
+			if phase==36:
+				_check(mage.wand.global_basis.y.normalized().dot(forward)>.76,"casts point forward")
+	_check(max_bend<deg_to_rad(45.),"wrist angle")
+	# 踩實地面期間，角色往前移的距離應被靴底相對身體的後移抵消。
+	mage.pose(0.,TAU*.20,1.,0.,0.)
+	var planted: Vector3 = j.foot_r.global_position
+	mage.pose(.05,TAU*.30,1.,0.,0.)
+	var travel := forward*Driver.Wizard.Steps.STRIDE*.10
+	_check((j.foot_r.global_position+travel).distance_to(planted)<.001,"right boot planted")
+	# 比較相鄰兩幀的升降量，避免在帽簷換肩膀、肩膀換袖口時重心突然急折。
+	var last_y := .68
+	var dy := 0.
+	var height_change := 0.
+	var frames := roundi(60.*Driver.ROLL_SECONDS)
+	for frame in frames+1:
+		var phase := float(frame)/frames
+		mage.pose(frame/60.,phase*TAU,1.,0.,phase)
+		var y: float = j.pivot.position.y
+		height_change = maxf(height_change,absf(y-last_y-dy))
+		dy = y-last_y
+		last_y = y
+	_check(height_change<.08 and mage.wand.visible,"roll support transitions")
+	print("Max wrist angle %.1f deg, roll height second difference %.3f" % [rad_to_deg(max_bend),height_change])
+
+
+func _casting(driver: Driver) -> void:
+	const DT := 1./60.
+	driver.player.charge_progress = 1.
+	var first := driver._casting(DT)
+	_check(first>0. and first<.05,"start charge without snapping")
+	for i in 24: driver._casting(DT)
+	var held := driver._cast
+	driver.player.charge_progress = 0.
+	_check(driver._casting(DT)<held and driver._cast>0.,"cancel lowers arm")
+	driver._release()
+	var release := driver._casting(DT)
+	_check(release>held-.03 and release<held+.05,"release from current charge")
+	for i in 45: driver._casting(DT)
+	_check(driver._cast==0.,"return to idle")
+
+
 func _start() -> void:
 	super()
 	await process_frame
@@ -160,10 +280,14 @@ func _start() -> void:
 	var face := mage.hair.portrait.mesh
 	_profile(face)
 	_expression(mage)
+	_movement(mage)
+	_casting(driver)
 	_hair_turn(mage)
 	_throat(mage.necks[3],mage.j.head)
+	_idles(driver,game)
 	var pitch := rig.pitch_deg
 	var distance := rig.distance
+	var light_range := player.staff_light.omni_range
 	var aim := player.aim_dir
 	_tap(KEY_J)
 	_tap(KEY_J)
@@ -188,25 +312,42 @@ func _start() -> void:
 	_tap(KEY_P)
 	_check(not mage.visible and player.sprite.layers==2 and player.hand_sprite.layers==2,"pixel")
 	_tap(KEY_P)
+	_start_star(driver)
 	_tap(KEY_K)
 	for i in 15: await process_frame
+	_check(not mage.idle._star.visible and mage.idle.reach==0.,"roll cancels star")
 	_check(not mage.wand.visible and driver._roll>0. and player.physical.action==PhysicalCombat.IDLE,"animated roll")
+	_check(player.staff_light.omni_range<.02,"folded staff dims")
 	for i in 31: await process_frame
 	_check(before.distance_to(player.position)<.001 and mage.wand.visible,"no added displacement")
+	_check(is_equal_approx(player.staff_light.omni_range,light_range),"staff light restored")
+	_start_star(driver)
 	player.move_input = Vector2.RIGHT
 	for i in 14: await process_frame
+	_check(not mage.idle._star.visible and mage.idle.reach==0.,"walking cancels star")
 	_check(player.position.distance_to(before)>.25 and driver._motion>.7,"travel")
 	player.move_input = Vector2.ZERO
+	for i in 18: await process_frame
+	_start_star(driver)
 	_tap(KEY_2)
 	_tap(KEY_SPACE)
 	for i in 5: await process_frame
-	_check(driver._cast>0. and player.queue.is_empty(),"fire")
+	_check(driver._cast>0. and driver._cast<.48 and player.queue.is_empty(),"fire")
 	# process_frame 在 _process 回呼之前，等到這一幀所有渲染姿勢和燈位都同步後再比對。
 	await physics_frame
 	_check(player.staff_light.global_position.distance_to(mage.wand.tip())<.0001,"staff light")
+	for i in 5: await process_frame
+	_check(not mage.idle._star.visible and mage.idle.reach==0.,"spell cancels star")
 	for destination in ["village","forest"]:
 		game.switch_scene(destination)
 		for i in 5: await process_frame
 		_check(game.world.def.id==destination and driver.wizard==mage and mage.face_shape==3 and mage.visible,"travel and retain wizard")
+	# 近戰試玩沿用角色本身的翻滾時長，不另啟 K 的原地預覽。
+	player.set_physical_enabled(true)
+	_check(player.request_physical(Player.Action.ROLL),"physical roll request")
+	for i in 7: await process_frame
+	_check(driver._roll==0. and not mage.wand.visible,"physical roll tucks staff")
+	for i in 16: await process_frame
+	_check(mage.wand.visible and player.physical.action==PhysicalCombat.IDLE,"physical roll recovery")
 	print("Wizard integration: ","PASS" if failures==0 else "FAIL "+str(failures))
 	quit(int(failures!=0))

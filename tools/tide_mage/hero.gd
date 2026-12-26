@@ -272,34 +272,22 @@ func _leg(side: float, stride: float, run: float, weight: float, h: float, cast:
 	j["foot"+suffix].basis = (hip_basis*j["shin"+suffix].basis).inverse()*shoe.slerp(Basis(Vector3.RIGHT,.91),tuck)
 
 
-func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
-	var wave := sin(t*2.68)
+# 各造型可替換四肢與重心的動作，回傳視線方向給共用的頸部補償。
+func _pose_body(wave: float, stride: float, motion: float, cast: float, weight: float, tuck: float, roll: float) -> Basis:
+	var land := smoothstep(.70,.86,roll)*(1.-smoothstep(.86,1.,roll))
 	var load := smoothstep(0.,.38,cast)*(1.-smoothstep(.425,.546,cast))
 	var shoot := smoothstep(.41,.558,cast)*(1.-smoothstep(.68,.99,cast))
 	var windup := sin(PI*cast)
-	var tuck := smoothstep(.015,.264,roll)*(1.-smoothstep(.724,.976,roll))
-	var land := smoothstep(.70,.86,roll)*(1.-smoothstep(.86,1.,roll))
-	var twist := smoothstep(.111,.859,roll)
 	var step := cos(stride)*motion
-	var weight := (1.-motion)*(1.-smoothstep(0.,.30,windup))*(1.-tuck)
 	var h := .951-.076*step*step+.004*wave-.084*shoot-.043*load-.011*weight
 	h += (thigh_length-THIGH)+(shin_length-SHIN)
 	h = lerpf(h,.44,tuck)-.128*land
-	j.pivot.rotation = Vector3(TAU*twist,0,-.37*tuck)
-	j.pivot.position = Vector3(0,.68+.10*tuck,0)
 	j.body.position = Vector3(.034*sin(stride)*motion-.026*weight,h-.68,-.32*tuck)
 	j.body.rotation = Vector3(0,.046*step,.016*motion*sin(stride))
 	j.chest.rotation = Vector3(.009*wave+.11*motion-.195*load+.209*shoot+1.51*tuck+.20*land,
 		.15*weight-.173*step+.56*load-.59*shoot,-.026*weight+.012*wave-.14*load+.127*shoot+.13*tuck)
 	# 待機時頸部補償肩膀的傾斜。眼睛連線保持水平，下巴與鼻樑朝正前。
 	var focus := Basis.from_euler(Vector3(-.018+.006*wave+.006*load+.068*shoot,-.02*step+.13*load-.11*shoot,.038*load))
-	var rolled: Basis = (j.body.basis*j.chest.basis)*Basis.from_euler(Vector3(1.02,.0,.0))
-	j.head.basis = (j.body.basis*j.chest.basis).inverse()*focus.slerp(rolled,tuck)*Basis.from_scale(head_size)
-	# 喉部形狀隨下巴轉，避免抬杖時胸口的扭轉把前頸帶到臉側。
-	# 頸根在領口下方，翻滾收身時將旋轉交回胸口。
-	var turn: Quaternion = j.head.basis.get_rotation_quaternion()
-	_neck_turn = Basis(Quaternion.IDENTITY.slerp(turn,1.-tuck))
-	_align_neck()
 	j.skirt.rotation.x = .055*motion+.036*load-.59*tuck
 	var left := Vector3(.375,-.304,.036+.221*step)
 	left = left.lerp(Vector3(.381+.009*wave,-.312,.091),weight)
@@ -314,16 +302,35 @@ func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> v
 	var tilt := Basis.from_euler(Vector3(-.204+.078*step-1.01*motion-.31*load+1.60*shoot,
 		-.20-.08*windup,.185+.031*wave+.45*load-.18*shoot+.22*motion))
 	j.hand_r.global_basis = global_basis*tilt*Basis(Vector3.RIGHT,-PI/2)
+	for side: float in [-1.,1.]:
+		_leg(side,stride,motion,weight,h,windup,tuck)
+	return focus
+
+
+func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
+	var wave := sin(t*2.68)
+	var windup := sin(PI*cast)
+	var tuck := smoothstep(.015,.264,roll)*(1.-smoothstep(.724,.976,roll))
+	var twist := smoothstep(.111,.859,roll)
+	var weight := (1.-motion)*(1.-smoothstep(0.,.30,windup))*(1.-tuck)
+	j.pivot.rotation = Vector3(TAU*twist,0,-.37*tuck)
+	j.pivot.position = Vector3(0,.68+.10*tuck,0)
+	var focus := _pose_body(wave,stride,motion,cast,weight,tuck,roll)
+	var rolled: Basis = (j.body.basis*j.chest.basis)*Basis.from_euler(Vector3(1.02,.0,.0))
+	j.head.basis = (j.body.basis*j.chest.basis).inverse()*focus.slerp(rolled,tuck)*Basis.from_scale(head_size)
+	# 喉部形狀隨下巴轉，避免抬杖時胸口的扭轉把前頸帶到臉側。
+	# 頸根在領口下方，翻滾收身時將旋轉交回胸口。
+	var turn: Quaternion = j.head.basis.get_rotation_quaternion()
+	_neck_turn = Basis(Quaternion.IDENTITY.slerp(turn,1.-tuck))
+	_align_neck()
 	wand.rotation.x = PI/2
 	var fold := smoothstep(.0,.135,roll)*(1.-smoothstep(.876,1.,roll))
 	wand.visible = fold<.998
 	wand.scale = Vector3.ONE*maxf(.001,1.-fold)
-	for side: float in [-1.,1.]:
-		_leg(side,stride,motion,weight,h,windup,tuck)
 	hair.sway(t,stride,motion,cast,roll)
 	_pose_expression(t,weight,cast,roll)
 	if roll>0.0:
-		_ground(tuck)
+		_ground(tuck,roll)
 	_pose_gear(t,stride,motion,cast,roll)
 
 
@@ -339,7 +346,7 @@ func _pose_gear(t: float, stride: float, motion: float, cast: float, roll: float
 	wand.pose(t,cast,roll,global_basis.z.normalized())
 
 
-func _ground(tuck: float) -> void:
+func _ground(tuck: float, _roll: float) -> void:
 	var low := INF
 	for sample in [[j.head,Vector3(0,.29,0),.316*head_size.y],[j.chest,Vector3(0,.16,0),.198],
 			[j.skirt,Vector3(0,-.17,-.25),.039],[j.body,Vector3.ZERO,.172],[j.foot_r,Vector3.ZERO,.12],[j.foot_l,Vector3.ZERO,.12],

@@ -6,7 +6,7 @@ varying vec3 p;
 
 void vertex() {
 	p = VERTEX;
-	sway_locks(VERTEX,NORMAL,UV.y,COLOR.a);
+	sway_locks(VERTEX,NORMAL,UV.y,COLOR.ba);
 }
 
 // 橫向抗鋸齒，縱向從零漸寬再收成尖端。遠景優先留下大束的亮面。

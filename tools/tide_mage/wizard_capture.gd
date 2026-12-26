@@ -96,11 +96,11 @@ func _run() -> void:
 	player.move_input = Vector2.ZERO
 	player.queue.add(Elements.Type.FIRE)
 	player.cast_queue(Vector3(.83,0,.55).rotated(Vector3.UP,rig.yaw()))
-	await _shot("cast",7)
+	await _shot("cast",14)
 	for i in 36: await process_frame
 	player.move_input = Vector2.RIGHT
 	driver._roll = .001
-	for i in 7: await _shot("roll_%s"%i,5)
+	for i in 9: await _shot("roll_%s"%i,5)
 	quit(int(failed))
 
 

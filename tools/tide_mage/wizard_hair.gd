@@ -1,6 +1,29 @@
 extends "res://tools/tide_mage/coiffure.gd"
 ## 延用短髮的分線，露出眼尾與頦下。只建短髮，不帶試衣間的耳飾、髮針與長髮。
-var turn_lag := 0.
+# x 為繞頭部的轉角，y、z、w 分別為髮尖的側移、上提及後拖距離。
+# 以阻尼彈簧的解析解更新。細髮比內層髮束更晚跟上，鬆開時會輕微回彈。
+class Spring:
+	var offset := Vector4.ZERO
+	var velocity := Vector4.ZERO
+
+	func advance(goal: Vector4, dt: float, frequency: float, decay: float) -> void:
+		var x := offset-goal
+		var c := cos(frequency*dt)
+		var s := sin(frequency*dt)/frequency
+		var fade := exp(-decay*dt)
+		offset = goal+fade*((c+decay*s)*x+s*velocity)
+		velocity = fade*((c-decay*s)*velocity-(frequency*frequency+decay*decay)*s*x)
+
+	func reset() -> void:
+		offset = Vector4.ZERO
+		velocity = Vector4.ZERO
+
+
+var travel := Vector3.BACK
+var _locks := Spring.new()
+var _tips := Spring.new()
+var _last_time := -1.
+var _head := Transform3D.IDENTITY
 
 
 func build(head: Node3D, shape_id := Features.ROUND) -> void:
@@ -70,6 +93,7 @@ func _bob_fringe(cut: Geo) -> void:
 			[.005,.021,.017,.010,.0001],side,MIST,BLUEGRAY,.24)
 	_wisps(cut)
 	_back_layers(cut)
+	_loose_ends(cut)
 
 
 # 髮束表面的小片從寬束裡抽出，尖端沿原本的流向錯開。
@@ -143,6 +167,27 @@ func _back_lock(cut: Geo, angle: float, lean: float, tip: float, width: float) -
 		[.001,.68*width,width,.96*width,.53*width,.0001],side,MIST,BLUEGRAY,.15)
 
 
+# 薄束從耳後向外翻，避開眼睛和頸口。左右兩側保持原本的長短差。
+func _loose_ends(cut: Geo) -> void:
+	for s: float in [-1.,1.]:
+		var side := Vector3(s,0.,-.16)
+		_lock(cut,[Vector3(.244*s,.352,.077),Vector3(.270*s,.262,.040),
+			Vector3(.274*s,.184,.021),Vector3(.251*s,.113,.029),
+			Vector3(.241*s,.064,.061),Vector3(.252*s,.031-.012*s,.095)],
+			[.002,.013,.018,.014,.006,.0001],Vector3(s,0.,.34),MILK,MIST,.19)
+		_lock(cut,[Vector3(.257*s,.334,-.031),Vector3(.275*s,.239,-.062),
+			Vector3(.264*s,.141,-.068),Vector3(.249*s,.087,-.098),
+			Vector3(.253*s,.051,-.143),Vector3(.266*s,.039+.011*s,-.167)],
+			[.003,.023,.019,.012,.005,.0001],side,MIST,BLUEGRAY,.19)
+		_lock(cut,[Vector3(.241*s,.332,-.113),Vector3(.266*s,.244,-.127),
+			Vector3(.254*s,.162,-.128),Vector3(.226*s,.092,-.164),
+			Vector3(.201*s,.048,-.193),Vector3(.209*s,.022+.009*s,-.221)],
+			[.003,.020,.026,.018,.008,.0001],side,MILK,MIST,.18)
+		_lock(cut,[Vector3(.224*s,.302,-.149),Vector3(.255*s,.206,-.157),
+			Vector3(.240*s,.126,-.172),Vector3(.226*s,.086,-.205),Vector3(.223*s,.078,-.235)],
+			[.003,.009,.008,.004,.0001],side,MIST,BLUEGRAY,.22)
+
+
 # 紀錄每束髮絲的橫截面與長度，讓色帶順著頭髮彎曲。
 func _lock(g: RefCounted, path: Array, widths: Array, normal: Vector3, base := Color("e6f4ff"), end := Color("9ec5ef"), thickness := .50, rays := true) -> void:
 	var first: int = g._v.size()
@@ -187,11 +232,26 @@ func _finish_hair(part: Geo) -> void:
 
 
 func sway(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
-	# 轉身的延遲由角色傳入。側擺每步換向，上下彈跳則每步一次。
-	var turn := clampf(turn_lag,-1.,1.)
-	var swing := motion*.051*sin(stride-.66)+.008*sin(t*2.35)
-	var lift := .011*motion*sin(2.*stride-1.18)+.008*absf(turn)
-	var trail := .014*motion+.012*sin(PI*cast)+.015*sin(PI*roll)
-	var movement := Vector4(-.108*turn,swing,lift,trail)
-	hair_material.set_shader_parameter("hair_motion",movement)
-	hair_material.next_pass.set_shader_parameter("hair_motion",movement)
+	var now := locks_root.global_transform.orthonormalized()
+	var dt := t-_last_time
+	# 比較兩次頭部姿勢，讓待機張望、轉身、加速與急停都有反應。切圖或跳幀不積累衝量。
+	if dt>0. and dt<.15 and _head.origin.distance_to(now.origin)<1.6:
+		var rate := (_head.basis.inverse()*now.basis).get_euler()/dt
+		var turn := clampf(rate.y/4.,-1.,1.)
+		var nod := clampf(rate.x/2.,-1.,1.)
+		var sway_x := .007*sin(t*2.08)+.004*sin(t*3.73+.63)
+		sway_x += motion*(.015*sin(stride-.46)-.029*travel.x)
+		var lift := motion*(.008+.011*sin(2.*stride-.84))+.008*absf(turn)
+		var drag := .031*motion*travel.z+.015*sin(PI*cast)-.013*nod
+		var goal := Vector4(-.123*turn,sway_x,lift,drag)
+		goal *= 1.-.70*sin(PI*roll)
+		_locks.advance(goal,dt,19.,16.)
+		_tips.advance(goal*1.16,dt,15.,10.2)
+	else:
+		_locks.reset()
+		_tips.reset()
+	_head = now
+	_last_time = t
+	for mat: ShaderMaterial in [hair_material,hair_material.next_pass]:
+		mat.set_shader_parameter("hair_motion",_locks.offset)
+		mat.set_shader_parameter("hair_tips",_tips.offset)

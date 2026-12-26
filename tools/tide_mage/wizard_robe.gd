@@ -10,6 +10,9 @@ const DARK := Color("3b2155")
 const VELVET := Color("542977")
 const VIOLET := Color("703b92")
 const MAUVE := Color("9956ae")
+const IRIS := Color("ab78cf")
+const INDIGO := Color("3c2764")
+const SATIN := Color("da92a1")
 const PLUM := Color("640e32")
 const WINE := Color("b01d42")
 const ROSE := Color("df3853")
@@ -46,7 +49,7 @@ func build(j: Dictionary) -> void:
 		boots._foot(j["foot"+suffix],true)
 
 
-func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
+func pose(t: float, stride: float, motion: float, cast: float, roll: float, gesture := 0.) -> void:
 	var tuck := smoothstep(.015,.264,roll)*(1.-smoothstep(.724,.976,roll))
 	var spell := sin(PI*cast)
 	# 前襬由抬得較高的大腿撐起。翻滾時裙骨本身也在旋轉，扣掉已經抬起的角度。
@@ -66,7 +69,7 @@ func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> v
 		var breeze := sin(3.*t+.6*i)
 		_ribbons[i].rotation = Vector3(-.06-.045*breeze-.13*motion-.22*spell,
 				.08*breeze,.063*sweep+side*(.019*breeze+.12*spell))
-		_cuffs[i].scale.y = 1.-.14*tuck-(.15*motion+.12*spell if i==0 else 0.)
+		_cuffs[i].scale.y = 1.-.14*tuck-(.15*motion+.12*spell if i==0 else .13*gesture)
 
 
 func _bodice(root: Node3D) -> void:
@@ -95,17 +98,48 @@ func _bodice(root: Node3D) -> void:
 		var f := cos(a)
 		var flare := 1.-v
 		var shoulder := pow(absf(sin(a)),4.)
-		var hem := .201+.025*pow(maxf(f,0.),14.)-.058*pow(maxf(-f,0.),10.)+.014*cos(4.*a)+.053*shoulder
+		var hem := .201+.025*pow(maxf(f,0.),14.)-.094*pow(maxf(-f,0.),10.)+.014*cos(4.*a)+.053*shoulder
 		var y := lerpf(hem,.334,v)+(.036+.017*shoulder)*sin(PI*v)
 		var x := .076+.253*(1.-pow(v,1.87))
 		var z := .074+.081*flare+.016*sin(v*PI)+.112*shoulder*flare
 		return Vector3(x*sin(a),y,z*f)
-	cut._panel(cloth,collar,[0,.04,.133,.23,.36,.47,.58,.72,.81,.89,1.],
-			[DARK,VELVET,VELVET,VIOLET,VIOLET,VIOLET,MAUVE,MAUVE,VIOLET,VELVET,DARK],72)
+	cut._panel(cloth,collar,[0,.04,.133,.15,.23,.36,.47,.58,.72,.81,.89,1.],
+			[LINING,DARK,INDIGO,VELVET,VIOLET,VIOLET,VIOLET,MAUVE,MAUVE,VIOLET,VELVET,DARK],72)
 	cut._seam(gold,collar,Vector2(0,.04),Vector2(1,.04),72,.0075,GOLD)
-	cut._seam(gold,collar,Vector2(0,.133),Vector2(1,.133),72,.0024,BRASS)
+	cut._seam(gold,collar,Vector2(0,.133),Vector2(1,.133),72,.0024,GOLD)
+	# 內領沿肩披向外鋪開，前端在胸針後方合攏，後背以四芒星收尾。
+	var yoke := func(u: float,v: float) -> Vector3:
+		var f := cos(TAU*u)
+		var corner := .61-.48*pow(maxf(f,0.),10.)-.30*pow(maxf(-f,0.),16.)
+		var p: Vector3 = collar.call(u,lerpf(corner,1.,v))
+		return p+Vector3(sin(TAU*u),1.,f)*.006
+	cut._panel(cloth,yoke,[0.,.10,.15,.42,.80,1.],[DARK,IRIS,INDIGO,INDIGO,DARK,LINING],96)
+	cut._seam(gold,yoke,Vector2(0,0),Vector2(1,0),96,.004,GOLD)
+	cut._seam(gold,yoke,Vector2(0,.85),Vector2(1,.85),96,.0028,GOLD)
+	_star_stitch(gold,yoke,Vector2(.5,.43),Vector2(.043,.36))
+	for side: float in [-1.,1.]:
+		var edge := .5+side*.041
+		cut._seam(gold,collar,Vector2(edge,.14),Vector2(.5+side*.11,.59),12,.0036,GOLD)
+		_star_stitch(gold,collar,Vector2(.5+side*.153,.34),Vector2(.020,.16))
+		_star_stitch(gold,collar,Vector2(side*.149,.34),Vector2(.019,.16))
 	_lift_shoulders(cloth.finish())
 	_lift_shoulders(gold.finish())
+
+
+# 用布面自己的座標縫星，讓星尖沿著袖筒、褶襉和肩線貼合。
+func _star_stitch(gold: Geo, panel: Callable, at: Vector2, span: Vector2) -> void:
+	var rows := []
+	for amount: float in [0.,.35,.70,1.]:
+		var ring := []
+		for i in 9:
+			var a := PI*.25*i
+			var uv := at+Vector2(sin(a),cos(a))*span*amount*(.38 if i%2 else 1.)
+			var p: Vector3 = panel.call(uv.x,uv.y)
+			var du: Vector3 = panel.call(uv.x+.0005,uv.y)-p
+			var dv: Vector3 = panel.call(uv.x,uv.y+.0005)-p
+			ring.append(p+du.cross(dv).normalized()*(.003+.003*(1.-amount)))
+		rows.append(ring)
+	gold.grid(rows,[LIGHT,LIGHT,GOLD,GOLD])
 
 
 # 左右手抬起時各自撐開肩披。布面和金線用同一條變形曲線，領口及胸針不動。
@@ -147,10 +181,11 @@ func _bow(root: Node3D) -> void:
 			var a := TAU*u
 			var fold := .5-.5*cos(a)
 			var w := 2.*v-1.
-			return pin+Vector3(s*(.009+.108*fold),
-					(.016+.031*fold)*w+.014*fold,
-					-.010*fold+.022*sin(a)+.006*cos(w*PI*1.6))
-		cut._panel(ribbon,loop,[0,.10,.25,.5,.72,.94,1.],[PLUM,WINE,ROSE,WINE,WINE,ROSE,WINE],28)
+			return pin+Vector3(s*(.009+(.114-.009*w*w+.006*w)*fold),
+					(.016+.035*fold)*w+.019*fold,
+					-.014*fold+.024*sin(a)+.008*cos(w*PI*1.6))
+		cut._panel(ribbon,loop,[0,.06,.10,.25,.48,.70,.88,.94,1.],
+				[PLUM,ROSE,WINE,ROSE,PLUM,WINE,ROSE,SATIN,WINE],32)
 		for edge: float in [0.,1.]:
 			var seam := func(u: float,v: float) -> Vector3:
 				var p: Vector3 = loop.call(.5*u,edge)
@@ -167,9 +202,10 @@ func _bow(root: Node3D) -> void:
 			return Vector3(s*(.066*r+w*(.014+.021*r)),
 					-r*(.139+.028*absf(w)+.008*s),
 					.013*sin(r*PI)-.020*r+.009*cos(w*PI)-.01*w*r)
-		cut._panel(silk,strip,[0,.03,.26,.55,.82,1.],[PLUM,WINE,ROSE,WINE,WINE,PLUM],12)
+		cut._panel(silk,strip,[0,.04,.06,.09,.26,.55,.82,1.],[PLUM,WINE,GOLD,WINE,ROSE,WINE,WINE,PLUM],12)
 		silk.finish()
 	var center := pin+Vector3.BACK*.031
+	cut._star(gold,center,Vector3.RIGHT*.056,Vector3.UP*.065,GOLD)
 	var rim := [Vector3.UP*.045,Vector3.RIGHT*.038,Vector3.DOWN*.045,Vector3.LEFT*.038]
 	for i in 4:
 		var a: Vector3 = rim[i]
@@ -192,6 +228,32 @@ func _waist(root: Node3D) -> void:
 	cut._profile(sash,[[.085,.162,.137],[.095,.171,.142],[.109,.166,.136],
 			[.139,.161,.132],[.157,.157,.127],[.168,.145,.119]],
 			[LINING,PLUM,DARK,DARK,PLUM,LINING],32)
+	var gold := Geo.new(root,"metal")
+	var belt := func(u: float,v: float) -> Vector3:
+		var a := TAU*u
+		var taper := .011*v
+		return Vector3((.173-taper)*sin(a),.094+.059*v+.011*sin(a),(.145-taper)*cos(a))
+	cut._panel(sash,belt,[0,.06,.22,.70,.88,1.],[LINING,PLUM,PLUM,WINE,PLUM,LINING],48)
+	for h: float in [.075,.91]:
+		for u: float in [0.,.5]:
+			cut._seam(gold,belt,Vector2(u+.025,h),Vector2(u+.475,h),24,.0027,GOLD)
+	for u: float in [.12,.38,.62,.88]:
+		cut._seam(gold,belt,Vector2(u,0),Vector2(u,1),6,.006,BRASS)
+	for u: float in [0.,.5]:
+		var corners := [Vector2(0,1.25),Vector2(.055,.5),Vector2(0,-.25),Vector2(-.055,.5)]
+		for i in 4:
+			cut._seam(gold,belt,Vector2(u,0)+corners[i],Vector2(u,0)+corners[(i+1)%4],6,.006,GOLD)
+		# 皮帶釦以琥珀切面呼應胸針，背面留較小的單星。
+		if u==0.:
+			var p: Vector3 = belt.call(0,.5)
+			for i in 4:
+				var a: Vector2 = corners[i]-Vector2(0,.5)
+				var b: Vector2 = corners[(i+1)%4]-Vector2(0,.5)
+				gold.tri(p+Vector3.BACK*.018,p+Vector3(a.x,.060*a.y,.007)*.60,
+						p+Vector3(b.x,.060*b.y,.007)*.60,[LIGHT,Color("e56b1d"),BRASS,GOLD][i])
+		else:
+			_star_stitch(gold,belt,Vector2(u,.5),Vector2(.026,.42))
+	gold.finish()
 	sash.finish()
 
 
@@ -209,21 +271,28 @@ func _skirt(root: Node3D) -> void:
 	var lining := func(u: float,v: float) -> Vector3:
 		var p: Vector3 = bell.call(u,v)
 		return Vector3(.961*p.x,p.y-.026*(1.-v),.961*p.z)
-	cut._panel(cloth,lining,[0,.024,.10,.45,1.],[LINING,DARK,PLUM,LINING,LINING],96)
+	cut._panel(cloth,lining,[0,.024,.10,.45,1.],[LINING,PLUM,WINE,LINING,LINING],96)
 	cut._panel(cloth,bell,[0,.011,.034,.066,.071,.13,.35,.61,.82,1.],
 			[DARK,BRASS,GOLD,LIGHT,VELVET,VIOLET,VIOLET,VELVET,DARK,LINING],96)
 	for h: float in [.012,.065,.098]:
 		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),96,.0026,GOLD if h<.09 else BRASS)
 	for offset: float in [0.,.5]:
+		var facing := func(u: float,v: float) -> Vector3:
+			var a := offset+(u-.5)*.128
+			var p: Vector3 = bell.call(a,.099+.887*v)
+			return p+Vector3(sin(TAU*a),-.32,cos(TAU*a))*.004
+		cut._panel(cloth,facing,[0,.24,.64,1.],[INDIGO,INDIGO,DARK,LINING],16)
+		_star_stitch(gold,facing,Vector2(.5,.169),Vector2(.126,.091))
 		var center := Vector2(offset,.248)
 		var diamond := [Vector2(0,.163),Vector2(.031,0),Vector2(0,-.154),Vector2(-.031,0)]
 		for i in 4:
-			cut._seam(gold,bell,center+diamond[i],center+diamond[(i+1)%4],6,.007,GOLD)
-		cut._seam(gold,bell,center+diamond[0],Vector2(offset,.97),14,.0046,GOLD)
+			cut._seam(gold,bell,center+diamond[i],center+diamond[(i+1)%4],6,.008,GOLD)
+		cut._seam(gold,facing,Vector2(.5,.35),Vector2(.5,.97),14,.0046,GOLD)
 		for s: float in [-1.,1.]:
 			var u := offset+s*.064
 			cut._seam(cloth,bell,Vector2(u,.106),Vector2(u,.97),12,.0045,DARK)
 			cut._seam(gold,bell,Vector2(u,.107),Vector2(u,.243),5,.0036,GOLD)
+			_star_stitch(gold,bell,Vector2(offset+s*.129,.20),Vector2(.013,.077))
 	cloth.finish()
 	gold.finish()
 
@@ -256,39 +325,83 @@ func _sleeve(upper: Node3D,lower: Node3D,s: int) -> void:
 		return Vector3(r*sin(a)+s*.026*drape,lerpf(edge,.021,v),r*cos(a))
 	var inside := func(u: float,v: float) -> Vector3:
 		var p: Vector3 = bell.call(u,v)
-		return Vector3(.94*p.x,p.y+.003,.94*p.z)
-	cut._panel(cloth,inside,[0,.09,.33,.84],[PLUM,WINE,PLUM,LINING],36)
-	cut._panel(cloth,bell,[0,.076,.093,.26,.50,.72,.87,1.],
-			[BRASS,GOLD,DARK,VIOLET,VIOLET,VELVET,VELVET,DARK],36)
+		return Vector3(.91*p.x,p.y+.003,.91*p.z)
+	cut._panel(cloth,inside,[0,.09,.33,.84],[PLUM,WINE,PLUM,LINING],48)
+	var facing := func(u: float,v: float) -> Vector3:
+		var edge: Vector3 = inside.call(u,0.)
+		return edge.lerp(bell.call(u,0.),v)
+	cut._panel(cloth,facing,[0,1.],[PLUM,BRASS],48)
+	cut._panel(cloth,bell,[0,.076,.093,.26,.39,.41,.50,.72,.87,1.],
+			[BRASS,GOLD,DARK,INDIGO,INDIGO,MAUVE,VIOLET,VELVET,VELVET,DARK],48)
 	for h: float in [0.,.075,.146]:
-		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),36,.0048 if h==0. else .0027,GOLD)
-	var edge: Vector3 = bell.call(.25*s,.265)
-	cut._star(gold,edge+Vector3.RIGHT*.005*s,Vector3.BACK*.021,Vector3(-.019*s,.038,0),GOLD)
+		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),48,.0048 if h==0. else .0027,GOLD)
+	cut._seam(gold,bell,Vector2(0,.40),Vector2(1,.40),48,.0038,GOLD)
+	for offset: float in [0.,.25,.5,.75]:
+		_star_stitch(gold,bell,Vector2(offset,.269),Vector2(.033,.116))
 	cloth.finish()
 	gold.finish()
 
 
 func _hand(root: Node3D,grip: bool) -> void:
 	var skin := Geo.new(root,"skin")
+	if grip:
+		_grip(skin)
+	else:
+		_open_hand(skin)
+	skin.finish_with_outline(.38,Color("9d5651"))
+
+
+func _open_hand(skin: Geo) -> void:
 	var shade := Color("e7a593")
-	# 英雄把杖繞 X 轉了 90°，故在手掌座標內杖沿 Z 軸，四指沿 XY 圍住半徑 .020 的握把。
-	var palm := Vector3(-.034,.014,0) if grip else Vector3(0,.009,0)
+	var palm := Vector3(0,.009,0)
 	skin.ellipsoid(palm,Vector3(.029,.053,.048),SKIN,20,12)
 	for i in 4:
 		var z := -.035+.023*i
 		var length: float = [.059,.074,.083,.078][i]
 		var knuckle := Vector3(palm.x,-.019,z)
-		var arc := [knuckle,Vector3(-.027,-.031,z),Vector3(0,-.037,z),
-				Vector3(.024,-.027,z),Vector3(.031,-.008+.003*i,z)] if grip else [
-				knuckle,Vector3(0,-.038,z),Vector3(-.005,-length*.8,z*1.13),
+		var arc := [knuckle,Vector3(0,-.038,z),Vector3(-.005,-length*.8,z*1.13),
 				Vector3(-.013,-length,z*1.16),Vector3(-.017,-length-.004,z*1.14)]
 		skin.tube(arc,[.015,.014,.013,.012,.010],[SKIN,SKIN,SKIN,SKIN,shade],10)
 		skin.ellipsoid(arc[-1],Vector3.ONE*.0102,SKIN,10,6)
-	var tip := Vector3(.033,.004,.025) if grip else Vector3(-.031,-.030,.048)
-	var joint := Vector3(.015,.028,.042) if grip else Vector3(-.024,.004,.047)
+	var tip := Vector3(-.031,-.030,.048)
+	var joint := Vector3(-.024,.004,.047)
 	skin.tube([palm+Vector3(.006,.016,.023),joint,tip],[.022,.018,.014],SKIN,12)
 	skin.ellipsoid(tip,Vector3.ONE*.014,SKIN,10,6)
-	skin.finish_with_outline(.38,Color("9d5651"))
+
+
+# 杖軸沿 +Z，掌根在手部縮放後對準手腕 (0, .055, 0)。掌背從指節往袖口收窄。
+func _grip(skin: Geo) -> void:
+	var rows := []
+	for p: Vector4 in [Vector4(-.033,-.028,0,0),Vector4(-.035,-.021,.011,.039),
+			Vector4(-.037,-.010,.016,.046),Vector4(-.037,.006,.017,.047),
+			Vector4(-.031,.021,.020,.045),Vector4(-.018,.035,.029,.042),
+			Vector4(-.007,.049,.031,.035),Vector4(0,.061,.028,.031),
+			Vector4(0,.069,.023,.025),Vector4(0,.077,0,0)]:
+		var ring := []
+		for i in 21:
+			var a := TAU*i/20.
+			ring.append(Vector3(p.x+p.z*sin(a),p.y,p.w*cos(a)))
+		rows.append(ring)
+	skin.grid(rows,SKIN)
+	# 沿握柄彎曲，指尖依指長收向掌心。小指較短，食指往中指靠攏。
+	var blush := Color("f2c1ac")
+	for i in 4:
+		var z: float = [-.032,-.011,.011,.034][i]
+		var r: float = [.0105,.0116,.012,.0115][i]
+		var end: float = [-.28,.13,.38,.24][i]
+		var curl: float = [.002,.004,.005,.004][i]
+		var arc := [Vector3(-.036,-.006,z*.84),Vector3(-.032,-.021,z),
+				Vector3(-.019,-.029-curl,z+.002),Vector3(.001,-.032-curl,z+.004),
+				Vector3(.019,-.026-curl,z+.003),Vector3(.029,-.018,z),
+				Vector3(.033*cos(end),.033*sin(end),z*.91)]
+		skin.tube(arc,[r,1.14*r,1.02*r,r,r,.96*r,.91*r],[SKIN,SKIN,SKIN,SKIN,SKIN,blush,blush],12)
+		skin.ellipsoid(arc[-1],Vector3.ONE*.92*r,blush,12,8)
+	# 拇指從虎口繞到食指外面，末節壓在中指側面。
+	var thumb := [Vector3(-.009,.048,.014),Vector3(.011,.038,.028),
+			Vector3(.030,.027,.034),Vector3(.042,.015,.032),Vector3(.050,.003,.024),
+			Vector3(.052,-.007,.015),Vector3(.050,-.016,.009)]
+	skin.tube(thumb,[.023,.020,.017,.016,.015,.014,.012],SKIN,14)
+	skin.ellipsoid(thumb[-1],Vector3.ONE*.0122,SKIN,12,8)
 
 
 func _stocking(thigh: Node3D,shin: Node3D,s: int) -> void:

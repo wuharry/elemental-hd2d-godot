@@ -9,7 +9,7 @@ uniform bool soften_features = false;
 uniform float depth_bias = 1.7;
 uniform vec3 ink : source_color = vec3(.09, .068, .126);
 void vertex() {
-	sway_locks(VERTEX,NORMAL,UV.y,COLOR.a);
+	sway_locks(VERTEX,NORMAL,UV.y,COLOR.ba);
 	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX,1.);
 	vec3 normal = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
 	float depth = max(0.01,-view.z);
