@@ -68,18 +68,79 @@ func _bob_fringe(cut: Geo) -> void:
 		_lock(cut,[Vector3(.237*s,.322,.143),Vector3(.247*s,.242,.097),
 			Vector3(.233*s,.166,.075),Vector3(.195*s,.098,.096),Vector3(.159*s,.066,.088)],
 			[.005,.021,.017,.010,.0001],side,MIST,BLUEGRAY,.24)
-	# 後髮由耳下逐束向後收。只有髮尖挑出大輪廓，避免形成一整排等高鋸齒。
+	_wisps(cut)
+	_back_layers(cut)
+
+
+# 髮束表面的小片從寬束裡抽出，尖端沿原本的流向錯開。
+func _wisps(cut: Geo) -> void:
+	var front := Vector3(0,.12,1.)
+	_lock(cut,[Vector3(.014,.420,.273),Vector3(-.024,.358,.290),
+		Vector3(-.065,.300,.278),Vector3(-.104,.250,.261),Vector3(-.145,.217,.228)],
+		[.003,.016,.012,.005,.0001],front,MILK,MIST,.24)
+	_lock(cut,[Vector3(.049,.390,.284),Vector3(.012,.339,.295),
+		Vector3(-.026,.291,.288),Vector3(-.048,.263,.275),Vector3(-.058,.242,.260)],
+		[.002,.008,.006,.003,.0001],front,MIST,BLUEGRAY,.25)
+	_lock(cut,[Vector3(.084,.410,.264),Vector3(.082,.357,.282),
+		Vector3(.099,.322,.272),Vector3(.132,.298,.249),Vector3(.153,.285,.232)],
+		[.002,.009,.010,.004,.0001],front,MILK,MIST,.19)
+	_lock(cut,[Vector3(.095,.420,.254),Vector3(.114,.369,.267),
+		Vector3(.132,.325,.248),Vector3(.166,.291,.222),Vector3(.176,.269,.212)],
+		[.001,.010,.006,.003,.0001],front,MIST,BLUEGRAY,.22)
+	for s: float in [-1.,1.]:
+		var side := Vector3(.8*s,0.,1.)
+		_lock(cut,[Vector3(.167*s,.346,.219),Vector3(.185*s,.291,.210),
+			Vector3(.202*s,.225,.175),Vector3(.186*s,.159,.169),
+			Vector3(.158*s,.126,.164),Vector3(.146*s,.102+.006*s,.169)],
+			[.002,.012,.016,.010,.003,.0001],side,MILK,MIST,.22)
+		_lock(cut,[Vector3(.208*s,.403,.197),Vector3(.232*s,.278,.158),
+			Vector3(.238*s,.192,.126),Vector3(.218*s,.134,.115),
+			Vector3(.181*s,.095,.128),Vector3(.164*s,.076-.005*s,.125)],
+			[.001,.014,.013,.007,.004,.0001],side,MIST,BLUEGRAY,.24)
+		_lock(cut,[Vector3(.221*s,.275,.153),Vector3(.231*s,.211,.149),
+			Vector3(.218*s,.163,.130),Vector3(.189*s,.111,.146)],
+			[.002,.007,.005,.0001],side,MILK,MIST,.24)
+		# 由帽簷下穿過耳後，接住鬢角與底髮之間的亮面。
+		var temple := Vector3(s,0.,.42)
+		_lock(cut,[Vector3(.222*s,.406,.145),Vector3(.249*s,.326,.111),
+			Vector3(.267*s,.236,.061),Vector3(.254*s,.160,.058),
+			Vector3(.223*s,.098,.078),Vector3(.204*s,.078+.004*s,.081)],
+			[.008,.029,.032,.024,.009,.0001],temple,MILK,MIST,.19)
+		_lock(cut,[Vector3(.239*s,.355,.101),Vector3(.258*s,.289,.094),
+			Vector3(.261*s,.220,.082),Vector3(.241*s,.159,.092),Vector3(.220*s,.128,.086)],
+			[.001,.010,.009,.006,.0001],temple,MIST,BLUEGRAY,.23)
+		_lock(cut,[Vector3(.244*s,.421,.085),Vector3(.272*s,.353,.037),
+			Vector3(.276*s,.280,.008),Vector3(.274*s,.210,-.012),
+			Vector3(.256*s,.131,.007),Vector3(.232*s,.073,.041),
+			Vector3(.213*s,.041+.006*s,.054)],
+			[.004,.034,.041,.034,.026,.014,.0001],Vector3(s,0.,.03),MIST,BLUEGRAY,.17)
+		_lock(cut,[Vector3(.244*s,.408,.093),Vector3(.274*s,.339,.067),
+			Vector3(.282*s,.273,.022),Vector3(.280*s,.208,.012),Vector3(.268*s,.156,.026)],
+			[.002,.009,.011,.007,.0001],temple,MILK,MIST,.19)
+
+
+# 讓後髮的大小束共享髮流，從帽簷下方開始出露，以弧形貼著後腦收到頸後。
+func _back_layers(cut: Geo) -> void:
 	for i in range(-4,5):
-		var a := .365*i+.076+.067*sin(i*2.36)
-		var side := Vector3(sin(a),0.,-cos(a))
-		var across := Vector3(cos(a),0.,sin(a))
-		var lean := .036*sin(1.94*i+.38)
-		_lock(cut,[side*.259+Vector3(0,.358,-.022)+across*.028,
-			side*.271+Vector3(0,.246,-.020)+across*(.009+.51*lean),
-			side*.258+Vector3(0,.156,-.024)-across*(.021+.54*lean),
-			side*.236+Vector3(0,.093,-.028)-across*(.038+lean),
-			side*.215+Vector3(0,.046+lean*.44,-.030)-across*(.043+1.29*lean)],
-			[.004,.019,.023+.009*sin(i*3.5),.012,.0001],side,MIST,BLUEGRAY,.17)
+		var angle := .323*i+.042*sin(i*2.36)+.035
+		var lean := .024*sin(1.94*i+.38)
+		var tip := .046+.019*sin(i*3.81+.38)
+		_back_lock(cut,angle,lean,tip,.035+.010*sin(i*3.5))
+		if i%3!=0:
+			_back_lock(cut,angle+.125,.67*lean,tip+.032,.010)
+
+
+func _back_lock(cut: Geo, angle: float, lean: float, tip: float, width: float) -> void:
+	var side := Vector3(sin(angle),0.,-cos(angle))
+	var across := Vector3(cos(angle),0.,sin(angle))
+	var shell := .007 if width<.02 else 0.
+	_lock(cut,[side*.253+Vector3(.008,.451,-.015)+across*.039,
+		side*(.281+shell)+Vector3(0,.354,-.016)+across*(.032+.48*lean),
+		side*(.283+shell)+Vector3(0,.248,-.022)+across*(.011+.64*lean),
+		side*(.271+shell)+Vector3(0,.170,-.026)-across*(.013-.20*lean),
+		side*(.255+shell)+Vector3(0,.109,-.029)-across*(.026+.54*lean),
+		side*.218+Vector3(0,tip,-.033)-across*(.051+lean)],
+		[.001,.68*width,width,.96*width,.53*width,.0001],side,MIST,BLUEGRAY,.15)
 
 
 # 紀錄每束髮絲的橫截面與長度，讓色帶順著頭髮彎曲。
@@ -89,12 +150,21 @@ func _lock(g: RefCounted, path: Array, widths: Array, normal: Vector3, base := C
 	super(g,path,widths,normal,base,end,thickness,rays)
 	const RING := 17
 	var length: int = (g._v.size()-first)/RING-1
-	# 透明度通道只給髮色著色器使用，讓同一束的亮面在轉頭時保持固定。
+	# B 記錄束寬，A 保留各束的反光與擺動差異，GPU 以此調整明暗筆觸。
 	var variation := .5+.5*sin(39.*path[1].x+27.*path[1].z)
+	var span := clampf(float(widths.max())/.07,0.,1.)
+	var tip: Vector3 = path.back()
+	var bangs := tip.z>.22 and absf(tip.x)<.11
 	for i in length+1:
+		var t := float(i)/length
+		var center := _curve(path,t) if bangs else Vector3.ZERO
 		for j in RING:
-			g._uv.append(Vector2(sin(TAU*j/(RING-1)),float(i)/length))
-			g._c[first+i*RING+j].a = variation
+			g._uv.append(Vector2(sin(TAU*j/(RING-1)),t))
+			var index := first+i*RING+j
+			if bangs:
+				g._v[index] = g._v[index].lerp(center,.54*smoothstep(.72,1.,t))
+			var tint: Color = g._c[index]
+			g._c[index] = Color(tint.r,tint.g,span,variation)
 
 
 func _finish_hair(part: Geo) -> void:

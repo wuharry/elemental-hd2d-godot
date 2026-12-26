@@ -4,6 +4,18 @@
 
 ## 黑短髮巫師 · 2026-12-26 森林實機試穿
 
+### 眼眶受光與短髮分束
+
+本輪以已推送到 main 的 `05589cf` 為對照，只更新森林 3D 巫師。眼窩到鼻根的陰影、眉骨和眼瞼的亮面跟著光線變化，眨眼時上眼皮的摺線一起收起。轉身時角膜亮點輕移。眼眶深度由臉部材質呈現，保留原有眼型、視線與臉部曲面。瀏海補出細髮尖，耳前與後髮的寬束之間增加窄束和順著髮流收筆的反光。從背後能看見髮束從帽簷下連到頸後，近看仍可辨認出較寬的髮片。正常遊戲距離主要看見整體明暗與髮尾。正式像素版、玩法和音效未改。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 兩版臉部 47,012 個頂點逐點相同，`features.gd` 與 `05589cf` 相同。已看[原圖與前後兩版](../test_output/wizard_socket_anime.png)、[眼眶近拍](../test_output/wizard_socket_eyes.png)、[四時段受光](../test_output/wizard_socket_light.png)、[髮束](../test_output/wizard_socket_hair.png)、[後髮](../test_output/wizard_socket_back.png)。兩版使用相同鏡位，坎蒂絲與夜蘭為使用者提供的近似角度截圖。 |
+| PASS | 已看[表情連拍](../test_output/wizard_socket_act.png)，並抽查[10 秒無聲 360° 轉身與緩速施法](../test_output/wizard_socket_turn.mp4)及側面與背面連續幀。影片左右分別為上一版與本輪。 |
+| PASS | 已看[森林日夜、走路、施法和翻滾](../test_output/wizard_socket_play.png)。執行 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_socket` 並查看[正式版森林日夜](../test_output/wiz_socket_daynight.png)。 |
+| PASS | `wizard_test.gd`、`face_range.gd`、試衣間與側臉版 `--test` 均通過。`tests/style_test.gd` 1463 通過，0 失敗。 |
+| NOT RUN | 此輪未做真人鍵盤試玩、手機實測或音效試聽。 |
+
 ### 眉眼放鬆、轉頭時的視線與短髮擺動
 
 這次的「上一版」是下方「眼神、短髮層次與施法表情」的本機版本。森林 3D 試穿保留圓頦與中性嘴角。待機時上眼瞼多蓋住一點虹膜，深紅眼底的橘色亮環改成小塊暖色反光，眼尾收成較細的兩筆。斜看時減少遠眼被臉頰壓扁的程度，轉到側面時讓它沿輪廓退到鼻樑後。眼睛依然畫在臉部材質上，依動作和時間移動，沒有追蹤場上的敵人。
