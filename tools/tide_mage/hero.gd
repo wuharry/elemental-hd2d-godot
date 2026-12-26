@@ -321,10 +321,14 @@ func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> v
 	for side: float in [-1.,1.]:
 		_leg(side,stride,motion,weight,h,windup,tuck)
 	hair.sway(t,stride,motion,cast,roll)
-	hair.face.set_shader_parameter("glance",Vector2(.035*sin(1.8*t),.017*sin(t))*weight)
+	_pose_expression(t,weight,cast,roll)
 	if roll>0.0:
 		_ground(tuck)
 	_pose_gear(t,stride,motion,cast,roll)
+
+
+func _pose_expression(t: float, weight: float, _cast: float, _roll: float) -> void:
+	hair.face.set_shader_parameter("glance",Vector2(.035*sin(1.8*t),.017*sin(t))*weight)
 
 
 func _pose_gear(t: float, stride: float, motion: float, cast: float, roll: float) -> void:

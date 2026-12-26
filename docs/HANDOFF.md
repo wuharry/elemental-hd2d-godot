@@ -4,6 +4,60 @@
 
 ## 黑短髮巫師 · 2026-12-26 森林實機試穿
 
+### 眉眼放鬆、轉頭時的視線與短髮擺動
+
+這次的「上一版」是下方「眼神、短髮層次與施法表情」的本機版本。森林 3D 試穿保留圓頦與中性嘴角。待機時上眼瞼多蓋住一點虹膜，深紅眼底的橘色亮環改成小塊暖色反光，眼尾收成較細的兩筆。斜看時減少遠眼被臉頰壓扁的程度，轉到側面時讓它沿輪廓退到鼻樑後。眼睛依然畫在臉部材質上，依動作和時間移動，沒有追蹤場上的敵人。
+
+待機側看時眼睛先動，眉梢和眼瞼稍後跟上。蓄力時定睛，出手略睜大，收杖放鬆。髮根固定，鬢髮順著臉頰向下收尖，髮尾隨轉身與腳步擺動。`wizard_locks.gdshaderinc` 由髮色與輪廓共用，需一併保留。遠看以短髮輪廓和眉眼明暗為主，按兩次 J 進入近拍，左右鍵可看轉頭變化。試衣間其他人物保留原本眉眼。正式版與聲音未改。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 同場比對上一版與新版，臉部 47,012 個頂點完全相同。已看[坎蒂絲、夜蘭原圖與兩版巫師](../test_output/wizard_detail_anime.png)、[眉眼前後對照](../test_output/wizard_detail_eyes.png)、[表情變化](../test_output/wizard_detail_expression.png)、[35° 到 49°](../test_output/wizard_detail_angles.png)及左右轉頭近拍。原圖是使用者提供的截圖，取景角度近似。 |
+| PASS | 抽看[10 秒同步轉頭與放慢的施法動作](../test_output/wizard_detail_turn.mp4)（無聲，30 fps）及[正側面和夜景](../test_output/wizard_detail_pose.png)。已看[森林日夜、走路、施法與翻滾](../test_output/wizard_detail_play.png)。執行 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_detail`，檢視[正式版日夜畫面](../test_output/wiz_detail_daynight.png)。 |
+| PASS | `wizard_test.gd` 增加側看與抬眉先後、跑動取消側看、施法後放鬆、轉身跨過 ±π、髮色與輪廓同步等檢查。森林整合、`face_range.gd`、試衣間與側臉版 `--test` 全通過。`tests/style_test.gd` 1463 通過，0 失敗。 |
+| NOT RUN | 本輪未做真人鍵盤試玩、手機實測或音效試聽。 |
+
+### 眼神、短髮層次與施法表情
+
+「上一版」是下方圓頦第二輪的本機版本。臉型、下巴和五官基準位置沿用上一版。黑短髮巫師的深紅虹膜上方壓暗，下方留琥珀色反光。前髮、耳前和後髮補長短錯落的髮束，亮面跟著髮流，帽簷下收暗。眼下留暖色，背光面略帶冷色。正側面看得見鬢角的細束繞過眼尾。一般遊戲距離以短髮輪廓和眉眼明暗最明顯，虹膜與唇線細節要在近拍看。
+
+待機嘴角保持平直，合眼快、睜眼慢，睜眼後偶爾往側邊看。蓄力時收眉並穩住視線，出手短暫張口，收杖後放鬆。翻滾時閉眼。視線依待機時間與動作變化，沒有追蹤附近的敵人。嘴型由臉部材質呈現，轉到正側面時淡出。試衣間其他角色保留原本表情，正式像素版與聲音未改。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 逐點比對新舊兩版臉部網格，47,012 個頂點相同。已看[坎蒂絲、夜蘭原圖與新舊版](../test_output/wizard_gaze_anime.png)，原圖與實機視角近似。另看[頭髮正側面與夜間](../test_output/wizard_look_hair.png)、[表情連拍](../test_output/wizard_look_act.png)並抽看[10 秒無聲同步對照](../test_output/wizard_look_turn.mp4)。短片以相同頭部姿勢重播轉頭與放慢的施法動作。 |
+| PASS | 看過[森林日夜、走路、施法與翻滾](../test_output/wizard_look_play.png)。另執行 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_look` 並查看[正式版日夜](../test_output/wiz_look_daynight.png)。 |
+| PASS | `wizard_test.gd` 新增眨眼、視線、蓄力、出手、翻滾與表情恢復檢查。森林整合、`face_range.gd`、試衣間和側臉版 `--test`、`tests/style_test.gd`（1463 通過，0 失敗）均通過。 |
+| NOT RUN | 本輪未做真人鍵盤試玩、手機實測或音效試聽。 |
+
+### 圓頦第二輪 · 下唇與鼻翼的側面轉折
+
+本輪的「上一版」是下面收頰 5.9% 後的本機版本。黑短髮巫師在鼻翼高度再收 3.0%，嘴線處只收 0.1%。下唇中央下緣略往前，嘴角仍貼合臉頰。鼻翼往外稍微上揚，再緩緩融入頰面。正面降低鼻孔和唇峰的線條對比，轉到 35° 時鼻翼上不再有一條紅色描邊，轉到正側仍看得見鼻尖。耳垂隨圓頦造型略往上藏，避免收頰後從鬢髮間露出一小角。正式像素版未改。
+
+沿用前一輪鼻尖至頦底等高的量法，y = .136 的臉寬由比 2B 寬 25.8% 變為寬 22.0%。另一個指標是下顎寬除以眼線處臉寬，巫師約 62%，已靠近[動漫試作估算範圍](../tools/tide_mage/FACE_GUIDE.md) 61–68% 的下緣。這是試作的造型參考，原圖有頭髮遮擋與透視。建議保留這版頰寬和簡潔的正面鼻唇，用 2B 校對轉頭時的曲面。2B 下唇仍較厚，鼻翼外緣更分明。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 逐點比對上一版，y ≤ .075 的 21,896 個頂點最大位移為 0。近頦寬仍為眼線處臉寬的 33.7%，側面後退比例仍為 44.5%。 |
+| PASS | 已看[原圖和新舊版上色對照](../test_output/wizard_balance_anime.png)、[森林近拍](../test_output/wizard_balance_forest.png)、[2B 和兩版灰模](../test_output/wizard_balance_comparison.png)及[鼻唇側面放大](../test_output/wizard_balance_lip.png)。上色參考圖角度近似，灰模使用相同正交鏡頭與光源。已抽看[8 秒無聲同步轉頭](../test_output/wizard_balance_turn.mp4)。 |
+| PASS | 已看[巫師日夜、走路、施法與翻滾](../test_output/wizard_balance_play.png)。另執行 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_balance`，已看[正式版日夜圖](../test_output/wiz_balance_daynight.png)。 |
+| PASS | `wizard_test.gd` 驗證收頰、下唇曲線、兩側鼻翼外緣、下巴、換臉描邊與森林操作。`face_range.gd`、試衣間和側臉版 `--test`、`tests/style_test.gd`（1463 通過，0 失敗）均通過。 |
+| NOT RUN | 未做真人鍵盤試玩、手機實測或聲音試聽。 |
+
+### 圓頦微調 · 收頰、唇峰與鼻翼
+
+只改 3D 試作的圓頦臉型。以 `b68b3f3` 為基準，鼻翼高度的頰寬收了 5.9%，到嘴角只收 1.2%。上唇兩側略微隆起，唇縫中央稍向下，嘴角保持放鬆。鼻翼和鼻小柱之間留淺凹，轉頭時遠側的鼻孔陰影淡出。鼻唇區重新分配頂點，整張臉仍是 47,012 個頂點。頸部、其他臉型和正式版像素角色未改。
+
+將本機 2B 參考與巫師的鼻尖到頦底高度對齊，取 y = .136 的三角面水平截線，量左右最寬處。巫師在這一圈由比參考寬約 34% 降至約 26%，仍保留動漫造型的寬頰和小下巴。2B 的下唇更飽滿，鼻翼外緣也更清楚。參考模型未放入專案。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 和 `b68b3f3` 逐點比對，y ≤ .075 的 21,896 個頂點最大位移為 0。近頦寬仍佔眼線寬 33.7%，側面頦前點後退量仍為鼻尖到頦底高度的 44.5%。 |
+| PASS | 已看[2B 與兩版灰模](../test_output/wizard_cheek_comparison.png)和[森林新舊近拍](../test_output/wizard_cheek_forest.png)的正面、35°、90°，另抽看[8 秒同步轉頭](../test_output/wizard_cheek_turn.mp4)。短片固定姿勢、無音軌。 |
+| PASS | 已看[巫師日夜、走路、施法和翻滾](../test_output/wizard_cheek_play.png)。另跑 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_face` 並看過[正式版日夜](../test_output/wiz_face_daynight.png)。 |
+| PASS | `wizard_test.gd` 新增頰寬、左右唇峰和鼻翼檢查，並縮小頦寬和側面後退量的允許誤差。`face_range.gd`、試衣間和側臉版的 `--test`、`tests/style_test.gd`（1463 通過，0 失敗）均通過。 |
+| NOT RUN | 本輪未做真人鍵盤試玩、手機實測與音效試聽。 |
+
 ### 圓頦再修 · 正面收尖、側面保留厚度
 
 黑短髮巫師開場用的「圓頦」已更新。沿下頰往中央收，頦尖只留小圓角。側面保留下唇下方的淺凹和下巴前緣，前頸由領口微微前傾，再轉向頦底。調整頸側陰影與領口內緣，讓抬杖時的轉折也看得清楚。斜收、柔弧的臉型和正式像素角色維持原樣。2B 模型與原圖只用於本機比對。

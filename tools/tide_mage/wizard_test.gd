@@ -32,6 +32,20 @@ func _section(points: PackedVector3Array, y: float) -> Vector2:
 	return result
 
 
+# 取指定位置附近的正面頂點，分辨整段唇面隆起和成對的唇峰。
+func _depth(points: PackedVector3Array, x: float, y: float) -> float:
+	var target := Vector2(x,y)
+	var distance := INF
+	var depth := -INF
+	for p in points:
+		if p.z<=0.: continue
+		var d := target.distance_squared_to(Vector2(p.x,p.y))
+		if d<distance:
+			distance = d
+			depth = p.z
+	return depth
+
+
 # 正面用兩款動漫試作的收尖範圍。側面另以鼻尖到頦底為 1，量頦前點後退量。
 func _profile(mesh: Mesh) -> void:
 	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -39,15 +53,80 @@ func _profile(mesh: Mesh) -> void:
 	var temples := _section(points,.210).x
 	var chin := _section(points,.061).x/temples
 	var jaw := _section(points,.106).x/temples
+	var cheek := _section(points,.136).x/temples
 	var tip := _section(points,.039).y
 	var crest := _section(points,.055).y
 	var setback := (_section(points,.144).y-crest)/(.144-low)
 	var lower := _section(points,.085).y
 	print("Chin setback / nose height %.3f, chin / upper face width %.3f" % [setback,chin])
-	_check(setback>.41 and setback<.48,"profile setback")
-	_check(chin>.32 and chin<.39 and jaw>.61 and jaw<.68,"jaw taper")
+	_check(absf(setback-.445)<.005,"profile setback")
+	_check(absf(chin-.337)<.005 and jaw>.61 and jaw<.68,"jaw taper")
+	_check(cheek>.72 and cheek<.735,"cheek width at nose")
 	_check(crest>tip+.002 and crest<tip+.007,"rounded chin")
 	_check(lower>_section(points,.0905).y and _section(points,.101).y>lower,"lip seam")
+	# 下唇前緣向下轉圓，最突出處仍在上唇後方。
+	var rim := _section(points,.082).y
+	_check(rim>.212 and rim<lower and lower<.215,"lower lip curve")
+	var center := _depth(points,0.,.101)
+	for side: float in [-1.,1.]:
+		_check(_depth(points,side*.009,.101)>center+.0002,"upper lip peak")
+		var wing := _depth(points,side*.016,.137)
+		var outside := _depth(points,side*.025,.137)
+		_check(wing>_depth(points,side*.016,.132)+.005 and wing>outside+.007,"nasal wing")
+		_check(outside>_depth(points,side*.036,.137) and outside<.214,"outer wing blends into cheek")
+
+
+# 用相同頭部網格重播待機、蓄力與收杖，避免視線或口型卡在上一個動作。
+func _expression(mage: Driver.Wizard) -> void:
+	var face := mage.hair.face
+	var mesh := mage.hair.portrait.mesh
+	_check(face.get_shader_parameter("forest_wizard")==true,"wizard eye material")
+	mage.pose(1.43,0.,0.,0.,0.)
+	_check(face.get_shader_parameter("blink")>.99,"resting blink")
+	mage.pose(1.59,0.,0.,0.,0.)
+	var first: Vector2 = face.get_shader_parameter("glance")
+	_check(first.x<-.14 and face.get_shader_parameter("feeling")==Vector2.ZERO,"eyes lead brow")
+	mage.pose(2.16,0.,0.,0.,0.)
+	var glance: Vector2 = face.get_shader_parameter("glance")
+	_check(glance.x<-.09 and face.get_shader_parameter("blink")==0.,"glance after blink")
+	var relaxed: Vector2 = face.get_shader_parameter("feeling")
+	_check(glance.x>first.x and relaxed.x<0. and relaxed.y<0.,"glance settles with lids")
+	mage.pose(5.68,0.,0.,0.,0.)
+	var alert: Vector2 = face.get_shader_parameter("feeling")
+	_check(alert.x>0. and alert.y>0.,"brow follows upward glance")
+	mage.pose(5.68,0.,1.,0.,0.)
+	_check(face.get_shader_parameter("feeling")==Vector2.ZERO and face.get_shader_parameter("glance")==Vector2.ZERO,"running cancels glance")
+	mage.pose(1.43,0.,0.,.35,0.)
+	_check(face.get_shader_parameter("focus")>.99 and face.get_shader_parameter("blink")==0.,"focus holds through blink")
+	_check(face.get_shader_parameter("release")==0.,"lips closed during preparation")
+	mage.pose(1.60,0.,0.,.56,0.)
+	_check(face.get_shader_parameter("release")>.99,"release expression")
+	var lifted: Vector2 = face.get_shader_parameter("feeling")
+	_check(lifted.y>0. and lifted.x==0.,"release opens upper lids")
+	mage.pose(3.,0.,0.,0.,.46)
+	_check(face.get_shader_parameter("blink")>.99 and face.get_shader_parameter("release")==0.,"roll protects eyes")
+	mage.pose(3.42,0.,0.,0.,0.)
+	_check(face.get_shader_parameter("focus")==0. and face.get_shader_parameter("blink")==0.,"relaxed after action")
+	_check(face.get_shader_parameter("feeling")==Vector2.ZERO,"lids relax after release")
+	_check(mage.hair.portrait.mesh==mesh,"expression keeps face mesh")
+
+
+func _hair_turn(mage: Driver.Wizard) -> void:
+	var yaw := mage.rotation.y
+	var mat := mage.hair.hair_material
+	mage.rotation.y = PI-.02
+	mage.pose(0.,0.,0.,0.,0.)
+	mage.rotation.y = -PI+.02
+	mage.pose(1./60.,0.,0.,0.,0.)
+	var lag: Vector4 = mat.get_shader_parameter("hair_motion")
+	_check(lag.x<0. and lag.x>-.018,"hair trails short arc across PI")
+	_check(mat.next_pass.get_shader_parameter("hair_motion")==lag,"hair and outline follow together")
+	for frame in range(2,32):
+		mage.pose(frame/60.,0.,0.,0.,0.)
+	var rest: Vector4 = mat.get_shader_parameter("hair_motion")
+	_check(absf(rest.x)<.0001,"turn settles")
+	mage.rotation.y = yaw
+	mage.pose(.31,0.,0.,0.,0.)
 
 
 # 將實際前頸轉到頭部座標，從領口往上量。接近頦下時應更快地向前轉彎。
@@ -80,6 +159,8 @@ func _start() -> void:
 	_check(mage.face_shape==3 and mage.hair.face.get_shader_parameter("hair_tone")==3,"black bob")
 	var face := mage.hair.portrait.mesh
 	_profile(face)
+	_expression(mage)
+	_hair_turn(mage)
 	_throat(mage.necks[3],mage.j.head)
 	var pitch := rig.pitch_deg
 	var distance := rig.distance
@@ -96,6 +177,7 @@ func _start() -> void:
 	for i in [1,2,3]:
 		_tap(KEY_B)
 		_check(mage.face_shape==i and mage.necks[i].visible and mage.hair.portrait.mesh==mage.hair.face_meshes[i],"shape and neck")
+		_check(mage.hair.face.next_pass.get_shader_parameter("soften_features")==(i==3),"feature outline follows face")
 		var head: Node3D = mage.j.head
 		var neck := mage.necks[i]
 		_check(neck.basis.orthonormalized().is_equal_approx(head.basis.orthonormalized()),"throat follows jaw")

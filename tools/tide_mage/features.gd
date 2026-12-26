@@ -59,10 +59,10 @@ const ROUND_ARC := [
 	Vector2(.033,.1862),Vector2(.039,.1913),Vector2(.046,.1946),
 	Vector2(.054,.1955),Vector2(.061,.1953),Vector2(.067,.197),
 	Vector2(.073,.202),Vector2(.078,.208),Vector2(.084,.212),
-	Vector2(.088,.212),Vector2(ROUND_MOUTH,.210),Vector2(.094,.215),
-	Vector2(.101,.221),Vector2(.108,.220),Vector2(.116,.2195),
-	Vector2(.124,.221),Vector2(.128,.225),Vector2(.132,.235),
-	Vector2(.137,.244),Vector2(.144,.248),Vector2(.150,.246),
+	Vector2(.088,.2122),Vector2(ROUND_MOUTH,.2101),Vector2(.094,.2177),
+	Vector2(.100,.2221),Vector2(.107,.2207),Vector2(.116,.2203),
+	Vector2(.124,.223),Vector2(.128,.231),Vector2(.132,.2395),
+	Vector2(.137,.245),Vector2(.144,.248),Vector2(.150,.246),
 	Vector2(.166,.235),Vector2(.185,.227),Vector2(.202,.226),
 	Vector2(.218,.228),Vector2(.245,.234)
 ]
@@ -118,17 +118,51 @@ static func _jaw_depth(x: float, y: float, a: float, axis: float, back: float) -
 	if a<0.:
 		var rear := lerpf(_under_jaw(h,ROUND),back,smoothstep(.071,.083,y))
 		return z+(rear-2.*edge+base)*a*a
-	var nose := smoothstep(.114,.135,y)
-	var radius := lerpf(.025,.020,nose)
-	# 隨著高度放平頰面，讓嘴角、鼻翼旁與眼眶下緣的弧度連續。
+	# 頰面從鼻翼外側慢慢收回，眼眶和下巴接回原來的曲面。
+	var mid := smoothstep(.080,.139,y)*(1.-smoothstep(.152,.185,y))
 	z += (.006*smoothstep(.026,.056,y)+.071*smoothstep(.082,.181,y))*a*(1.-a*a)
-	var lips := (axis-base)*_relief(x/radius,0.)
-	lips += .003*_relief((x-.019)/.012,(y-.085)/.005)
-	lips -= .002*_relief((x-.016)/.012,(y-.091)/.002)
-	lips += .002*_relief((x-.013)/.009,(y-.098)/.006)
-	lips -= .003*_relief((x-.030)/.010,(y-.091)/.006)
-	lips += .005*_relief((x-.023)/.011,(y-.134)/.006)
-	return z+lips*smoothstep(.10,.55,a)
+	z -= .0075*mid*smoothstep(.019,.059,x)*smoothstep(0.,.42,a)
+	var relief := 0.
+	if y<.082:
+		# 在唇頦溝保留既有曲面，避免改到頦尖。
+		relief = (axis-base)*_relief(x/.025,0.)+.003*_relief((x-.019)/.012,(y-.085)/.005)
+		relief -= .003*_relief((x-.030)/.010,(y-.091)/.006)
+	if y>.076 and y<.122:
+		relief = lerpf(relief,_lips(x,y,axis,base),smoothstep(.076,.082,y))
+	if y>.108:
+		relief = lerpf(relief,_nose(x,y,axis,base),smoothstep(.108,.122,y))
+	return z+relief*smoothstep(.10,.55,a)
+
+
+# 中線兩側分別塑出唇峰。唇縫略向上彎，在嘴角前回到水平。
+static func _lips(x: float, y: float, axis: float, base: float) -> float:
+	var peak := _relief((x-.012)/.0075,0.)+_relief((x+.012)/.0075,0.)
+	var seam: float = ROUND_MOUTH+.0022*peak
+	var z := (axis-base)*_relief(x/.028,0.)
+	z += .0023*peak*_relief(0.,(y-.099)/.005)
+	z -= .0015*_relief(x/.006,(y-.103)/.006)
+	z -= .003*_relief(x/.033,(y-seam)/.0025)*smoothstep(.001,.010,x)
+	z -= .0054*_relief((x-.034)/.008,(y-ROUND_MOUTH)/.0035)
+	z += .0011*_relief((x-.013)/.011,(y-.085)/.006)
+	# 下唇下緣往唇頦溝緩收，嘴角不跟著往前推。
+	z += .0009*_relief(x/.016,(y-.081)/.0055)
+	z -= .0026*_relief((x-.032)/.011,(y-.084)/.005)
+	return z
+
+
+# 鼻尖下方收窄成鼻小柱，兩側先凹再抬升到鼻翼，逐步融入頰面。
+static func _nose(x: float, y: float, axis: float, base: float) -> float:
+	var tip := smoothstep(.129,.144,y)
+	var radius := lerpf(.0064,.0161,tip)
+	var bridge := .010*_relief(x/.021,0.)
+	var z := bridge+(axis-base-.010)*_relief(x/radius,0.)
+	# 鼻翼向外略抬，外緣緩緩收回頰面。
+	var wing := .135+.003*smoothstep(.011,.021,x)
+	z += .0083*_relief((x-.015)/.0059,(y-wing)/.0065)
+	z += .003*_relief((x-.005)/.004,(y-.134)/.006)*smoothstep(0.,.003,x)
+	z -= .0053*_relief((x-.010)/.0044,(y-.132)/.0032)
+	z -= .0088*_relief((x-.025)/.0115,(y-.143)/.010)
+	return z
 
 
 static func _point(row: Vector4, angle: float, person: int, offset := 0.) -> Vector3:
@@ -190,9 +224,11 @@ static func _point(row: Vector4, angle: float, person: int, offset := 0.) -> Vec
 		if round_chin:
 			# 正面沿兩側收尖，保持頦尖與唇頦溝的側面厚度。眼眶以上沿用原造型。
 			x *= 1.-.104*(1.-smoothstep(.052,.152,y))-.056*_relief((y-.033)/.012,0.)
+			var cheek := smoothstep(.075,.137,y)*(1.-smoothstep(.137,.195,y))
+			x *= 1.-.087*cheek*smoothstep(.036,.106,absf(x))
 			if y<.185:
 				var jaw := _jaw_depth(absf(x),y,a,row.z+offset,row.w)
-				z = lerpf(jaw,z,smoothstep(.132,.185,y))
+				z = lerpf(jaw,z,smoothstep(.118,.185,y))
 			x *= 1.-.18*pow(maxf(-a,0.),2.)*smoothstep(.026,.049,y)*(1.-smoothstep(.065,.125,y))
 			return Vector3(x,y,z)
 		x *= 1.-.132*smoothstep(.026,.039,y)*(1.-smoothstep(.062,.138,y))
@@ -235,9 +271,21 @@ static func sculpt(person: int) -> ArrayMesh:
 			var section := b.cubic_interpolate(c,a,d,float(n)/count)
 			var offset := 0.
 			if arc and section.x<.245:
-				offset = (arc.sample(section.x)-_point(section,0.,person).z)*(1.-smoothstep(.218,.245,section.x))
+				var depth := arc.sample(section.x)
+				if person==ROUND:
+					# 下唇最飽滿處略低於唇縫，兩端平滑接回原曲線。
+					depth += .0019*smoothstep(.075,.0815,section.x)*(1.-smoothstep(.082,ROUND_MOUTH,section.x))
+				offset = (depth-_point(section,0.,person).z)*(1.-smoothstep(.218,.245,section.x))
+			# 在鼻翼與唇峰附近集中頂點，保持環的頂點總數和下巴拓撲。
+			var detail := 0.
+			if person==ROUND:
+				detail = smoothstep(.075,.091,section.x)*(1.-smoothstep(.157,.192,section.x))
 			for k in 161:
-				row.append(_point(section,TAU*k/160.,person,offset))
+				var angle := TAU*k/160.
+				if detail>0.:
+					var arc_angle := angle if angle<=PI else angle-TAU
+					angle -= .78*detail*arc_angle*_relief(arc_angle/.52,0.)
+				row.append(_point(section,angle,person,offset))
 			rows.append(row)
 	var lid := []
 	for k in 161: lid.append(_point(Profile[last],TAU*k/160.,person))
@@ -247,12 +295,12 @@ static func sculpt(person: int) -> ArrayMesh:
 	var center_sphere := Vector3(0.,.23,-.01)
 	for idx in skin._v.size():
 		var v: Vector3 = skin._v[idx]
-		if person==ROUND and v.y<.181:
+		if person==ROUND and v.y<.195:
 			# 下頰受光面沿下顎上揚，轉進頦底時恢復實際曲面。
 			var rim: float = .028+.60*(ROUND_ARC[0].y-v.z)
 			var jaw := smoothstep(rim-.013,rim+.028,v.y)
 			var cheek := Vector3(v.x,.29*(v.y-.130),v.z-.033).normalized()
-			var weight := smoothstep(.024,.071,absf(v.x))*(1.-smoothstep(.119,.181,v.y))
+			var weight := smoothstep(.024,.071,absf(v.x))*(1.-smoothstep(.143,.195,v.y))
 			skin._n[idx] = skin._n[idx].lerp(cheek,.71*jaw*weight).normalized()
 		if v.z > .03:
 			var sphere := (v-center_sphere).normalized()
@@ -265,6 +313,8 @@ static func sculpt(person: int) -> ArrayMesh:
 
 static func apply_shape(face: ShaderMaterial, shape_id: int) -> void:
 	face.set_shader_parameter("face_shape",shape_id)
+	if face.next_pass is ShaderMaterial:
+		face.next_pass.set_shader_parameter("soften_features",shape_id==ROUND)
 	face.set_shader_parameter("mouth_y",ROUND_MOUTH if shape_id==ROUND else MOUTH[shape_id])
 
 
@@ -273,7 +323,6 @@ static func attach(head: Node3D, person := 0, shape_id := -1) -> ShaderMaterial:
 	var face := ShaderMaterial.new()
 	face.shader = Portrait
 	face.set_shader_parameter("person",person)
-	apply_shape(face,shape_id)
 	face.set_shader_parameter("eye_region",EYES[person])
 	var shape := MeshInstance3D.new()
 	shape.name = "Portrait"
@@ -286,6 +335,7 @@ static func attach(head: Node3D, person := 0, shape_id := -1) -> ShaderMaterial:
 	silhouette.set_shader_parameter("ink",Color("94524f") if person==1 else Color("a95b60"))
 	silhouette.set_shader_parameter("depth_bias",.72)
 	face.next_pass = silhouette
+	apply_shape(face,shape_id)
 	shape.material_override = face
 	var ears := Geo.new(head,"skin")
 	var skin_tint := Color("d49670") if person==1 else Color("f8d6c2")
