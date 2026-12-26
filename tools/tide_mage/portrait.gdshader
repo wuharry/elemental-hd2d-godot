@@ -201,11 +201,13 @@ void fragment() {
 	float side = smoothstep(person==0 ? .115 : .132,.205,f.x);
 	skin = mix(skin,vec3(.987,.662,.58),.093*gaussian((f-vec2(.112,.173))/vec2(.046,.019)));
 	skin *= mix(vec3(1.),vec3(.92,.762,.777),.46*socket+.41*side);
-	skin *= mix(vec3(1.),vec3(.926,.737,.715),(face_shape==0 ? .49 : .12)*jaw);
+	float jaw_strength = face_shape==0 ? .49 : (face_shape==3 ? .29 : .12);
+	skin *= mix(vec3(1.),vec3(.926,.737,.715),jaw_strength*jaw);
 	if (face_shape!=0) {
 		// 頦底至耳下的投影順著下顎抬升，銜接頸部背光面。
 		float rear = max(0.,(.18-p.z)/.18);
 		float edge_y = face_shape==1 ? .025+.042*rear+.073*rear*rear : .026+.010*rear+.084*rear*rear;
+		if (face_shape==3) edge_y = .026+.052*rear+.064*rear*rear;
 		float under = 1.-smoothstep(edge_y-.010,edge_y+.007,p.y);
 		vec3 shade = person==1 ? vec3(.799,.615,.535) : vec3(.855,.624,.658);
 		skin *= mix(vec3(1.),shade,under*smoothstep(.12,.61,rear));
@@ -311,6 +313,7 @@ void light() {
 	// 唇部的細小曲折只塑造剪影。正面用大塊臉頰法線，避免每條截面在嘴邊投出橫紋。
 	if (face_shape!=0) {
 		float fill = (1.-smoothstep(.084,.16,abs(p.x)))*(1.-smoothstep(.110,.155,p.y))*smoothstep(.022,.045,p.y);
+		if (face_shape==3) fill *= .26+.74*smoothstep(.056,.086,p.y);
 		facing = mix(facing,sun.z+.75*p.x*sun.x,fill*.95);
 	}
 	float wrap = smoothstep(-.79,.83,facing);

@@ -146,8 +146,9 @@ func _neck(index: int) -> MeshInstance3D:
 	var skin := Geo.new(j.chest,"skin")
 	var rows := []
 	var colors := []
-	var chin_y: float = [.405,.414,.404,.398][index]
-	var reach_z: float = [.023,.026,.019,.024][index]
+	var chin_y: float = [.405,.414,.404,.3993][index]
+	var reach_z: float = [.023,.026,.019,.014][index]
+	var rounded := index==Hair.Features.ROUND
 	for step in range(-8,42):
 		var t := step/32.
 		var u := clampf(t,0.,1.)
@@ -157,6 +158,11 @@ func _neck(index: int) -> MeshInstance3D:
 		var width := .045+.016*base*base+.009*flare
 		var depth := .045+.014*base*base+.009*flare
 		var lean := .001+.007*u
+		if rounded:
+			# 頸根收在領內，前頸傾向下巴，後頸在髮際下略往內收。
+			width = .050+.011*base*base+.003*rise+.005*flare
+			depth = .051+.008*base*base+.004*rise
+			lean = .005+.024*u-.012*rise-.003*base*base
 		var row := []
 		var color := []
 		for i in 65:
@@ -164,6 +170,7 @@ func _neck(index: int) -> MeshInstance3D:
 			var f := cos(a)
 			# 前緣漸近水平，後緣留在頭殼內。兩側保留圓滑的頸部截面。
 			var top := lerpf(chin_y,.507,.5-.5*f)
+			if rounded: top += .012*(1.-f*f)
 			var y := .342-.046*base+.107*u+(top-.449)*rise
 			var z := depth*f+lean+reach_z*flare*maxf(f,0.)
 			# 把上緣收進頭殼內，避免斜視或抬頭時看到開口的背面。
@@ -180,6 +187,8 @@ func _neck(index: int) -> MeshInstance3D:
 		var p := skin._v[i]
 		var contact := smoothstep(.393,.436,p.y+.50*p.z-.18*absf(p.x))
 		var below := Vector3(p.x*4.,-1.,-.23).normalized()
+		if rounded:
+			contact = smoothstep(.407,.440,p.y+.37*p.z-.25*absf(p.x))
 		skin._n[i] = skin._n[i].lerp(below,contact*.75).normalized()
 	return skin.finish_with_outline(.35,Color("a95b60"))
 

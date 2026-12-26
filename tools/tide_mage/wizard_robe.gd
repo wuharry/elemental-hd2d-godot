@@ -84,7 +84,8 @@ func _bodice(root: Node3D) -> void:
 		gold.ellipsoid(p,Vector3(.009,.009,.005),GOLD,10,6)
 	# 領緣貼頸，向兩肩放寬。前端在胸針兩側收起，背後的 V 尖較低。
 	cut._profile(cloth,[[.299,.10,.087],[.327,.078,.076],[.349,.075,.070],
-			[.351,.068,.062],[.342,.048,.043]], [DARK,VELVET,DARK,WINE,LINING])
+			[.351,.068,.064],[.351,.059,.052],[.345,.044,.037]],
+			[DARK,VELVET,DARK,WINE,WINE,LINING],48)
 	cloth.finish()
 	gold.finish()
 	cloth = Geo.new(root)

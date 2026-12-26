@@ -18,26 +18,52 @@ func _tap(code: Key) -> void:
 		root.push_input(e,true)
 
 
-# 用生成後的輪廓驗收。鼻尖到頦底為 1，頦前點在從底部往上約四分之一處。
+# 取同一高度的整圈頂點。只看前半臉會漏掉眼線兩側的最寬點。
+func _section(points: PackedVector3Array, y: float) -> Vector2:
+	var nearest := INF
+	var result := Vector2.ZERO
+	for p in points:
+		var d := absf(p.y-y)
+		if d>nearest: continue
+		if d<nearest:
+			nearest = d
+			result = Vector2.ZERO
+		result = result.max(Vector2(absf(p.x),p.z))
+	return result
+
+
+# 正面用兩款動漫試作的收尖範圍。側面另以鼻尖到頦底為 1，量頦前點後退量。
 func _profile(mesh: Mesh) -> void:
 	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var low := mesh.get_aabb().position.y
-	var widths := []
-	var depths := []
-	for y in [.039,.055,.061,.085,.0905,.101,.144,.210]:
-		var section := Vector2.ZERO
-		for p in points:
-			if absf(p.y-y)<.0014 and p.z>.106:
-				section.x = maxf(section.x,absf(p.x))
-				section.y = maxf(section.y,p.z)
-		widths.append(section.x)
-		depths.append(section.y)
-	var setback: float = (depths[6]-depths[1])/(.144-low)
-	var chin: float = widths[2]/widths[7]
+	var temples := _section(points,.210).x
+	var chin := _section(points,.061).x/temples
+	var jaw := _section(points,.106).x/temples
+	var tip := _section(points,.039).y
+	var crest := _section(points,.055).y
+	var setback := (_section(points,.144).y-crest)/(.144-low)
+	var lower := _section(points,.085).y
 	print("Chin setback / nose height %.3f, chin / upper face width %.3f" % [setback,chin])
 	_check(setback>.41 and setback<.48,"profile setback")
-	_check(chin>.45 and chin<.54 and widths[0]<widths[2] and widths[2]<widths[4],"jaw taper")
-	_check(depths[3]>depths[4] and depths[5]>depths[3],"lip seam")
+	_check(chin>.32 and chin<.39 and jaw>.61 and jaw<.68,"jaw taper")
+	_check(crest>tip+.002 and crest<tip+.007,"rounded chin")
+	_check(lower>_section(points,.0905).y and _section(points,.101).y>lower,"lip seam")
+
+
+# 將實際前頸轉到頭部座標，從領口往上量。接近頦下時應更快地向前轉彎。
+func _throat(neck: MeshInstance3D, head: Node3D) -> void:
+	var local := head.global_transform.affine_inverse()*neck.global_transform
+	var points := PackedVector3Array()
+	for vertex: Vector3 in neck.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var p := local*vertex
+		if absf(p.x)<.0001 and p.z>0.: points.append(p)
+	var collar := _section(points,-.040).y
+	var mid := _section(points,.0).y
+	var upper := _section(points,.020).y
+	var throat := _section(points,.033).y
+	_check(collar<mid and mid<upper and upper<throat,"throat slope")
+	_check(mid>.080 and mid<.093 and throat>.100 and throat<.113,"throat reach")
+	_check((throat-upper)/.013 > (mid-collar)/.040,"throat curvature")
 
 
 func _start() -> void:
@@ -54,6 +80,7 @@ func _start() -> void:
 	_check(mage.face_shape==3 and mage.hair.face.get_shader_parameter("hair_tone")==3,"black bob")
 	var face := mage.hair.portrait.mesh
 	_profile(face)
+	_throat(mage.necks[3],mage.j.head)
 	var pitch := rig.pitch_deg
 	var distance := rig.distance
 	var aim := player.aim_dir
