@@ -20,6 +20,13 @@ void vertex() {
 		float side = abs(normalize(MODELVIEW_MATRIX[0].xyz).z);
 		float center = (1.-smoothstep(.021,.047,abs(VERTEX.x)))*smoothstep(.076,.092,VERTEX.y)*(1.-smoothstep(.151,.176,VERTEX.y));
 		width *= 1.-center*(1.-smoothstep(.72,.99,side));
+		// 人中尚在遠側臉頰前方時只畫頰線。接近側面才接回人中的外輪廓。
+		float hollow = smoothstep(.098,.108,VERTEX.y)*(1.-smoothstep(.121,.132,VERTEX.y));
+		width *= 1.-center*hollow*(1.-smoothstep(.819,.862,side));
+		// 斜側時遠側眼窩仍在鼻根後面，避免鼻根在眼角內再畫一條線。
+		float bridge = smoothstep(.156,.178,VERTEX.y)*(1.-smoothstep(.236,.265,VERTEX.y));
+		bridge *= 1.-smoothstep(.029,.056,abs(VERTEX.x));
+		width *= 1.-bridge*(1.-smoothstep(.895,.948,side));
 	}
 	view.xy += normal.xy * width;
 	POSITION = PROJECTION_MATRIX * view;

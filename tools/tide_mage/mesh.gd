@@ -145,14 +145,16 @@ func finish() -> MeshInstance3D:
 	if not _library.has(_style):
 		var mat := ShaderMaterial.new()
 		mat.shader = Toon
-		mat.set_shader_parameter("kind",maxi(0,Styles.find(_style)))
-		if _style in ["cloth", "hair", "skin", "metal", "jewel"]:
+		var base := "cloth" if _style=="leather" else _style
+		mat.set_shader_parameter("kind",maxi(0,Styles.find(base)))
+		mat.set_shader_parameter("leather",_style=="leather")
+		if base in ["cloth", "hair", "skin", "metal", "jewel"]:
 			var outline := ShaderMaterial.new()
 			outline.shader = Contour
 			var weights := {"cloth": 1.0, "skin": 0.58, "hair": 0.48, "metal": 0.54, "jewel": 0.5}
 			var inks := {"cloth": "373047", "skin": "8d5451", "hair": "514b70", "metal":"885337", "jewel":"153346"}
-			outline.set_shader_parameter("weight", weights[_style])
-			outline.set_shader_parameter("ink", Color(inks[_style]))
+			outline.set_shader_parameter("weight", weights[base])
+			outline.set_shader_parameter("ink", Color(inks[base]))
 			if _style == "hair":
 				outline.set_shader_parameter("depth_bias", 8.5)
 			mat.next_pass = outline

@@ -12,6 +12,8 @@ uniform int expression = 0;
 uniform int hair_tone = 0;
 uniform bool forest_wizard = false;
 uniform float release = 0.;
+// x 為嘴角與下瞼的提起量，y 為兩側表情的差。
+uniform vec2 response = vec2(0.);
 // x 是左右眉梢的偏移方向，y 是兩眼共同的上瞼高度變化。
 uniform vec2 feeling = vec2(0.);
 uniform vec2 glance = vec2(0.);
@@ -20,6 +22,8 @@ varying vec3 sculpt;
 varying vec3 right_axis;
 varying vec3 up_axis;
 varying vec3 fore_axis;
+varying float head_view_x;
+varying float eye_span;
 // 由眼瞼曲線算出凹處、朝光面與眼球弧度，交給每一盞燈照明。
 varying vec4 orbital_relief;
 
@@ -29,6 +33,11 @@ void vertex() {
 	right_axis = normalize(MODELVIEW_MATRIX[0].xyz);
 	up_axis = normalize(MODELVIEW_MATRIX[1].xyz);
 	fore_axis = normalize(MODELVIEW_MATRIX[2].xyz);
+	// 以頭部中心算一次朝向。左右眼共用同一個角度，斜視時虹膜不會逐像素扭曲。
+	vec3 center = (MODELVIEW_MATRIX * vec4(0.,.21,.008,1.)).xyz;
+	vec4 clip = PROJECTION_MATRIX * vec4(center,1.);
+	eye_span = abs(PROJECTION_MATRIX[1][1] * length(MODELVIEW_MATRIX[1].xyz) * eye_region.w / max(.01,clip.w));
+	head_view_x = PROJECTION_MATRIX[3][3] == 0. ? dot(right_axis,normalize(-center)) : right_axis.z;
 }
 
 float cover(float distance_to_edge) {
@@ -71,48 +80,50 @@ float gaussian(vec2 q){
 	return exp(-dot(q,q));
 }
 
-// 虹膜上半藏在睫毛陰影裡。下半部只留一塊不對稱的透光面，避免畫成發光圓環。
+// 虹膜上緣藏在上瞼下，酒紅透光面與小片琥珀色反光分開。
+// 兩眼的窗光同向，焦點、反射和眼瞼各自運動。
 vec3 ruby_iris(vec2 uv, float side, float view_x) {
 	vec2 v = vec2(uv.x*side,uv.y);
 	float r = length(v);
-	vec3 rim = vec3(.141,.084,.154);
-	vec3 wine = vec3(.335,.127,.219);
-	vec3 red = vec3(.513,.209,.293);
-	vec3 c = mix(red,wine,smoothstep(-.63,.06,v.y-.18*v.x*v.x));
-	c = mix(c,rim,smoothstep(-.06,.39,v.y));
-	float pool = ellipse(v,vec2(.04,-.596),vec2(.573,.352));
-	pool *= smoothstep(.12,.69,-v.y+.26*v.x);
-	c = mix(c,vec3(.784,.443,.451),.446*pool);
-	float pupil = length((v-vec2(0.,.035))/vec2(.277,.397));
-	c = mix(c,vec3(.927,.436,.399),.33*cover(abs(pupil-1.13)-.078)*smoothstep(.05,.35,-v.y));
-	c = mix(c,vec3(.133,.054,.119),cover(pupil-1.));
-	c = mix(c,rim,smoothstep(.766,.958,r));
-	// 兩眼共用同方向的窗光，副光留在虹膜較亮的一側。
-	// 角膜上的倒影隨觀察角度輕移，瞳孔仍朝著原本的目標。
-	vec2 reflection = v-vec2(.23*view_x-.46*glance.x,-.35*glance.y);
-	c += vec3(.164,.129,.198)*gaussian((reflection-vec2(-.50,.174))/vec2(.45,.208));
-	float window = ellipse(reflection,vec2(-.454,.147),vec2(.118,.107));
-	float glint = diamond(v,vec2(.403,-.47),vec2(.068,.082));
-	return mix(c,vec3(1.,.966,.917),max(.95*window,.70*glint));
+	vec3 ink = vec3(.113,.055,.139);
+	vec3 wine = vec3(.405,.106,.214);
+	float bend = v.y-.23*v.x*v.x;
+	vec3 c = mix(vec3(.695,.246,.267),wine,smoothstep(-.83,-.19,bend));
+	c = mix(c,vec3(.202,.102,.222),smoothstep(-.14,.34,bend));
+	float pool = smoothstep(.26,.59,-v.y+.17*v.x)*smoothstep(.31,.64,r);
+	c = mix(c,vec3(.891,.492,.406),pool*.40);
+	float facets = ellipse(v,vec2(.38,-.55),vec2(.27,.123))*smoothstep(.44,.61,r);
+	c = mix(c,vec3(.985,.652,.493),.39*facets);
+	c = mix(c,ink,smoothstep(.77,.968,r));
+	float pupil = length((v-vec2(.0,.047))/vec2(.298,.445));
+	c = mix(c,vec3(.868,.409,.383),.50*cover(abs(pupil-1.12)-.091)*smoothstep(.07,.38,-v.y));
+	c = mix(c,ink*.78,cover(pupil-1.));
+	vec2 reflection = v-vec2(.26*view_x-.53*glance.x,-.36*glance.y);
+	float cloud = gaussian((reflection-vec2(-.34,.18))/vec2(.62,.207));
+	c += vec3(.155,.149,.228)*cloud;
+	float window = ellipse(reflection,vec2(-.41,.164),vec2(.145,.151));
+	float fleck = ellipse(reflection,vec2(-.662,-.046),vec2(.048,.062));
+	float glint = diamond(v,vec2(.43,-.435),vec2(.069,.113));
+	return mix(c,vec3(1.,.998,.968),max(max(window,.89*fleck),.82*glint));
 }
 
 // 眼頭和眼尾共用閉眼位置。上瞼主導開合，視線略微牽動上瞼，瞳孔保持原形。
-vec3 wizard_eye(vec3 skin, vec2 q, float side, float intent, float view_x, out vec4 relief) {
+vec3 wizard_eye(vec3 skin, vec2 q, float side, float intent, float view_x, float small, out vec4 relief) {
 	float x = (q.x+.050)*1.054;
 	float u = clamp(x,-1.,1.);
 	float arc = max(.0001,1.-u*u);
 	float open = 1.-blink;
 	float lift = feeling.y+.032*feeling.x*side+.46*glance.y;
-	float slope = .103+.078*intent;
-	float seam = slope*x-.065-.172*arc;
-	float height = .477-.134*intent+lift;
-	float top = height*(.993+.117*u)*pow(arc,.71);
-	float low = -(.482-.042*intent)*(1.-.081*u)*pow(arc,.62);
+	float slope = .120+.087*intent+.019*response.y*side;
+	float seam = slope*x-.058-(.185-.18*response.x)*arc;
+	float height = .521-.161*intent+lift-.035*response.x+.11*small;
+	float top = height*(1.+.083*u)*pow(arc,.69)-.053*max(.0,-u)*arc;
+	float low = -(.481-.031*intent-.045*response.x)*(1.-.112*u)*pow(arc,.57);
 	float y = q.y-mix(seam,slope*x,open);
 	float fold = y-top*open;
 	float base = y-low*open;
 	vec3 warm = vec3(.769,.393,.407);
-	vec3 ink = vec3(.142,.069,.132);
+	vec3 ink = vec3(.117,.065,.132);
 	// 眉骨下方的凹面連到鼻根。眼皮摺線、睫毛的落影都跟隨眨眼。
 	float edge = 1.-smoothstep(1.04,1.46,abs(x));
 	float hollow = gaussian(vec2((x+.32)/.95,(q.y-.68+.15*intent)/.350))*edge*(1.-.32*blink);
@@ -127,36 +138,47 @@ vec3 wizard_eye(vec3 skin, vec2 q, float side, float intent, float view_x, out v
 	float aperture = cover(max(abs(x)-1.,max(fold,-base)))*(1.-smoothstep(.79,.95,blink));
 	float ridge = gaussian(vec2((x+.245)/.844,(q.y-1.109+.19*intent)/.201))*edge;
 	relief = vec4(hollow+.74*inner, ridge+.96*lid+.74*lower_rim, x*side*aperture, y*aperture);
-	vec3 color = mix(skin,vec3(.753,.505,.484),.257*hollow+.273*inner+.276*outer_corner*open);
-	color = mix(color,vec3(.641,.396,.425),.304*fold_shade*open);
+	vec3 color = mix(skin,vec3(.753,.505,.484),.169*hollow+.194*inner+.215*outer_corner*open);
+	color = mix(color,vec3(.641,.396,.425),.197*fold_shade*open);
 	color = mix(color,vec3(1.,.953,.862),.674*lid+.539*ridge);
 	// 下眼瞼只在靠近外眼角處投下短影，眼下中央保留乾淨的大色面。
 	float lower = gaussian(vec2((x-.522)/.426,(base+.157)/.108))*arc_width;
 	color = mix(color,warm,.255*lower*open);
 	color = mix(color,vec3(1.,.958,.875),.67*lower_rim);
-	vec2 g = vec2(x+.095-glance.x*side,q.y-.058-glance.y)/vec2(.564,.594);
+	float away = smoothstep(.18,.70,-view_x*side);
+	float toward = smoothstep(.20,.88,view_x*side);
+	// 斜看時共用視線，避免近眼和遠眼的虹膜都往鼻根靠。
+	float convergence = smoothstep(.20,.71,abs(view_x))*(1.-smoothstep(.76,.96,abs(view_x)));
+	vec2 g = vec2(x+.019+.154*toward-.062*away-glance.x*side,q.y-.087-glance.y);
+	g.x += convergence*(.067*away-.078*toward);
+	// 眼球轉成側面時，虹膜比眼白更快縮窄，眼尾和上瞼保持連續。
+	float turn = smoothstep(.72,.996,view_x*side);
+	// 正側面仍保留角膜前緣，避免瞳仁被鼻側眼瞼完全遮住。
+	float edge_on = smoothstep(.90,.999,view_x*side);
+	g.x += .013*turn-(face_shape==3 ? .135 : .243)*edge_on;
+	g /= vec2(.511+.110*away-.008*toward-.05*turn+.073*edge_on,.567-.010*turn);
 	// 上瞼的投影在眼白兩端較深。眼尾背光，內眼角帶一點暖色。
-	float shadow = smoothstep(-.303,-.227,fold-.041*u*u)*smoothstep(-.98,-.60,x);
-	vec3 white = mix(vec3(.987,.957,.946),vec3(.652,.602,.729),.82*shadow);
+	float shadow = smoothstep(-.26,-.184,fold-.041*u*u)*smoothstep(-.98,-.60,x);
+	vec3 white = mix(vec3(.993,.976,.963),vec3(.679,.622,.750),.69*shadow);
 	white = mix(white,warm,.38*smoothstep(.66,1.,abs(x)));
 	vec3 ball = mix(white,ruby_iris(g,side,view_x),cover(length(g)-1.));
-	ball *= mix(vec3(1.),vec3(.672,.586,.739),smoothstep(-.25,-.11,fold)*smoothstep(-1.,-.66,x));
+	ball *= mix(vec3(1.),vec3(.758,.694,.807),smoothstep(-.21,-.08,fold)*smoothstep(-1.,-.66,x));
 	color = mix(color,ball,aperture);
 	float crease = cover(abs(crease_y)-.019)*smoothstep(-.94,-.52,x)*(1.-smoothstep(.17,.75,x));
-	color = mix(color,vec3(.524,.239,.279),.618*crease*open);
+	color = mix(color,vec3(.524,.239,.279),.51*crease*open);
 	// 眼線順著上瞼逐漸加粗，在眼尾轉折前挑出一筆。閉眼時逐漸收細。
-	float width = (.012+.170*smoothstep(-1.,-.11,x)+.081*smoothstep(.11,.78,x))*mix(.56,1.,open);
+	float width = (.012+.115*smoothstep(-1.,-.18,x)+.115*smoothstep(-.08,.73,x))*mix(.62,1.,open)+.14*small;
 	float upper = cover(max(abs(x)-1.,abs(fold-width*.278)-width*.603))*(1.-smoothstep(.91,1.,x));
 	vec2 lash = vec2(x,y);
 	float outer = height*open;
-	float wing = bezier_stroke(lash,vec2(.630,.83*outer),vec2(.972,.514*outer),vec2(1.235,.791*outer+.044),.154*mix(.42,1.,open),.001);
-	float tail = bezier_stroke(lash,vec2(.819,.648*outer),vec2(1.028,.727*outer),vec2(1.073,1.077*outer+.109),.05,.001);
+	float wing = bezier_stroke(lash,vec2(.645,.80*outer),vec2(.990,.487*outer),vec2(1.243,.813*outer+.046),.130*mix(.44,1.,open),.001);
+	float tail = bezier_stroke(lash,vec2(.817,.634*outer),vec2(1.018,.747*outer),vec2(1.083,1.078*outer+.069),.057,.001);
 	float lashes = max(upper,max(wing,tail*open));
 	lashes = max(lashes,.69*stroke(lash,vec2(-.997,.0),vec2(-.951,.104*outer),.002,.019)*open);
-	ink = mix(ink,vec3(.34,.149,.222),.55*gaussian(vec2((x+.13)/.45,(fold-.12)/.05)));
+	ink = mix(ink,vec3(.38,.182,.287),.64*gaussian(vec2((x+.13)/.55,(fold-.081)/.035)));
 	color = mix(color,mix(ink,warm*.46,.51*smoothstep(.77,1.19,x)),lashes);
 	float bottom = cover(abs(base+.014)-(.011+.012*smoothstep(.20,.79,x)));
-	float accents = smoothstep(.23,.7,x)*(1.-smoothstep(.87,1.,x));
+	float accents = smoothstep(.06,.73,x)*(1.-smoothstep(.87,1.,x));
 	color = mix(color,warm*.51,bottom*.88*accents*open);
 	float fine = stroke(vec2(x,base),vec2(.725,.0),vec2(.847,-.126),.021,.001);
 	color = mix(color,ink,.64*fine*open);
@@ -164,7 +186,12 @@ vec3 wizard_eye(vec3 skin, vec2 q, float side, float intent, float view_x, out v
 	float corner = gaussian(vec2((x+.932)/.086,(y+.014)/.052));
 	color = mix(color,vec3(.761,.398,.390),corner*.56*open);
 	float tear = gaussian(vec2((x-.21)/.31,(base+.05)/.026));
-	return mix(color,vec3(1.,.925,.848),.62*tear*open);
+	color = mix(color,vec3(1.,.925,.848),.62*tear*open);
+	// 俯視時單眼只佔兩三個像素。合併細高光，保留深紅瞳仁與開合的上瞼。
+	vec2 dot_pos = vec2(g.x*.88,(y-.035*open)/.73);
+	float pupil = cover(length(dot_pos)-1.)*open;
+	vec3 iris_tone = mix(vec3(.355,.072,.155),ink,smoothstep(-.54,.11,y));
+	return mix(color,iris_tone,small*pupil*.90);
 }
 
 // 上眼瞼的投影穿過虹膜；下緣保留一圈折射色，瞳孔與高光分開畫。
@@ -289,6 +316,42 @@ vec3 eye(vec3 skin, vec2 q, float side, float intent, float joy) {
 }
 
 
+// 微笑、抿嘴和吐氣都從同一條唇縫過渡。嘴角先提起，中央仍留窄縫。
+vec3 wizard_lips(vec3 skin, float intent, float angle, float part) {
+	float turn = smoothstep(.55,.96,abs(head_view_x));
+	float side = sign(p.x);
+	float up = (.0108*response.x+.0039*response.y*side-.0022*intent)*(1.-part);
+	float extent = (.033+.004*response.x-.005*part)*(1.-.20*turn+.31*angle);
+	float u = abs(p.x)/extent;
+	float bend = smoothstep(.18,1.06,u);
+	float seam = mouth_y+up*bend+.00047*exp(-25.*(u-.34)*(u-.34))-.0032*part;
+	float y = p.y-seam;
+	float across = 1.-smoothstep(.62,1.09,u);
+	float fullness = pow(max(.0,1.-u*u),.72);
+	float gap = .0087*part*fullness;
+	float upper = gaussian(vec2(u/.86,(y-gap-.0031)/.0047));
+	float lower = gaussian(vec2(u/.72,(y+gap+.0046)/.0050));
+	float corner = gaussian(vec2((u-.87)/.155,y/.00245));
+	float shadow = gaussian(vec2(u/.43,(y+gap+.0130)/.0036));
+	vec3 col = mix(skin,vec3(.808,.355,.373),.24*upper+.14*lower+.16*corner);
+	col = mix(col,vec3(.769,.468,.457),shadow*.095);
+	float pad = gaussian(vec2((p.x+.003)/.010,(y+gap+.0057)/.002));
+	col = mix(col,vec3(1.,.930,.839),.67*pad);
+	float weight = .00116+.00079*smoothstep(.0018,.006,fwidth(p.y));
+	float line = cover(abs(y)-gap-weight*(1.-.68*bend))*(1.-smoothstep(.91,1.06,u));
+	float join = 1.-.32*gaussian(vec2(u/.12,0.))*(1.-turn)*(1.-part);
+	float shade = (.82+.10*intent)*mix(.65+.35*across,.87,turn);
+	vec3 ink = mix(vec3(.446,.171,.213),vec3(.594,.257,.278),bend);
+	col = mix(col,ink,line*join*shade);
+	if(part>.001) {
+		float opening = cover(abs(y)-gap)*smoothstep(.0,.15,part)*across;
+		vec3 inside = mix(vec3(.301,.075,.151),vec3(.799,.338,.379),smoothstep(.0,.005,-y));
+		float teeth = smoothstep(.0031,.0046,y+.002*u*u)*smoothstep(.48,.89,part);
+		col = mix(col,mix(inside,vec3(.971,.892,.851),.90*teeth),opening);
+	}
+	return col;
+}
+
 void fragment() {
 	orbital_relief = vec4(0.);
 	vec2 f = vec2(abs(p.x),p.y);
@@ -301,6 +364,8 @@ void fragment() {
 	vec3 form = normalize(sculpt);
 	float socket = gaussian((f-vec2(.089,.237))/vec2(.060,.039));
 	float jaw = smoothstep(.09,.81,-form.y)*(1.-smoothstep(.07,.127,p.y));
+	// 唇下凹處由唇線自己的短影交代，不把整段下唇當成頦底。
+	if (forest_wizard) jaw *= 1.-.87*gaussian((f-vec2(.0,mouth_y-.011))/vec2(.044,.022));
 	float side = smoothstep(person==0 ? .115 : .132,.205,f.x);
 	skin = mix(skin,vec3(.987,.662,.58),.093*gaussian((f-vec2(.112,.173))/vec2(.046,.019)));
 	skin *= mix(vec3(1.),vec3(.92,.762,.777),.46*socket+.41*side);
@@ -317,36 +382,43 @@ void fragment() {
 	}
 	if (forest_wizard) {
 		// 鼻樑和眼下留乾淨受光面，只在顴骨外側加少量暖色。
-		float peach = gaussian((f-vec2(.119,.163))/vec2(.041,.021));
+		float peach = gaussian((f-vec2(.117,.166))/vec2(.052,.023));
 		float center = gaussian((f-vec2(.044,.156))/vec2(.09,.112));
-		skin = mix(skin,vec3(1.,.913,.818),.34*center);
-		skin = mix(skin,vec3(.950,.494,.470),.20*peach);
+		skin = mix(skin,vec3(.982,.883,.797),.31*center);
+		skin = mix(skin,vec3(.945,.499,.460),(.157+.089*response.x)*peach);
+		skin *= mix(vec3(1.),vec3(.933,.812,.797),.51*side+.37*jaw);
 	}
 	vec3 col = skin;
 	if(p.z>.062) {
 		// 眼線到下巴約 .184，眼距約為其 94%。側轉時讓遠眼沿著輪廓消失。
 		vec2 e = (f-eye_region.xy)/eye_region.zw;
-		float view_side = sign(p.x)*dot(right_axis,VIEW);
+		float view_side = sign(p.x)*(forest_wizard ? head_view_x : dot(right_axis,VIEW));
 		// 斜側讓眼頭在鼻根後保留一小段皮膚，避免睫毛和外輪廓黏連。
+		float side_light = forest_wizard ? smoothstep(.61,.965,abs(head_view_x)) : 0.;
 		float profile = face_shape==0 ? 0. : smoothstep(.79,.995,view_side);
 		e.x -= .155*profile;
 		e.y *= 1.+.095*profile;
 		// 遠眼落在臉頰的彎面，眼頭往鼻側收，緩和側轉時水平壓縮。
 		if (forest_wizard) {
-			float far_eye = smoothstep(.16,.68,-view_side);
-			float hide_far = smoothstep(.677,.831,-view_side);
-			float near_eye = smoothstep(.10,.60,view_side);
-			e.x = (e.x+.151*far_eye)*(1.+.090*near_eye-.102*far_eye);
-			// 轉過鼻樑時，遠眼沿輪廓退到側面，避免在鼻側留下半透明的虹膜。
-			e.x -= .915*hide_far;
-			e.y *= 1.+.090*far_eye+.144*hide_far;
+			float far_eye = smoothstep(.18,.78,-view_side);
+			float profile_turn = smoothstep(.682,.84,-view_side);
+			float near_eye = smoothstep(.14,.67,view_side);
+			float side_turn = smoothstep(.735,.994,view_side);
+			e.x *= 1.-.043*side_turn;
+			e.y *= 1.+.048*side_turn;
+			// 背向鏡頭的一眼沿眉弓向鼻樑靠攏，在輪廓內收窄。
+			e.x = (e.x+.14*far_eye-.044*near_eye)*(1.+.105*near_eye-.065*far_eye);
+			e.x = (e.x-1.06*profile_turn)*(1.+.34*profile_turn);
+			e.y += .054*far_eye*e.x;
+			e.y *= 1.+.105*far_eye+.22*profile_turn;
 		}
-		float eye_visibility = forest_wizard ? smoothstep(-.841,-.763,view_side) : smoothstep(-.916,-.793,view_side);
+		float eye_visibility = forest_wizard ? smoothstep(-.815,-.761,view_side) : smoothstep(-.916,-.793,view_side);
 		if(abs(e.x)<1.54 && abs(e.y)<1.70) {
 			vec3 eyes;
 			if (forest_wizard) {
 				vec4 relief;
-				eyes = wizard_eye(skin,e,sign(p.x),intent,dot(right_axis,VIEW),relief);
+				float small = 1.-smoothstep(3.,12.,eye_span*VIEWPORT_SIZE.y);
+				eyes = wizard_eye(skin,e,sign(p.x),intent,head_view_x,small,relief);
 				orbital_relief = relief*eye_visibility;
 			} else {
 				eyes = eye(skin,e,sign(p.x),intent,joy);
@@ -364,11 +436,12 @@ void fragment() {
 		vec2 bc = vec2(.151,.253+.010*intent+.006*joy+raise);
 		if (forest_wizard) {
 			float lift = .004*feeling.x*sign(p.x)+.024*feeling.y;
-			ba.y += -.007+.004*intent-.002*blink+.60*lift;
-			bb.y += -.011+.006*intent+1.28*lift;
-			bc.y += .001+.003*intent+.74*lift;
+			ba.y += -.003-.003*intent-.002*blink+.60*lift;
+			bb.y += -.005+.006*intent+1.28*lift;
+			bc.y += -.001+.003*intent+.74*lift;
+			bb.x += .009;
 		}
-		float brow = bezier_stroke(f,ba,bb,bc,forest_wizard ? .00305 : .0034,.00026)*smoothstep(.036,.044,f.x);
+		float brow = bezier_stroke(f,ba,bb,bc,forest_wizard ? .00385 : .0034,.00026)*smoothstep(.036,.044,f.x);
 		if (forest_wizard) brow *= smoothstep(.036,.055,f.x);
 		col = mix(col,person==2 ? vec3(.118,.103,.208) : brow_col,brow*.96*eye_visibility);
 		// 鼻尖的明暗靠實際法線，鼻翼下方僅留柔和的接觸影。
@@ -378,21 +451,37 @@ void fragment() {
 		float ridge = gaussian(vec2((p.x-.001)/.005,(p.y-.155)/.011));
 		float glow = gaussian(vec2((p.x+.001)/.0045,(p.y-.147)/.004));
 		float nose_fold = bezier_stroke(p.xy,vec2(-.004,.166),vec2(-.006,.146),vec2(-.001,.138),.0001,.00125);
-		col = mix(col,vec3(.628,.363,.375),nose_fold*(person==2 ? .33 : (person==1 ? .12 : .21))*(1.-profile));
+		col = mix(col,vec3(.628,.363,.375),nose_fold*(person==2 ? .33 : (person==1 ? .12 : (forest_wizard ? .043 : .21)))*(1.-profile));
 		col = mix(col,vec3(.735,.402,.354),(person==0 ? 1. : .55)*(.224*base+.190*bridge*smoothstep(.12,.84,-form.y)+.22*plane));
 		col = mix(col,vec3(1.,.976,.885),(person==1 ? .074 : .28)*glow+(person==0 ? .11 : .024)*ridge);
 		if (face_shape==3) {
 			// 讓鼻翼邊緣接住環境光，鼻底只留淡影，斜視時收掉遠側。
-			float near_side = smoothstep(-.60,-.05,view_side);
+			float near_side = mix(smoothstep(-.60,-.05,view_side),smoothstep(.0,.68,view_side),side_light);
 			float ala = gaussian((f-vec2(.015,.138))/vec2(.007,.0055));
 			float recess = gaussian((f-vec2(.011,.130+.16*f.x))/vec2(.0065,.0028));
 			col = mix(col,vec3(.704,.383,.357),near_side*(.16+.12*profile)*recess);
 			col = mix(col,vec3(1.,.952,.843),near_side*.16*ala);
 		}
+		if (forest_wizard) {
+			// 在顴面與鼻尖重疊的角度保留鼻底暖影，迎光側也能辨認鼻樑。
+			float angle = smoothstep(.18,.67,abs(head_view_x))*(1.-smoothstep(.84,.99,abs(head_view_x)));
+			float tip = gaussian(vec2(p.x/.013,(p.y-.136)/.006));
+			float root = gaussian(vec2((p.x+.009*head_view_x)/.010,(p.y-.154)/.022));
+			col = mix(col,vec3(.673,.361,.347),angle*(.21*tip+.107*root));
+			// 鼻尖下的小平面與鼻翼分開受光。斜側只加一筆短影，留白銜接臉頰。
+			float nostril = gaussian((f-vec2(.013,.1315+.11*f.x))/vec2(.0055,.00185));
+			float wing = gaussian((f-vec2(.020,.136))/vec2(.0045,.005));
+			float under = gaussian((f-vec2(.006,.132))/vec2(.012,.0056));
+			float bulb = gaussian((f-vec2(.008,.145))/vec2(.010,.005));
+			col = mix(col,vec3(.664,.337,.314),(.087+.24*side_light)*nostril+.093*under+.059*side_light*wing);
+			col = mix(col,vec3(1.,.976,.892),side_light*(.35*bulb+.12*ridge));
+		}
 		// 口裂與下唇共用一條基準線，自然表情保持嘴角水平。
 		float smile = person==0 ? 0. : (person==1 ? .0025 : .0057);
-		float part = forest_wizard ? release*(1.-smoothstep(.60,.96,abs(dot(right_axis,VIEW)))) : 0.;
-		if(joy>.001) {
+		float part = forest_wizard ? release*(1.-smoothstep(.60,.96,abs(head_view_x))) : 0.;
+		if (forest_wizard) {
+			col = wizard_lips(col,intent,profile,part);
+		} else if(joy>.001) {
 			float m_half = .032*joy+.004;
 			vec2 lip = vec2(f.x/m_half,p.y);
 			float arc = mouth_y+.008*joy*lip.x*lip.x;
@@ -403,7 +492,7 @@ void fragment() {
 			float top_l = bezier_stroke(f,vec2(.0,mouth_y),vec2(.017,mouth_y+.001),vec2(m_half,arc+.001),.0015,.0004);
 			col = mix(col,vec3(.58,.29,.30),top_l*.78);
 		} else {
-			vec2 lip_xy = vec2(f.x/((1.+.64*profile)*(face_shape==3 ? 1.135 : 1.)),p.y);
+			vec2 lip_xy = vec2(f.x/((1.+.64*profile-.35*side_light)*(face_shape==3 ? 1.135 : 1.)),p.y);
 			float peaks = 0.;
 			if(face_shape==3) {
 				peaks = gaussian(vec2((f.x-.012)/.0075,0.));
@@ -411,32 +500,21 @@ void fragment() {
 			}
 			float mouth = bezier_stroke(lip_xy,vec2(.0,mouth_y),vec2(.014,mouth_y+(person==1 ? .0001 : .00065)-.0012*intent),vec2(person==0 ? .029 : .031,mouth_y+smile-.0018*intent),.00155,.00047);
 			if(face_shape==3) mouth *= .93-.22*gaussian(vec2(f.x/.010,0.));
-			if (forest_wizard) mouth *= (.99+.01*intent)*(1.-.93*part)*(1.-.32*gaussian(vec2(f.x/.006,0.)));
 			float lip_glow = gaussian(vec2(f.x/.023,(p.y-mouth_y+.002)/.005));
 			if(face_shape==3) {
 				float lower = gaussian(vec2(f.x/.020,(p.y-mouth_y+.007)/.006));
 				float cupid = gaussian(vec2(f.x/.025,(p.y-mouth_y-.003-.003*peaks)/.005));
 				float corner = gaussian((f-vec2(.032,mouth_y))/vec2(.004,.002));
-				col = mix(col,vec3(.84,.362,.394),(forest_wizard ? .72 : 1.)*(.32*lower+.28*cupid+.20*corner));
+				col = mix(col,vec3(.84,.362,.394),.32*lower+.28*cupid+.20*corner);
 				col = mix(col,vec3(1.,.914,.851),.54*gaussian(vec2(f.x/.011,(p.y-mouth_y+.0056)/.0023)));
 			}
 			col = mix(col,vec3(.89,.498,.52),lip_glow*.315);
 			col = mix(col,vec3(1.,.867,.832),(person==0 ? .36 : .15)*gaussian(vec2((p.x+.004)/.007,(p.y-mouth_y+.005)/.0018)));
 			col = mix(col,person==1 ? vec3(.48,.212,.149) : vec3(.532,.252,.319),mouth*(person==0 ? .8 : mix(person==1 ? .68 : .50,.84,profile)));
 		}
-		// 出手時微啟雙唇，正側面淡出內唇，避免把口腔畫到臉頰。
-		if (part>.001) {
-			vec2 lip = vec2(f.x/(.015+.007*part),p.y-mouth_y+.0036*part);
-			float rim = pow(max(0.,1.-lip.x*lip.x),.72);
-			float opening = cover(abs(lip.y)-.0089*part*rim)*(1.-smoothstep(.95,1.02,lip.x));
-			vec3 inside = mix(vec3(.363,.097,.184),vec3(.794,.323,.368),smoothstep(.001,.005,-lip.y-.005*lip.x*lip.x));
-			float teeth = smoothstep(.0032,.0042,lip.y+.002*lip.x*lip.x)*smoothstep(.47,.92,part);
-			inside = mix(inside,vec3(.984,.877,.776),.93*teeth);
-			col = mix(col,inside,opening*smoothstep(.0,.14,part));
-		}
 		// 柔和微小唇下影
 		float chin_dot = gaussian(vec2(f.x/.012,(p.y-mouth_y+.0145+.020*joy)/.0036));
-		col = mix(col,vec3(.75,.431,.43),chin_dot*(person==0 ? .163 : .075));
+		if (!forest_wizard) col = mix(col,vec3(.75,.431,.43),chin_dot*(person==0 ? .163 : .075));
 	}
 	// 三種髮型在額頭上留下不同的投影，跟著頭部轉動。眼角的遮蔽比額上淡。
 	if(p.z>.065) {
@@ -462,15 +540,22 @@ void fragment() {
 		float shade = max(temple,max(strand,fringe)*smoothstep(person==2 ? .119 : .166,.259,p.y));
 		if (forest_wizard) {
 			// 瀏海投影留窄柔邊，往眉眼處漸淡。
-			float shadow = smoothstep(-.012,.010,p.y-line+.004);
-			shade = max(temple,max(strand*.67,shadow)*smoothstep(.183,.268,p.y));
-			shade = max(shade,.58*smoothstep(.212,.343,p.y));
+			float bank = mix(.268,.312,smoothstep(-.118,.058,p.x))-.043*smoothstep(.089,.171,f.x);
+			float shadow = smoothstep(-.029,.024,p.y-bank);
+			float lock = gaussian((p.xy-vec2(.004+.54*(p.y-.278),.285))/vec2(.020,.044));
+			shade = max(temple,max(.59*lock,shadow)*smoothstep(.21,.276,p.y));
+			shade = max(shade,.72*smoothstep(.211,.329,p.y));
 		}
 		col *= mix(vec3(1.),vec3(.92,.681,.71),.58*shade);
 	}
 	vec3 pigment = pow(max(col,vec3(0.)),vec3(2.2));
 	ALBEDO = pigment*.412;
 	EMISSION = pigment*vec3(.392,.346,.353);
+	if (forest_wizard) {
+		// 眉下及下頰留出反差，讓日光下的嘴角和鼻翼仍有層次。
+		ALBEDO = pigment*.358;
+		EMISSION = pigment*vec3(.350,.312,.336);
+	}
 	ROUGHNESS = 1.;
 }
 
@@ -488,6 +573,7 @@ void light() {
 			float lips = gaussian((p.xy-vec2(0.,mouth_y))/vec2(.035,.016));
 			float wings = gaussian((vec2(abs(p.x),p.y)-vec2(.014,.137))/vec2(.014,.011));
 			fill *= (.26+.74*smoothstep(.056,.086,p.y))*(1.-.38*lips-.35*wings);
+			if (forest_wizard) fill = mix(fill,1.,lips*.68);
 		}
 		facing = mix(facing,sun.z+.75*p.x*sun.x,fill*.95);
 	}
@@ -505,8 +591,8 @@ void light() {
 		// 以頭部朝向分出兩階光影，眼眶與陰面用偏冷的反光保留層次。
 		float turn = sun.z+.23*sun.y+sun.x*p.x*(3.98-.90*eye);
 		float boundary = turn+.095*facing+.074*gaussian(vec2(p.x/.074,(p.y-.167)/.04));
-		lit = smoothstep(-.13,-.053,boundary);
-		shade = mix(vec3(.552,.407,.486),vec3(.956,.934,.893),lit);
+		lit = smoothstep(-.174,-.015,boundary);
+		shade = mix(vec3(.487,.316,.381),vec3(.929,.895,.849),lit);
 		bounce = mix(.72,.958,wrap);
 		// 轉頭時凹面朝鼻樑收，眉骨、眼皮與下瞼迎光。眼球兩側逐漸轉背光。
 		float lateral = sign(p.x)*sun.x;

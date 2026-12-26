@@ -2,7 +2,57 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
+## 森林 3D 試作 · 2026-12-27 眼窩深度微調
+
+黑短髮巫師的眼窩中央向前移約眼線到下巴高度的 5%，向鼻根和外眼角收平。取消接近側面時額外向鬢髮拉動眼瞼的偏移，調整虹膜位置。正面眼距、眼睛大小、鼻唇和下巴保持原樣。只改 3D 試作，正式版和音效未動。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 眼窩 | **PASS**　同鏡位[左轉前後](../test_output/wizard_orbit_left.png)、[正面與右轉前後](../test_output/wizard_orbit_right.png)。已檢查五套造型共 65 張，含[左右 45°](../test_output/wizard_orbit_outfits_-45.png)、[75°](../test_output/wizard_orbit_outfits_-75.png)、[90°](../test_output/wizard_orbit_outfits_-90.png)。 |
+| 實機 | **PASS**　抽看[15 秒無聲轉頭、行走和夜間施法錄影](../test_output/wizard_orbit_turn.mp4)及[試作動作](../test_output/wizard_orb_play.png)。執行 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_orb` 並查看[森林日夜](../test_output/wiz_orb_daynight.png)。 |
+| 自動檢查 | **PASS**　新增左右眼窩中央相對眼角的深度檢查。巫師整合、臉型量測、兩個試衣間的 `--test`、風格測試 1,923 項通過。[投影量測](../tools/tide_mage/FACE_GUIDE.md#黑短髮巫師轉頭時的中線)保留前後差異。 |
+| 獨立提交驗收 | **PASS**　以 `81ee616` 加上本次森林試作檔案重新匯入，通過巫師整合、臉型、髮絲、衣料和表情、握持、步法、翻滾及風格測試 1,463 項。森林日夜與五套造型 65 張均可擷取。這份提交未包含工作區內另行開發的過圖、移動物理、投擲和場景改動。 |
+| 未驗收 | **NOT RUN**　真人操作、手機、音效試聽。 |
+
+## 森林 3D 試作 · 2026-12-27 轉頭時的臉部中線
+
+正視時五官已接近水平，轉成斜側時，眼窩偏前和頦底後收會讓下半臉看起來朝反方向偏。按[兩份公開模型的投影比例](../tools/tide_mage/FACE_GUIDE.md#黑短髮巫師轉頭時的中線)校正眼窩、鼻根、頦底及遠側眼的透視，調整瀏海和鬢髮的遮擋。平視時兩側嘴角等高，轉移視線時仍有細微表情。連按兩次 J 進入臉部近拍時先對正鏡頭，左右鍵每次轉 45°，退出後接回遊戲瞄準。正式像素角色與音效未動。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 對照 | **PASS**　[正面和左右 45°](../test_output/wizard_alignment_turn.png)、[34° 至 90°](../test_output/wizard_alignment_edge.png)、[兩張原圖與前後版本](../test_output/wizard_alignment_refs.png)。同一輪工作區另有眼睛與髮型調整，對照包含合併後的外觀。 |
+| 五套服裝 | **PASS**　`wizard_capture.gd -- --dev --scene=forest --season=summer --time=day --tag=wizard_faces` 新增左右 30°、45°，共 65 張。已看[正面和 30°](../test_output/wizard_aligned_0.png)、[雙側 45° 和左 55°](../test_output/wizard_aligned_-45.png)、[右 55° 和雙側 60°](../test_output/wizard_aligned_55.png)、[75°](../test_output/wizard_aligned_-75.png)和[90°](../test_output/wizard_aligned_-90.png)。 |
+| 實機 | **PASS**　模擬先朝向偏右 69.9°，按 J 進入[正面和左右近拍](../test_output/wizard_alignment_j.png)，退出後仍為 69.9°，瞄準向量全程不變。檢視[轉頭、步行和夜間施法無聲影片](../test_output/wizard_alignment_turn.mp4)與[試作動作](../test_output/wizard_align_play.png)。用 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_align` 查看[正式版森林日夜](../test_output/wiz_align_daynight.png)。 |
+| 自動檢查 | **PASS**　Godot 4.7.2，巫師整合、臉型量測、兩個試衣間的 `--test`、風格測試 1,923 項。修正舊斜側檢查中「55° 上頰應比鼻尖更靠前」的相反假設，另檢查 45° 的鼻頰落差與頦底投影。 |
+| 未驗收 | **NOT RUN**　真人長時間操作、手機、音效試聽。公開 MMD 與遊戲客戶端的模型版本差異未驗證。 |
+
 ## 黑短髮巫師 · 2026-12-26 森林實機試穿
+
+### 黑短髮巫師的眼睛與鼻唇側影
+
+本輪只調整 3D 試作。保留正面五官位置、眼睛大小與下巴尖度，讓上唇往前、下唇略收，在鼻底和唇峰間留一段淺凹。接近側面時近眼的虹膜隨眼瞼收窄，仍看得到眼白。收掉斜轉時人中邊緣的雙線和穿到嘴邊的遠側髮尖，讓月牙兜帽和旅行帽墜飾避開眼尾。正式版維持像素主角，聲音沿用現有設定。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 輪廓與正面 | **PASS**　見[側影量測與參考來源](../tools/tide_mage/FACE_GUIDE.md#黑短髮巫師的鼻唇側影)。[正面](../test_output/wizard_profile_front.png)與本輪開始時同鏡位比較。[原圖與兩版巫師](../test_output/wizard_eyes_references.png)對齊眼線到頦底，巫師取右轉 9°、左轉 34° 近似角度。[左轉](../test_output/wizard_profile_compare.png)和[右轉](../test_output/wizard_profile_right.png)各看 60°、75°、90°。90° 下半臉平均輪廓偏差由 1.99 降至 1.02。為保留正面，鼻尖仍較兩份參考低。 |
+| 換裝 | **PASS**　用 `tools/tide_mage/wizard_capture.gd` 加 `-- --dev --scene=forest --season=summer --time=day --tag=wizard_faces`，拍五套造型各九張。已查看[正面與左右 55°](../test_output/wizard_costumes_0.png)、[左 60°、右 75°、左 90°](../test_output/wizard_costumes_-60.png)和[另一側](../test_output/wizard_costumes_60.png)。 |
+| 動作與森林日夜 | **PASS**　已檢視[轉頭、行走與夜間施法的 15 秒無聲影片](../test_output/wizard_face_turn.mp4)及[試作動作和翻滾](../test_output/wizard_face_s_play.png)。另跑 `tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_face_s` 並檢視[正式版日夜](../test_output/wiz_face_s_daynight.png)。 |
+| 回歸測試 | **PASS**　Godot 4.7.2 的 `wizard_test.gd`、`face_range.gd`、`tide_mage/play.gd` 與 `tide_profile/play.gd` 的 `--test` 均通過，`style_test.gd` 1,923 項通過。 |
+| 未驗收 | **NOT RUN**　真人長時間操作、全區光線、音效試聽。整體美術相似度沒有客觀評分，輪廓偏差僅供比較局部形狀。 |
+
+### 斜側臉、折尖帽與影武者試穿
+
+以 `81ee616` 的黑短髮、圓頦和放鬆表情為基準。舊版轉到 45° 時遠側眼睛被壓成一條線，55° 時上頰輪廓蓋過鼻尖。圓頦現在保留正面半寬和鼻唇中線，調整眼尾、上頰和下頰兩側的深度，側頸從下巴往領口收放。雙眼共用頭部中心的朝向。瀏海抬離眼線，鬢角減少擺幅，後髮仍有回彈。
+
+雙擊[巫師](../tools/tide_mage/wizard_windows.cmd)或[影武者](../tools/tide_mage/shadow_windows.cmd)進森林。J 兩次看臉，左右鍵各轉 45°，H 換同職業的服裝。巫師的寬帽簷在翻滾時收起，紫菱短袍有紅緞結與金色菱邊，另有楓林旅裝和雲汐禮裙。影武者有月牙兜帽與赤翎兩套，琥珀短刃按各招命中時間出刀。裝備首次試穿時才建立，換衣沿用同一個頭、脖子和臉部材質。正式版入口、碰撞、傷害與存檔規則維持原樣。
+
+| 進度 | 驗收 |
+| --- | --- |
+| PASS | 已檢視[斜側修正前後](../test_output/wizard_oblique_comparison.png)、[正面到 45°](../test_output/refinedsheet0.png)、[55° 到側面](../test_output/refinedsheet4.png)和[五套造型的雙側近拍](../test_output/wizard_five_faces.png)。對照上排是復原前髮後仍有斜側問題的版本，下排為本輪修正。 |
+| PASS | 以 `--dev --physical --scene=forest` 確認開場穿月牙夜行、持短刃。已檢視[五套全身](../test_output/wizard_styles.png)與[斜側、背面及出手](../test_output/wizard_check_action.png)。[15 秒無聲影片](../test_output/wizard_turn.mp4)為 Godot 腳本控制鏡頭、轉向、走路與近戰的展示，隱藏敵人與 HUD，已抽幀檢查。 |
+| PASS | `wizard_test.gd` 新增 45° 和 55° 輪廓、換裝保留五官與頸部、掛點重用、職業及兵器切換、普攻命中與翻滾。下巴寬度比 0.337、頦前後收比 0.445。另跑 `face_range.gd`、兩個試衣間測試與 `tests/style_test.gd`，風格測試 1923 通過、0 失敗。 |
+| PASS | `wizard_capture.gd` 已看過[日夜、行走、施法和翻滾](../test_output/wizard_oblique_play.png)。`tools/capture.sh --scene=forest --nohud --shots=day,night --tag=wizard_oblique` 已看過[正式森林日夜](../test_output/wiz_oblique_daynight.png)。 |
+| NOT RUN | 真人鍵鼠手感、所有場景與全套衣裝逐幀碰撞、音效驗收。仍是獨立試作。 |
 
 ### 依地點連續待機、短髮回彈與琥珀杖
 

@@ -1,18 +1,24 @@
 extends Node3D
-## 黑短髮法師的折尖帽。以頭部為座標，+Z 為正面。帽簷、帽帶固定，軟帽冠可擺動。
+## 帽簷、帽帶和軟帽冠共用同一條斜線，左右不對稱。頭部座標 +Z 朝前。
 const Geo := preload("res://tools/tide_mage/mesh.gd")
-const INK := Color("291738")
-const LINING := Color("3b2155")
-const VIOLET := Color("542977")
-const VELVET := Color("703b92")
-const EDGE := Color("9956ae")
-const WINE := Color("640e32")
-const RED := Color("b01d42")
-const LIGHT := Color("df3853")
+const INK := Color("271731")
+const LINING := Color("382042")
+const VIOLET := Color("502961")
+const VELVET := Color("693b79")
+const EDGE := Color("92569e")
+const WINE := Color("520f2e")
+const RED := Color("892141")
+const LIGHT := Color("b53552")
 const GOLD := Color("ffc264")
-const RINGS := 64
-const PIVOT := Vector3(0,.490,-.012)
+const RINGS := 80
+const PIVOT := Vector3(0,.504,-.012)
 var _crown: Node3D
+var _ties: Array[Node3D] = []
+
+
+# 替換布料時仍共用同一頂帽子的剪裁與接縫。
+func _dye(tint: Color) -> Color:
+	return tint
 
 
 func build() -> void:
@@ -32,30 +38,44 @@ func build() -> void:
 func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
 	var lift := sin(PI*cast)
 	var tuck := smoothstep(.05,.30,roll)*(1.-smoothstep(.70,.95,roll))
+	# 肩膀貼地時帽簷向內收，起身時回彈，保留原來的頭部比例。
+	var fold := smoothstep(.26,.35,roll)*(1.-smoothstep(.43,.56,roll))
+	scale = Vector3(1.-.14*fold,1.,1.-.23*fold)
 	_crown.rotation.x = .009*sin(t*2.68-.64)+.042*motion*sin(2.*stride-.9)-.075*lift-.14*tuck
 	_crown.rotation.z = .019*sin(t*2.13)+.063*motion*sin(stride-1.1)+.075*lift+.065*tuck
+	for i in _ties.size():
+		var swing := .042*sin(t*3.3+i*.93)+motion*.081*sin(stride-1.05-.6*i)
+		_ties[i].rotation = Vector3(-.071*lift-swing*.37,.069*motion,swing+.065*lift)
 
 
-# 從內襯向外捲過包邊，再回到帽冠。前緣向上抬，保留 33° 俯視時眉眼上方的空間。
+# 前緣只在眼睛上方打開，近側壓低。右側末端先上翹再向下回捲。
+func _rim(a: float, rx: float, rz: float, y: float) -> Vector3:
+	var s := sin(a)
+	var c := cos(a)
+	var rim := smoothstep(.277,.682,rx)
+	var x := rx*s+rim*(.036*s*s-.017*c)
+	var z := rz*c*(1.-.13*rim*maxf(0.,c))
+	var wave := .035*sin(2.*a+.34)+.012*sin(3.*a-.67)
+	wave += .062*pow(maxf(0.,c),3.)+.059*pow(maxf(0.,s),5.)+.038*pow(maxf(0.,-s),3.)
+	return Vector3(x,y+.173*x+.10*z+rim*wave,z-.012)
+
+
 func _brim(felt: Geo) -> void:
 	var rows := []
 	var colors := []
 	for s: Array in [
-		[.205,.215,.383,INK],[.282,.300,.381,LINING],[.379,.373,.371,LINING],
-		[.489,.452,.372,VIOLET],[.513,.469,.381,LINING],[.518,.472,.392,EDGE],
-		[.513,.470,.404,EDGE],[.493,.455,.410,VELVET],[.486,.449,.406,VIOLET],
-		[.422,.400,.398,VIOLET],[.346,.353,.404,VIOLET],[.303,.324,.423,LINING],
-		[.246,.257,.430,INK]]:
+		[.195,.206,.378,INK],[.268,.289,.369,INK],[.323,.346,.365,LINING],
+		[.437,.405,.352,LINING],[.541,.496,.340,LINING],[.604,.538,.351,VIOLET],
+		[.657,.574,.369,LINING],[.678,.587,.370,INK],[.688,.594,.383,VIOLET],
+		[.688,.594,.392,EDGE],[.679,.589,.404,EDGE],[.668,.581,.407,VELVET],
+		[.651,.569,.402,VIOLET],[.634,.559,.395,EDGE],[.628,.554,.393,VIOLET],
+		[.567,.513,.384,VIOLET],[.501,.464,.389,VELVET],[.415,.399,.405,VIOLET],
+		[.347,.362,.424,LINING],[.266,.293,.439,INK]]:
 		var ring := []
 		for i in RINGS+1:
-			var a := TAU*i/RINGS
-			var rim := smoothstep(.27,.518,s[0])
-			var x: float = s[0]*sin(a)
-			var z: float = s[1]*cos(a)
-			var flare := .048*maxf(0.,cos(a))+.028*sin(a*2.+.35)+.015*sin(a*3.-.41)
-			ring.append(Vector3(x,s[2]+.165*x+.09*z+rim*flare,z-.012))
+			ring.append(_rim(TAU*i/RINGS,s[0],s[1],s[2]))
 		rows.append(ring)
-		colors.append(s[3])
+		colors.append(_dye(s[3]))
 	felt.grid(rows,colors)
 
 
@@ -63,52 +83,52 @@ func _band(felt: Geo) -> void:
 	var rows := []
 	var colors := []
 	for s: Array in [
-		[.406,.281,INK],[.419,.307,INK],[.432,.310,WINE],[.440,.310,RED],
-		[.450,.306,WINE],[.464,.305,RED],[.500,.296,RED],[.515,.292,LIGHT],
-		[.527,.288,RED],[.532,.285,WINE],[.533,.236,WINE]]:
+		[.396,.283,INK],[.422,.340,INK],[.432,.346,WINE],[.442,.348,RED],
+		[.450,.346,LIGHT],[.455,.344,WINE],[.475,.338,RED],[.506,.334,RED],
+		[.532,.326,LIGHT],[.540,.323,RED],[.546,.322,WINE],[.547,.268,WINE]]:
 		var ring := []
 		for i in RINGS+1:
 			var a := TAU*i/RINGS
 			var x: float = s[1]*sin(a)
 			var z: float = (s[1]+.018)*cos(a)
-			ring.append(Vector3(x,s[0]+.165*x+.09*z+.006*sin(3.*a),z-.012))
+			ring.append(Vector3(x,s[0]+.219*x+.10*z+.036*smoothstep(.421,.535,s[0])+.009*sin(3.*a),z-.012))
 		rows.append(ring)
-		colors.append(s[2])
+		colors.append(_dye(s[2]))
 	felt.grid(rows,colors)
 
 
-# 逐截面旋轉，讓帽尖越過折痕後自然下垂，保留內彎的缺口。
+# 右上斜面保持長直線，左邊留出明顯的負空間。摺線沿著帽冠繞到背面。
 func _fold() -> void:
 	var felt := Geo.new(_crown)
 	var rows := []
 	var colors := []
-	# 中心 x、y，橫向與縱深半徑，截面仰角，色階。
 	for s: Array in [
-		[.000,.452,.275,.296,.16,LINING],[.000,.522,.269,.285,.16,LINING],
-		[.000,.544,.269,.279,.17,VIOLET],[.003,.565,.270,.274,.18,VELVET],
-		[.003,.590,.255,.267,.19,VIOLET],[-.007,.620,.240,.248,.21,VIOLET],
-		[-.023,.657,.227,.231,.29,VIOLET],[-.041,.689,.203,.209,.38,VELVET],
-		[-.057,.711,.186,.196,.51,VIOLET],[-.082,.738,.176,.182,.68,VIOLET],
-		[-.127,.779,.150,.158,.96,VELVET],[-.192,.819,.123,.136,1.26,VELVET],
-		[-.259,.832,.099,.105,1.60,VELVET],[-.320,.814,.069,.074,2.13,VIOLET],
-		[-.365,.770,.043,.046,2.54,VIOLET],[-.396,.713,.019,.021,2.78,LINING],
-		[-.408,.670,.000,.000,2.91,LINING]]:
+		[.000,.454,.317,.333,.21,LINING],[.000,.512,.312,.328,.21,LINING],
+		[.000,.547,.307,.316,.21,VIOLET],[-.010,.573,.303,.309,.24,VELVET],
+		[-.017,.589,.294,.301,.26,VIOLET],[-.023,.601,.277,.279,.26,LINING],
+		[-.032,.615,.277,.275,.31,VIOLET],[-.046,.646,.261,.252,.36,VIOLET],
+		[-.071,.677,.236,.234,.43,VELVET],[-.084,.699,.212,.216,.53,VELVET],
+		[-.089,.710,.197,.203,.61,VIOLET],[-.109,.728,.189,.197,.76,VIOLET],
+		[-.147,.761,.178,.174,.91,VELVET],[-.203,.789,.151,.147,1.15,VELVET],
+		[-.270,.803,.130,.122,1.51,VELVET],[-.313,.795,.106,.105,1.88,VIOLET],
+		[-.374,.756,.076,.078,2.26,VIOLET],[-.424,.703,.047,.055,2.55,VIOLET],
+		[-.464,.631,.019,.027,2.82,LINING],[-.478,.587,.000,.000,2.94,LINING]]:
 		var ring := []
 		var shades := []
 		var side := Vector3(cos(s[4]),sin(s[4]),0)
-		var bend := smoothstep(.53,.65,s[1])
+		var bend := smoothstep(.54,.70,s[1])
 		var center := Vector3(s[0],s[1],-.012-.027*bend)-PIVOT
 		for i in RINGS+1:
 			var a := TAU*i/RINGS
 			var u := sin(a)
 			var v := cos(a)
-			var pleat := .018*sin(3.*a+7.*s[1])+.009*cos(7.*a-9.*s[1])
+			var pleat := .029*sin(3.*a+7.*s[1])+.011*cos(7.*a-9.*s[1])
 			var depth: float = s[3]*v
-			var p: Vector3 = side*s[2]*u+Vector3(0,.09*(1.-bend)*depth,depth)
+			var p: Vector3 = side*s[2]*u+Vector3(0,.10*(1.-bend)*depth,depth)
 			ring.append(center+p*(1.+bend*pleat))
-			var tint: Color = s[5]
-			tint = tint.lerp(LINING,bend*.64*smoothstep(.08,.92,-u))
-			shades.append(tint.lerp(EDGE,bend*.37*smoothstep(.76,.99,u)))
+			var tint := _dye(s[5])
+			tint = tint.lerp(_dye(LINING),bend*.67*smoothstep(.08,.87,-u))
+			shades.append(tint.lerp(_dye(EDGE),bend*.36*smoothstep(.66,.96,u)))
 		rows.append(ring)
 		colors.append(shades)
 	felt.grid(rows,colors)
@@ -119,19 +139,19 @@ func _buckle() -> void:
 	var clasp := Node3D.new()
 	add_child(clasp)
 	clasp.name = "Diamond"
-	clasp.position = Vector3(-.060,.488,.304)
-	clasp.rotation = Vector3(-.19,-.20,.155)
+	clasp.position = Vector3(-.025,.573,.336)
+	clasp.rotation = Vector3(-.19,-.10,.204)
 	var metal := Geo.new(clasp,"metal")
-	var corners := [Vector3(0,.073,0),Vector3(.062,0,0),Vector3(0,-.073,0),Vector3(-.062,0,0)]
+	var corners := [Vector3(0,.093,0),Vector3(.087,0,0),Vector3(0,-.093,0),Vector3(-.087,0,0)]
 	for i in 4:
 		var a: Vector3 = corners[i]
 		var b: Vector3 = corners[(i+1)%4]
 		var ridge_a := a*.84+Vector3.BACK*.016
 		var ridge_b := b*.84+Vector3.BACK*.016
 		metal.quad(a,ridge_a,ridge_b,b,Color("ffdf86") if i in [0,3] else GOLD)
-		metal.quad(ridge_a,a*.64,b*.64,ridge_b,GOLD if i in [1,2] else Color("c47339"))
+		metal.quad(ridge_a,a*.59,b*.59,ridge_b,GOLD if i in [1,2] else Color("c47339"))
 		metal.quad(a,b,b+Vector3.FORWARD*.021,a+Vector3.FORWARD*.021,Color("a35230"))
-		metal.tri(a*.64,Vector3.BACK*.019,b*.64,LIGHT if i==3 else WINE)
+		metal.tri(a*.59,Vector3.BACK*.019,b*.59,LIGHT if i==3 else WINE)
 	metal.finish()
 
 
@@ -139,15 +159,15 @@ func _bow() -> void:
 	var knot := Node3D.new()
 	add_child(knot)
 	knot.name = "Ribbon"
-	knot.position = Vector3(-.245,.464,.212)
-	knot.rotation = Vector3(-.29,-.84,.19)
+	knot.position = Vector3(-.243,.476,.250)
+	knot.rotation = Vector3(-.24,-.74,.235)
 	var ribbon := Geo.new(knot)
 	for side in [-1.,1.]:
 		# 蝶翼在結心收緊，往兩端展開，邊緣回捲。
 		var folds := []
 		var colors := []
 		for s: Array in [[.004,.016,.016,WINE],[.055,.046,.024,RED],[.116,.063,.037,RED],
-				[.146,.062,.039,LIGHT],[.158,.053,.031,RED],[.162,.033,.019,WINE],[.159,0.,0.,WINE]]:
+				[.146,.066,.039,LIGHT],[.158,.053,.031,RED],[.162,.033,.019,WINE],[.159,0.,0.,WINE]]:
 			var loop := []
 			for i in 21:
 				var a := TAU*i/20.
@@ -158,6 +178,10 @@ func _bow() -> void:
 			folds.append(loop)
 			colors.append(s[3])
 		ribbon.grid(folds,colors)
+		var tie := Node3D.new()
+		knot.add_child(tie)
+		_ties.append(tie)
+		var silk := Geo.new(tie)
 		var tail := []
 		for k in 13:
 			var t := k/12.
@@ -165,9 +189,10 @@ func _bow() -> void:
 			for i in 9:
 				var w := i/4.-1.
 				var u := t-.13*pow(t,5.)*(1.-absf(w))
-				var x: float = side*(.016+.063*u)+w*(.022+.023*u)
-				row.append(Vector3(x,-.158*u-.025*side*u,.024+.132*u+.023*sin(PI*u)+.009*cos(PI*w)))
+				var x: float = side*(.016+.063*u)+w*(.032+.032*u)
+				row.append(Vector3(x,-.218*u-.034*side*u-.010*sin(PI*u),.039+.264*u+.036*sin(PI*u)+.011*cos(PI*w)))
 			tail.append(row)
-		ribbon.grid(tail,RED)
-	ribbon.ellipsoid(Vector3(0,.002,.044),Vector3(.037,.042,.030),RED)
+		silk.grid(tail,[WINE,RED,LIGHT,RED,RED,RED,RED,RED,RED,RED,RED,RED,WINE])
+		silk.finish_with_outline(.65,WINE)
+	ribbon.ellipsoid(Vector3(0,.002,.044),Vector3(.048,.047,.039),RED)
 	ribbon.finish_with_outline(.68,Color("490e2f"))

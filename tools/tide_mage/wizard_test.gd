@@ -63,10 +63,31 @@ func _profile(mesh: Mesh) -> void:
 	_check(absf(chin-.337)<.005 and jaw>.61 and jaw<.68,"jaw taper")
 	_check(cheek>.72 and cheek<.735,"cheek width at nose")
 	_check(crest>tip+.002 and crest<tip+.007,"rounded chin")
+	# 真正的正面是左右對稱。另量轉 45° 後，頦底相對於內外眼角平均深度的投影。
+	# 以眼線到頦底為 100，兩份公開參考的頦底都在雙眼中點前約 6。
+	for side: float in [-1.,1.]:
+		var orbit := .5*(_depth(points,side*.044,.210)+_depth(points,side*.125,.210))
+		var projected := (_section(points,low).y-orbit)*sin(PI/4.)*100./(.210-low)
+		_check(projected>4. and projected<8.,"chin in front of orbit at 45 degrees")
+		_check(orbit>lower-.053 and orbit<lower-.04,"orbital depth")
+		# 眼角平均值看不出眼窩中央過度後收，另量虹膜下方的曲面。
+		var eye_depth := _depth(points,side*.0865,.210)
+		_check(eye_depth>orbit+.005 and eye_depth<orbit+.010,"rounded eye surface")
+	var root_z := _depth(points,0.,.210)
+	_check(root_z>_depth(points,.044,.21)+.019 and root_z<.215,"bridge follows recessed eyes")
 	_check(lower>_section(points,.0905).y and _section(points,.101).y>lower,"lip seam")
 	# 下唇前緣向下轉圓，最突出處仍在上唇後方。
 	var rim := _section(points,.082).y
 	_check(rim>.212 and rim<lower and lower<.215,"lower lip curve")
+	# 用眼線至頦底作單位，沿面部截面取唇峰。保留上下唇的前後差，避免兩唇變成同一平面。
+	var scale := .210-low
+	var lip_peak := -INF
+	for p in points:
+		if p.y>=.096 and p.y<=.111: lip_peak = maxf(lip_peak,p.z)
+	var lip_gap := (lip_peak-lower)/scale
+	var lip_setback := (_section(points,.144).y-lip_peak)/scale
+	print("Lip separation %.3f, upper lip setback %.3f" % [lip_gap,lip_setback])
+	_check(lip_gap>.070 and lip_gap<.085 and lip_setback>.112 and lip_setback<.126,"lip projection")
 	var center := _depth(points,0.,.101)
 	for side: float in [-1.,1.]:
 		_check(_depth(points,side*.009,.101)>center+.0002,"upper lip peak")
@@ -76,11 +97,47 @@ func _profile(mesh: Mesh) -> void:
 		_check(outside>_depth(points,side*.036,.137) and outside<.214,"outer wing blends into cheek")
 
 
+# 只量正面寬度看不出眼窩下方外凸。斜側投影要從眼尾往鼻翼收，兩邊相同。
+func _oblique(mesh: Mesh) -> void:
+	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for angle: float in [45.,55.,60.,68.,75.,82.,90.]:
+		var projected := PackedVector3Array()
+		var axis := Vector3(cos(deg_to_rad(angle)),0.,sin(deg_to_rad(angle)))
+		for p in points:
+			projected.append(Vector3(p.dot(axis),p.y,Vector3(-p.x,p.y,p.z).dot(axis)))
+		# 同時檢查兩側剪影。鼻下先內收再接上唇，唇縫需在下唇前緣之後。
+		if angle>=60.:
+			var tip := _section(projected,.144)
+			var hollow := _section(projected,.114)
+			var lip := _section(projected,.106)
+			var seam := _section(projected,.0905)
+			var lower := _section(projected,.085)
+			for i in 2:
+				_check(tip[i]>lip[i]+.015 and lip[i]>hollow[i]+.001,"philtrum at %s side %s"%[angle,i])
+				_check(lip[i]>lower[i]+.005 and lower[i]>seam[i]+.001,"lip silhouette at %s side %s"%[angle,i])
+			continue
+		var upper := _section(projected,.210)
+		var cheek := _section(projected,.177)
+		var nose := _section(projected,.144)
+		# 45° 眼線、頰、鼻尖的外緣近乎垂直，55° 鼻尖應開始超過遠側面頰。
+		for i in 2:
+			if angle==45.:
+				_check(absf(upper[i]-cheek[i])<.005 and absf(cheek[i]-nose[i])<.005,"straight far cheek at 45")
+			else:
+				_check(nose[i]>cheek[i]+.001 and nose[i]<cheek[i]+.011,"nose clears cheek at 55")
+				_check(absf(upper[i]-cheek[i])<.006,"no cheek shelf at 55")
+		_check(absf(cheek.x-cheek.y)<.0001 and absf(upper.x-upper.y)<.0001 and absf(nose.x-nose.y)<.0001,"symmetrical oblique projection")
+
+
 # 用相同頭部網格重播待機、蓄力與收杖，避免視線或口型卡在上一個動作。
 func _expression(mage: Driver.Wizard) -> void:
 	var face := mage.hair.face
 	var mesh := mage.hair.portrait.mesh
 	_check(face.get_shader_parameter("forest_wizard")==true,"wizard eye material")
+	_check(face.get_shader_parameter("eye_region")==Vector4(.0865,.210,.045,.036),"front eye placement and size")
+	mage.pose(.37,0.,0.,0.,0.)
+	var rest: Vector2 = face.get_shader_parameter("response")
+	_check(is_zero_approx(rest.y),"resting eye and lip corners level")
 	mage.pose(1.43,0.,0.,0.,0.)
 	_check(face.get_shader_parameter("blink")>.99,"resting blink")
 	mage.pose(1.59,0.,0.,0.,0.)
@@ -265,6 +322,42 @@ func _casting(driver: Driver) -> void:
 	_check(driver._cast==0.,"return to idle")
 
 
+func _wardrobe(driver: Driver) -> void:
+	const Look := Driver.Wizard.Look
+	var mage := driver.wizard
+	var player := driver.player
+	var face := mage.hair.portrait.mesh
+	var material := mage.hair.face
+	var neck := mage.necks[mage.face_shape]
+	var staff := mage.wand
+	for look in [Look.FOREST,Look.TIDE,Look.VIOLET,Look.MOON,Look.FEATHER,Look.MOON]:
+		# 首次進入影職只切換職業，不按試穿鍵。
+		if look==Look.MOON and not player.physical_enabled:
+			player.set_physical_enabled(true)
+		else:
+			_tap(KEY_H)
+		await process_frame
+		await physics_frame
+		_check(mage.costume==look and player.physical_enabled==(look>=Look.MOON),"costume cycle %d"%look)
+		for index in mage._closet:
+			for part: Node3D in mage._closet[index].parts:
+				_check(part.is_visible_in_tree()==(index==look),"only current outfit visible %d"%look)
+		_check(mage.hair.portrait.mesh==face and mage.hair.portrait.material_override==material,"costume keeps face")
+		_check(mage.necks[mage.face_shape]==neck and neck.is_visible_in_tree(),"costume keeps neck")
+		_check(staff.visible==(look<Look.MOON) and mage.wand.visible,"only active weapon visible")
+	for slots: Array in mage.mounts.values():
+		_check(slots.size()==Driver.Wizard.LOOKS.size(),"one mount per outfit after wrap")
+	_check(mage.wand is Driver.Wizard.Blade and mage.wand.get_parent()==mage.j.hand_r,"auto equip blade")
+	# 真實普攻的命中幀，刀尖應已由身旁揮到正前方。
+	_check(player.request_physical(Player.Action.ATTACK),"physical attack request")
+	var move: Dictionary = PhysicalCombat.MOVES[Player.Action.ATTACK]
+	for i in roundi(move.hit*60.): await physics_frame
+	_check(mage.sword_action==Player.Action.ATTACK and mage.combo==1,"shadow follows physical combo")
+	_check(mage.to_local(mage.wand.tip()).z>1. and not staff.visible,"blade reaches forward at hit")
+	for i in ceili(move.total*60.): await process_frame
+	_check(mage.sword_action==PhysicalCombat.IDLE,"attack recovery")
+
+
 func _start() -> void:
 	super()
 	await process_frame
@@ -279,6 +372,7 @@ func _start() -> void:
 	_check(mage.face_shape==3 and mage.hair.face.get_shader_parameter("hair_tone")==3,"black bob")
 	var face := mage.hair.portrait.mesh
 	_profile(face)
+	_oblique(face)
 	_expression(mage)
 	_movement(mage)
 	_casting(driver)
@@ -288,10 +382,14 @@ func _start() -> void:
 	var pitch := rig.pitch_deg
 	var distance := rig.distance
 	var light_range := player.staff_light.omni_range
-	var aim := player.aim_dir
+	var original_aim := player.aim_dir
+	var aim := Vector3.BACK.rotated(Vector3.UP,rig.yaw()+1.17)
+	player.aim_dir = aim
 	_tap(KEY_J)
 	_tap(KEY_J)
 	_check(driver.mode==2,"portrait")
+	for i in 5: await process_frame
+	_check(absf(angle_difference(mage.rotation.y,rig.yaw()))<.001 and aim==player.aim_dir,"portrait ignores previous aim")
 	_tap(KEY_LEFT)
 	_tap(KEY_LEFT)
 	for i in 24: await process_frame
@@ -309,6 +407,8 @@ func _start() -> void:
 	_check(mage.hair.portrait.mesh==face,"cached jaw")
 	_tap(KEY_J)
 	_check(rig.pitch_deg==pitch and rig.distance==distance,"normal view")
+	_check(absf(angle_difference(mage.rotation.y,rig.yaw()+1.17))<.001 and aim==player.aim_dir,"exit restores aim heading")
+	player.aim_dir = original_aim
 	_tap(KEY_P)
 	_check(not mage.visible and player.sprite.layers==2 and player.hand_sprite.layers==2,"pixel")
 	_tap(KEY_P)
@@ -321,6 +421,14 @@ func _start() -> void:
 	for i in 31: await process_frame
 	_check(before.distance_to(player.position)<.001 and mage.wand.visible,"no added displacement")
 	_check(is_equal_approx(player.staff_light.omni_range,light_range),"staff light restored")
+	_tap(KEY_K)
+	for i in 20: await process_frame
+	var head_before: Vector3 = mage.j.head.global_position
+	driver._release()
+	await process_frame
+	_check(driver._roll>.40 and head_before.distance_to(mage.j.head.global_position)<.5,"interrupt preview without snapping upright")
+	for i in 45: await process_frame
+	_check(driver._roll==0. and mage.wand.visible,"interrupted roll recovers")
 	_start_star(driver)
 	player.move_input = Vector2.RIGHT
 	for i in 14: await process_frame
@@ -342,12 +450,17 @@ func _start() -> void:
 		game.switch_scene(destination)
 		for i in 5: await process_frame
 		_check(game.world.def.id==destination and driver.wizard==mage and mage.face_shape==3 and mage.visible,"travel and retain wizard")
+	await _wardrobe(driver)
 	# 近戰試玩沿用角色本身的翻滾時長，不另啟 K 的原地預覽。
-	player.set_physical_enabled(true)
 	_check(player.request_physical(Player.Action.ROLL),"physical roll request")
 	for i in 7: await process_frame
-	_check(driver._roll==0. and not mage.wand.visible,"physical roll tucks staff")
+	_check(driver._roll==0. and mage.wand.visible and mage.wand.scale.is_equal_approx(Vector3.ONE) \
+			and mage.wand.tip().distance_to(mage.j.hand_r.global_position)>.68,"physical roll keeps full blade")
 	for i in 16: await process_frame
 	_check(mage.wand.visible and player.physical.action==PhysicalCombat.IDLE,"physical roll recovery")
+	var blade := mage.wand
+	player.set_physical_enabled(false)
+	for i in 2: await process_frame
+	_check(mage.costume==Driver.Wizard.Look.VIOLET and mage.wand.visible and not blade.visible,"switch back to staff")
 	print("Wizard integration: ","PASS" if failures==0 else "FAIL "+str(failures))
 	quit(int(failures!=0))

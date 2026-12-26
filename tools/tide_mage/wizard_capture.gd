@@ -23,8 +23,32 @@ func _shot(tag: String, frames := 5) -> void:
 
 func _face(degrees: float) -> void:
 	var angle := rig.yaw()+deg_to_rad(degrees)
-	player.aim_dir = Vector3.BACK.rotated(Vector3.UP,angle)
+	if driver.mode==2:
+		driver._turn = deg_to_rad(degrees)
+	else:
+		player.aim_dir = Vector3.BACK.rotated(Vector3.UP,angle)
 	driver.wizard.rotation.y = angle
+
+
+# --tag=wizard_faces 固定眼神和鏡位，逐套確認兩側眼尾、鼻唇線與帽口。
+func _faces() -> void:
+	var mage := driver.wizard
+	driver.set_process(false)
+	rig.set_process(false)
+	rig.distance = 1.64
+	rig.pitch_deg = 1.5
+	rig.camera.near = .1
+	rig._update_offsets()
+	rig.camera.fov = 18.
+	for look in mage.LOOKS.size():
+		mage.change_costume(look)
+		for angle in [0,-30,30,-45,45,-55,55,-60,60,-75,75,-90,90]:
+			_face(angle)
+			mage.pose(.37,.6,0.,0.,0.)
+			mage.wand.hide()
+			rig.global_position = mage.j.head.to_global(Vector3(0,.190,.060))
+			player.staff_light.global_position = mage.wand.tip()
+			await _shot("face_%d_%d"%[look,angle],8 if angle==0 else 3)
 
 
 func _run() -> void:
@@ -54,6 +78,13 @@ func _run() -> void:
 	game._place_player(Vector2(22.8,-1.75))
 	_face(0.)
 	driver.change_view(1)
+	if OS.get_cmdline_user_args().has("--tag=wizard_faces"):
+		await _faces()
+		driver.queue_free()
+		game.queue_free()
+		for i in 4: await process_frame
+		quit(int(failed))
+		return
 	driver._time = .05
 	await _shot("full",20)
 	_face(-42.)

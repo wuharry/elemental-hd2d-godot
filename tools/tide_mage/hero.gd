@@ -160,9 +160,10 @@ func _neck(index: int) -> MeshInstance3D:
 		var lean := .001+.007*u
 		if rounded:
 			# 頸根收在領內，前頸傾向下巴，後頸在髮際下略往內收。
-			width = .050+.011*base*base+.003*rise+.005*flare
+			# 頦下略往外接，下段朝領口展開，避免轉到斜側時側頸呈直筒。
+			width = .046+.011*base*base+.005*pow(1.-u,3.)+.015*rise+.003*flare
 			depth = .051+.008*base*base+.004*rise
-			lean = .005+.024*u-.012*rise-.003*base*base
+			lean = .005+.024*u-.012*rise-.003*base*base-.0011*sin(PI*u)
 		var row := []
 		var color := []
 		for i in 65:

@@ -6,16 +6,16 @@ const Geo := preload("res://tools/tide_mage/mesh.gd")
 const Tailor := preload("res://tools/tide_mage/outfit.gd")
 const Boots := preload("res://tools/tide_mage/boots.gd")
 const LINING := Color("21162f")
-const DARK := Color("3b2155")
-const VELVET := Color("542977")
-const VIOLET := Color("703b92")
-const MAUVE := Color("9956ae")
-const IRIS := Color("ab78cf")
-const INDIGO := Color("3c2764")
-const SATIN := Color("da92a1")
-const PLUM := Color("640e32")
-const WINE := Color("b01d42")
-const ROSE := Color("df3853")
+const DARK := Color("332042")
+const VELVET := Color("502960")
+const VIOLET := Color("693b79")
+const MAUVE := Color("8c559f")
+const IRIS := Color("ac79c1")
+const INDIGO := Color("3c2556")
+const SATIN := Color("ce6174")
+const PLUM := Color("520f2e")
+const WINE := Color("892141")
+const ROSE := Color("b53552")
 const BRASS := Color("b4662c")
 const GOLD := Color("ffc264")
 const LIGHT := Color("fff0aa")
@@ -98,32 +98,41 @@ func _bodice(root: Node3D) -> void:
 		var f := cos(a)
 		var flare := 1.-v
 		var shoulder := pow(absf(sin(a)),4.)
-		var hem := .201+.025*pow(maxf(f,0.),14.)-.094*pow(maxf(-f,0.),10.)+.014*cos(4.*a)+.053*shoulder
-		var y := lerpf(hem,.334,v)+(.036+.017*shoulder)*sin(PI*v)
-		var x := .076+.253*(1.-pow(v,1.87))
-		var z := .074+.081*flare+.016*sin(v*PI)+.112*shoulder*flare
+		var hem := .151+.108*pow(maxf(f,0.),10.)-.086*pow(maxf(-f,0.),10.)+.012*cos(4.*a)+.037*shoulder
+		var y := lerpf(hem,.334,v)+(.045+.013*shoulder)*sin(PI*v)
+		var x := .076+.277*(1.-pow(v,1.65))
+		var z := .074+.096*flare+.017*sin(v*PI)+.111*shoulder*flare
 		return Vector3(x*sin(a),y,z*f)
-	cut._panel(cloth,collar,[0,.04,.133,.15,.23,.36,.47,.58,.72,.81,.89,1.],
-			[LINING,DARK,INDIGO,VELVET,VIOLET,VIOLET,VIOLET,MAUVE,MAUVE,VIOLET,VELVET,DARK],72)
-	cut._seam(gold,collar,Vector2(0,.04),Vector2(1,.04),72,.0075,GOLD)
-	cut._seam(gold,collar,Vector2(0,.133),Vector2(1,.133),72,.0024,GOLD)
-	# 內領沿肩披向外鋪開，前端在胸針後方合攏，後背以四芒星收尾。
+	cut._panel(cloth,collar,[0,.024,.067,.086,.14,.32,.47,.58,.72,.81,.89,1.],
+			[LINING,BRASS,GOLD,INDIGO,DARK,VELVET,VIOLET,MAUVE,MAUVE,VIOLET,VELVET,DARK],96)
+	cut._seam(gold,collar,Vector2(0,.041),Vector2(1,.041),96,.009,GOLD)
+	# 內領向兩側展開。肩披前緣收在菱形胸針後，留出領結和寬袖之間的深色間隙。
 	var yoke := func(u: float,v: float) -> Vector3:
 		var f := cos(TAU*u)
-		var corner := .61-.48*pow(maxf(f,0.),10.)-.30*pow(maxf(-f,0.),16.)
+		var corner := .54-.42*pow(maxf(f,0.),10.)-.31*pow(maxf(-f,0.),16.)
 		var p: Vector3 = collar.call(u,lerpf(corner,1.,v))
-		return p+Vector3(sin(TAU*u),1.,f)*.006
-	cut._panel(cloth,yoke,[0.,.10,.15,.42,.80,1.],[DARK,IRIS,INDIGO,INDIGO,DARK,LINING],96)
-	cut._seam(gold,yoke,Vector2(0,0),Vector2(1,0),96,.004,GOLD)
-	cut._seam(gold,yoke,Vector2(0,.85),Vector2(1,.85),96,.0028,GOLD)
-	_star_stitch(gold,yoke,Vector2(.5,.43),Vector2(.043,.36))
-	for side: float in [-1.,1.]:
-		var edge := .5+side*.041
-		cut._seam(gold,collar,Vector2(edge,.14),Vector2(.5+side*.11,.59),12,.0036,GOLD)
-		_star_stitch(gold,collar,Vector2(.5+side*.153,.34),Vector2(.020,.16))
-		_star_stitch(gold,collar,Vector2(side*.149,.34),Vector2(.019,.16))
+		return p+Vector3(sin(TAU*u),1.,f)*.009
+	cut._panel(cloth,yoke,[0.,.06,.12,.42,.80,1.],[DARK,IRIS,INDIGO,INDIGO,DARK,LINING],96)
+	cut._seam(cloth,yoke,Vector2(0,0),Vector2(1,0),96,.004,DARK)
+	cut._seam(gold,yoke,Vector2(0,.85),Vector2(1,.85),96,.0035,GOLD)
+	_embroider(gold,yoke,Vector2(.5,.39),Vector2(.032,.31))
 	_lift_shoulders(cloth.finish())
 	_lift_shoulders(gold.finish())
+
+
+# 菱形空心金繡貼著曲面，箔邊內折，中央保留外袍本色。
+func _embroider(gold: Geo, panel: Callable, at: Vector2, span: Vector2) -> void:
+	var corners := [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]
+	for i in 4:
+		var stroke := func(u: float,v: float) -> Vector3:
+			var d: Vector2 = corners[i].lerp(corners[(i+1)%4],u)
+			var uv := at+d*span*lerpf(.60,1.,v)
+			var p: Vector3 = panel.call(uv.x,uv.y)
+			var du: Vector3 = panel.call(uv.x+.0005,uv.y)-p
+			var dv: Vector3 = panel.call(uv.x,uv.y+.0005)-p
+			return p+du.cross(dv).normalized()*(.003+.005*sin(PI*v))
+		cut._panel(gold,stroke,[0.,.25,.81,1.],
+				[BRASS,GOLD,LIGHT if i in [1,2] else GOLD,BRASS],8)
 
 
 # 用布面自己的座標縫星，讓星尖沿著袖筒、褶襉和肩線貼合。
@@ -174,16 +183,16 @@ func _bow(root: Node3D) -> void:
 	var ribbon := Geo.new(root)
 	var gold := Geo.new(root,"metal")
 	var gem := Geo.new(root,"jewel")
-	var pin := Vector3(0,.252,.172)
+	var pin := Vector3(0,.277,.184)
 	for s: float in [-1.,1.]:
 		# 從中央結繞至外緣再折回的緞帶，兩道折痕由釦下散開。
 		var loop := func(u: float,v: float) -> Vector3:
 			var a := TAU*u
 			var fold := .5-.5*cos(a)
 			var w := 2.*v-1.
-			return pin+Vector3(s*(.009+(.114-.009*w*w+.006*w)*fold),
-					(.016+.035*fold)*w+.019*fold,
-					-.014*fold+.024*sin(a)+.008*cos(w*PI*1.6))
+			return pin+Vector3(s*(.010+(.137-.012*w*w-.014*w)*fold),
+					(.022+.033*fold)*w-.075*fold,
+					-.027*fold+.028*sin(a)+.010*cos(w*PI*1.6))
 		cut._panel(ribbon,loop,[0,.06,.10,.25,.48,.70,.88,.94,1.],
 				[PLUM,ROSE,WINE,ROSE,PLUM,WINE,ROSE,SATIN,WINE],32)
 		for edge: float in [0.,1.]:
@@ -199,23 +208,24 @@ func _bow(root: Node3D) -> void:
 		var strip := func(u: float,v: float) -> Vector3:
 			var w := 2.*u-1.
 			var r := 1.-v
-			return Vector3(s*(.066*r+w*(.014+.021*r)),
-					-r*(.139+.028*absf(w)+.008*s),
-					.013*sin(r*PI)-.020*r+.009*cos(w*PI)-.01*w*r)
-		cut._panel(silk,strip,[0,.04,.06,.09,.26,.55,.82,1.],[PLUM,WINE,GOLD,WINE,ROSE,WINE,WINE,PLUM],12)
+			return Vector3(s*(.070*r+w*(.016+.030*sin(r*2.2))),
+					-r*(.194+.031*absf(w)+.007*s-.010*w),
+					.035*sin(r*PI)-.028*r+.009*cos(w*PI)-.01*w*r)
+		cut._panel(silk,strip,[0,.03,.10,.26,.55,.82,1.],[PLUM,ROSE,WINE,ROSE,WINE,WINE,PLUM],16)
+		for edge: float in [0.,1.]:
+			cut._seam(silk,strip,Vector2(edge,0),Vector2(edge,1),10,.0033,PLUM)
 		silk.finish()
-	var center := pin+Vector3.BACK*.031
-	cut._star(gold,center,Vector3.RIGHT*.056,Vector3.UP*.065,GOLD)
-	var rim := [Vector3.UP*.045,Vector3.RIGHT*.038,Vector3.DOWN*.045,Vector3.LEFT*.038]
+	var center := pin+Vector3.BACK*.040
+	var rim := [Vector3.UP*.055,Vector3.RIGHT*.059,Vector3.DOWN*.055,Vector3.LEFT*.059]
 	for i in 4:
 		var a: Vector3 = rim[i]
 		var b: Vector3 = rim[(i+1)%4]
-		var c := center+a*.66+Vector3.BACK*.008
-		var d := center+b*.66+Vector3.BACK*.008
+		var c := center+a*.58+Vector3.BACK*.008
+		var d := center+b*.58+Vector3.BACK*.008
 		gold.quad(center+a,center+b,d,c,LIGHT if i in [0,3] else GOLD)
 		gold.quad(pin+a*.81,pin+b*.81,center+b,center+a,BRASS)
 		gem.tri(c,d,center+Vector3.BACK*.025,
-				[Color("ff9c29"),Color("dc4510"),Color("b62e10"),Color("ffe256")][i])
+				[Color("ff7938"),Color("bc2c24"),Color("940f26"),Color("ffb744")][i])
 	ribbon.finish()
 	gold.finish()
 	gem.finish()
@@ -263,36 +273,40 @@ func _skirt(root: Node3D) -> void:
 	# 八個褶襉，中心以較寬的前片承接菱形金繡。內襯在金邊下方露出細窄一圈。
 	var bell := func(u: float,v: float) -> Vector3:
 		var a := u*TAU
-		var drape := pow(1.-v,1.27)
-		var crease := .015*cos(8.*a)-.005*cos(16.*a)
-		var r := .149+(.183+crease)*drape
-		var h := -.238+.034*cos(a)-.014*cos(8.*a)-.027*pow(absf(cos(a)),22.)
-		return Vector3(r*sin(a),lerpf(h,.122,v),r*.852*cos(a))
+		var drape := pow(1.-v,1.30)
+		var crease := .019*cos(8.*a)-.007*cos(16.*a)
+		var r := .149+(.252+crease)*drape
+		var h := -.308+.033*cos(a)-.008*cos(8.*a)-.008*pow(absf(cos(a)),22.)
+		return Vector3(r*sin(a),lerpf(h,.122,v),r*.808*cos(a))
 	var lining := func(u: float,v: float) -> Vector3:
 		var p: Vector3 = bell.call(u,v)
-		return Vector3(.961*p.x,p.y-.026*(1.-v),.961*p.z)
-	cut._panel(cloth,lining,[0,.024,.10,.45,1.],[LINING,PLUM,WINE,LINING,LINING],96)
+		var inner := lerpf(.96,.85,smoothstep(0.,.25,v))
+		return Vector3(inner*p.x,p.y-.018*(1.-v),inner*p.z)
+	cut._panel(cloth,lining,[0,.024,.10,.35,.61,.82,1.],[LINING,PLUM,WINE,LINING,LINING,LINING,LINING],96)
 	cut._panel(cloth,bell,[0,.011,.034,.066,.071,.13,.35,.61,.82,1.],
-			[DARK,BRASS,GOLD,LIGHT,VELVET,VIOLET,VIOLET,VELVET,DARK,LINING],96)
-	for h: float in [.012,.065,.098]:
-		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),96,.0026,GOLD if h<.09 else BRASS)
+			[DARK,BRASS,GOLD,LIGHT,INDIGO,VIOLET,VIOLET,VELVET,DARK,LINING],128)
+	for h: float in [.012,.065]:
+		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),128,.0034,GOLD if h>.02 else BRASS)
 	for offset: float in [0.,.5]:
 		var facing := func(u: float,v: float) -> Vector3:
-			var a := offset+(u-.5)*.128
-			var p: Vector3 = bell.call(a,.099+.887*v)
-			return p+Vector3(sin(TAU*a),-.32,cos(TAU*a))*.004
-		cut._panel(cloth,facing,[0,.24,.64,1.],[INDIGO,INDIGO,DARK,LINING],16)
-		_star_stitch(gold,facing,Vector2(.5,.169),Vector2(.126,.091))
-		var center := Vector2(offset,.248)
-		var diamond := [Vector2(0,.163),Vector2(.031,0),Vector2(0,-.154),Vector2(-.031,0)]
-		for i in 4:
-			cut._seam(gold,bell,center+diamond[i],center+diamond[(i+1)%4],6,.008,GOLD)
-		cut._seam(gold,facing,Vector2(.5,.35),Vector2(.5,.97),14,.0046,GOLD)
+			var a := offset+(u-.5)*.125
+			var p: Vector3 = bell.call(a,.071+.915*v)
+			return p+Vector3(sin(TAU*a),.52,cos(TAU*a))*.004
+		cut._panel(cloth,facing,[0,.05,.17,.30,.48,.63,.82,1.],
+				[INDIGO,VELVET,VELVET,VIOLET,VELVET,VELVET,DARK,LINING],24)
+		_embroider(gold,facing,Vector2(.5,.211),Vector2(.353,.21))
+		cut._seam(gold,facing,Vector2(.5,.40),Vector2(.5,.97),14,.0059,GOLD)
 		for s: float in [-1.,1.]:
-			var u := offset+s*.064
-			cut._seam(cloth,bell,Vector2(u,.106),Vector2(u,.97),12,.0045,DARK)
-			cut._seam(gold,bell,Vector2(u,.107),Vector2(u,.243),5,.0036,GOLD)
-			_star_stitch(gold,bell,Vector2(offset+s*.129,.20),Vector2(.013,.077))
+			var u := offset+s*.0625
+			cut._seam(cloth,bell,Vector2(u,.068),Vector2(u,.97),12,.0045,DARK)
+			# 兩側金邊靠褶線挑起，呼應像素稿的階梯形摺角。
+			var fluke := func(a: float,v: float) -> Vector3:
+				var base := Vector2(offset+s*(.084+.051*a),.043)
+				var peak := Vector2(offset+s*.117,.168)
+				var uv := base.lerp(peak,v)
+				var p: Vector3 = bell.call(uv.x,uv.y)
+				return p+.004*Vector3(sin(uv.x*TAU),.61,cos(uv.x*TAU))
+			cut._panel(gold,fluke,[0.,.4,.7,.99],[GOLD,GOLD,BRASS,LIGHT],9)
 	cloth.finish()
 	gold.finish()
 
@@ -320,9 +334,9 @@ func _sleeve(upper: Node3D,lower: Node3D,s: int) -> void:
 	var bell := func(u: float,v: float) -> Vector3:
 		var a := TAU*u
 		var drape := 1.-v
-		var r := .063+(.065+.005*cos(6.*a))*pow(drape,1.6)
-		var edge := -.219-.052*s*sin(a)+.018*cos(a)
-		return Vector3(r*sin(a)+s*.026*drape,lerpf(edge,.021,v),r*cos(a))
+		var r := .063+(.098+.006*cos(6.*a))*pow(drape,1.46)
+		var edge := -.219-.066*s*sin(a)+.014*cos(a)
+		return Vector3(r*sin(a)+s*.047*drape,lerpf(edge,.021,v),r*cos(a))
 	var inside := func(u: float,v: float) -> Vector3:
 		var p: Vector3 = bell.call(u,v)
 		return Vector3(.91*p.x,p.y+.003,.91*p.z)
@@ -331,13 +345,11 @@ func _sleeve(upper: Node3D,lower: Node3D,s: int) -> void:
 		var edge: Vector3 = inside.call(u,0.)
 		return edge.lerp(bell.call(u,0.),v)
 	cut._panel(cloth,facing,[0,1.],[PLUM,BRASS],48)
-	cut._panel(cloth,bell,[0,.076,.093,.26,.39,.41,.50,.72,.87,1.],
-			[BRASS,GOLD,DARK,INDIGO,INDIGO,MAUVE,VIOLET,VELVET,VELVET,DARK],48)
-	for h: float in [0.,.075,.146]:
-		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),48,.0048 if h==0. else .0027,GOLD)
-	cut._seam(gold,bell,Vector2(0,.40),Vector2(1,.40),48,.0038,GOLD)
-	for offset: float in [0.,.25,.5,.75]:
-		_star_stitch(gold,bell,Vector2(offset,.269),Vector2(.033,.116))
+	cut._panel(cloth,bell,[0,.086,.11,.12,.26,.39,.41,.50,.72,.87,1.],
+			[BRASS,GOLD,LIGHT,DARK,INDIGO,INDIGO,VIOLET,VIOLET,VELVET,VELVET,DARK],48)
+	for h: float in [0.,.11,.185]:
+		cut._seam(gold,bell,Vector2(0,h),Vector2(1,h),48,.0050 if h<.12 else .0027,GOLD)
+	_embroider(gold,bell,Vector2(.25*s,.305),Vector2(.056,.16))
 	cloth.finish()
 	gold.finish()
 

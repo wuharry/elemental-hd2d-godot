@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled, shadows_disabled;
 uniform int kind = 0;
 uniform int hair_tone = 0;
+uniform bool leather = false;
+instance uniform bool outdoors_model = false;
 // 分別控制織物、臉、髮、鎏金、水晶、自發光、眼線與虹膜。
 void fragment() {
 	vec3 paint = pow(max(COLOR.rgb,vec3(0.001)),vec3(2.2));
@@ -41,6 +43,17 @@ void fragment() {
 	} else if(kind>=6) {
 		lift = paint * .76;
 	}
+	if(outdoors_model) {
+		// 帽簷底、袖口與摺痕保留冷色暗面。金屬亮線隨光移動，減少固定亮帶。
+		float upper = (INV_VIEW_MATRIX * vec4(n,0.)).y;
+		if(kind==0) {
+			float bounce = smoothstep(-.85,.48,upper);
+			lift = paint*mix(vec3(.215,.197,.308),vec3(.39,.368,.46),bounce);
+			lift += mix(vec3(.004,.003,.008),vec3(.010,.006,.012),bounce);
+		} else if(kind==3) {
+			lift = mix(lift,paint*vec3(.42,.36,.36),.68);
+		}
+	}
 	EMISSION = lift;
 	ALBEDO = paint * (kind>=6 ? 0.14 : (kind==1 ? .30 : .47));
 	ROUGHNESS = 1.0;
@@ -60,6 +73,15 @@ void light() {
 	float fresnel = (1.0-smoothstep(.10,.33,facing))*lit;
 	float gloss = dot(NORMAL,normalize(VIEW+LIGHT));
 	float flash = smoothstep(.945,.99,gloss) * metal;
+	if(outdoors_model && kind==0) {
+		// 絨布只有柔和的逆光輪廓，皮革多一層寬而低的亮面。
+		fresnel *= leather ? .48 : .21;
+		flash = leather ? .112*smoothstep(.83,.995,gloss)*lit : 0.;
+	}
+	if(outdoors_model && kind==3) {
+		flash = .24*smoothstep(.855,.984,gloss)+.96*smoothstep(.978,.999,gloss);
+		fresnel *= .64;
+	}
 	if(kind==2) flash += smoothstep(.961,.995,gloss)*(hair_tone==2 ? .022 : .059);
 	if(kind<5) SPECULAR_LIGHT += lights * (LIGHT_IS_DIRECTIONAL ? 1.0 : 0.16) * (flash * .41 + fresnel * (.058+metal*.15));
 }
