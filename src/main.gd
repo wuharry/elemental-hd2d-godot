@@ -491,6 +491,7 @@ func _cross(action: String) -> void:
 	if ride:
 		if hud:
 			hud.hide()
+		player.set_outline(false)
 		await world.shortcut.travel(player, rig, shade, true)
 	else:
 		fade = _fade(shade, 1.0, 0.14)
@@ -517,6 +518,7 @@ func _cross(action: String) -> void:
 		get_tree().call_group("waygate_fx", "pulse")
 	if ride:
 		await world.shortcut.travel(player, rig, shade, false)
+		player.set_outline(true)
 		if hud:
 			hud.show()
 	else:

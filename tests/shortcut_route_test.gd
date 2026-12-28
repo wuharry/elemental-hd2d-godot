@@ -163,6 +163,8 @@ func _cross(target: String, touch: bool) -> void:
 	var deadline := Time.get_ticks_msec() + AdventureRoute.TRANSITION_TIMEOUT_MS
 	var altitude := {}
 	var on_platform := true
+	var outlined := false
+	var body := player.sprite.material_override
 	while main._gate_charging and Time.get_ticks_msec() < deadline:
 		var id: String = main.world.def.id
 		if not altitude.has(id):
@@ -170,11 +172,14 @@ func _cross(target: String, touch: bool) -> void:
 			_use(not touch)
 		if absf(player.position.y) > 0.25 and main.world.def.shortcut_id in WorldRoutes.HOISTS:
 			on_platform = on_platform and is_equal_approx(player.position.y, main.world.shortcut.cage.position.y + 0.07)
+		if absf(player.position.y) > 0.25:
+			outlined = outlined or body.next_pass != null
 		altitude[id] = maxf(altitude.get(id, 0.0), absf(player.position.y))
 		await process_frame
 	_check(altitude.get(origin, 0.0) > 0.7 and altitude.get(target, 0.0) > 0.7, "兩端都有升降或上下階梯的高度變化")
 	if main.world.def.shortcut_id in WorldRoutes.HOISTS:
 		_check(on_platform, "升降期間腳底始終跟著吊籠")
+	_check(not outlined and body.next_pass != null, "沉進地板或門後時不描邊，抵達後恢復")
 	_check(not main._gate_charging and not paused and main.hud.visible, "過場收尾恢復操作")
 	if paused:
 		paused = false

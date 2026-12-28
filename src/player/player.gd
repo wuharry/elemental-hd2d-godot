@@ -221,6 +221,11 @@ func _show_roll(active: bool) -> void:
 	_outline_mat.set_shader_parameter("frames", Vector2(sprite.hframes, sprite.vframes))
 
 
+## 乘捷徑時身體本來就要沉進地板或門後，那段過場不描邊。
+func set_outline(shown: bool) -> void:
+	_body_mat.next_pass = _outline_mat if shown else null
+
+
 ## 僅在讀取存檔、或首次選職業成功寫入後鎖定。舊檔仍可選一次。
 func restore_job(physical_job: bool, confirmed: bool) -> void:
 	job_locked = false
