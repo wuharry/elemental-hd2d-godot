@@ -2,12 +2,87 @@
 
 規則看 [BLUEPRINT.md](BLUEPRINT.md)。這份記錄實際完成與驗證狀態；靜態截圖不能代替操作手感或手機實機測試。
 
+## 合併遠端並提交全部成果（2026-12-29）
+
+Harvey 說「都commit push」。本機累積的步行過圖、旅店與店屋、怪物素材工具、3D 試作與三渲二小法師分成七筆提交，遠端先一步推上去的主角外框和路面踩痕也合了進來。`docs/.obsidian/` 是個人的編輯器介面設定，沒有放進版控。
+
+- **地面遮罩**　兩邊都用了 B 通道。踩踏只發生在路面以內，那裡裸土必為 1，所以兩者共用 G：下半段是裸土，上半段是踩踏。B 留給鄰區路肩，A 留給路口編號。
+- **過圖接縫**　踩痕和路緣缺角在路口改用兩區共同的座標，過門前後花紋一致。鄰區的路面也套同一份踩痕，兩側顏色才接得起來。
+- **捷徑過場**　保留新的遮幕，也保留「乘坐時不描主角外框」。3D 試玩隱藏像素主角時，外框會一起隱藏。
+
+| 檢查 | 結果 |
+| --- | --- |
+| 正式遊戲 | PASS　43 支無視窗測試、3 支實窗測試。`adventure_route` 656、`shortcut_route` 2656、`style` 1953、`season_weather_lighting` 210、`river_seasons` 267、`job_menu` 159、`character_layers` 2721，含遠端新增的 `occluded_outline`。第一輪有兩支因為電腦同時在忙別的工作，超過我設的時限被中止，單獨重跑通過 |
+| 3D 角色 | PASS　14 項，清單同下一節 |
+| 路口畫面 | PASS　從正上方拍村莊→市集、森林→瀑谷、雪原→霜徑、市集→廣場，走過去前後各一張，看不到接線 |
+| 真人操作、手機 | NOT RUN |
+
+## 3D 小法師：三渲二新臉、臉型重做、身高對齊場景（2026-12-28，獨立試作，等 Harvey 看圖）
+
+Harvey 先要求 3D 人物「三渲二」，往《原神》《鳴潮》那種動漫質感走，接著要求「把之前不對的臉都移除變成你修正的」和「變成合理的比例」。角色仍是專案自己的小法師，沒有取用任何遊戲的模型、貼圖或人物造型。
+
+[森林試玩](../tools/tide_mage/wizard_windows.cmd)、[影武者](../tools/tide_mage/shadow_windows.cmd)和[試衣間](../tools/tide_mage/play_windows.cmd)現在只有一種臉。試衣間原本切換舊臉、舊身形、舊尺寸的 `V`、`P`、`O` 鍵已拿掉。森林的 `P` 仍是切換 3D 與像素主角。
+
+**臉型重做**　Harvey 看完新臉說「表情對了臉型怪怪的」。眼睛、眉毛、嘴和三種表情都沒動，只重做輪廓，標準、圓潤、俐落三種一起換，舊輪廓沒有保留。原本怪在四個地方：下巴離嘴太近，正面像倒三角；最寬處在額頭，臉頰是平的；臉面太窄，轉 40 度就看不到另一隻眼睛；頭壓得太低，下巴埋在領口。
+
+**比例怎麼定的**　場景是正式遊戲共用的，所以場景不動、改人物。以橋欄 0.85 公尺、房門 1.5 公尺、路燈 2.2 公尺為準，身高由 1.87 公尺（森林）和 2.08 公尺（試衣間）統一成 1.45 公尺。戴巫師帽是 1.65 公尺，和像素主角一樣高。
+
+玩家看到的：
+
+- 站在橋上，欄杆到腰臀之間，以前只到大腿。站在門邊，門比人高，以前人比門高。
+- 遊戲鏡頭下人物變小約兩成三，法杖、短刀、道具一起縮小，走路步幅也跟著縮短。
+- 臉：大眼睛，虹膜上深下亮、帶兩點高光。鼻子只剩一點陰影，嘴小。
+- 臉型：臉頰有弧度，往下收成小而圓的下巴。轉到斜側還看得到另一隻眼睛，再轉過去最前面是鼻尖。側面下巴往後收，下面露出一截脖子，馬尾的後頸接得上髮際。`B`（森林）或 `9`（試衣間）換三種臉型：標準（開場）、圓潤、俐落。
+- 頭髮是大片髮束加一圈鋸齒狀反光。從正側面看得到整隻眼睛和下顎。長髮頭頂原本像觸角的兩根翹髮改成一撮往同一邊彎的呆毛。
+- 上色只有亮、暗兩階，外圍有深色細線。身形頭略大，軀幹和四肢收細。
+- 翻滾時身體貼著地面，圍巾貼在背上，脖子不再從後腦露出來。以前試衣間的圍巾尾和長髮會插進地面約 10 公分。
+- 聲音沒有改。正式遊戲的像素主角沒有改。
+
+看本機 [臉型調整前後](../test_output/compare_face_shape.png)、[三種臉型](../test_output/compare_face_forms.png)、[和更早的臉對照](../test_output/compare_faces.png)、[人物和場景的比例](../test_output/compare_scale.png)、[現在的所有造型](../test_output/compare_looks.png)。
+
+| 檢查 | 結果 |
+| --- | --- |
+| 中間版 | FAIL　縮小後手腕彎過頭、道具和手指穿插、靴底影子對不準、翻滾陷進地面、脖子從後腦露出。都已修正並重測 |
+| 臉型中間版 | FAIL　第一版只拉長下巴，變成更尖的倒三角。第二版臉頰太飽，轉到 55–70 度時比鼻尖還前面，馬尾後頸有一塊皮膚凸出來。都已修正並重拍 |
+| `proportions.gd` | PASS　試衣間 1.45 公尺、森林 1.46 公尺，5.8 和 5.9 頭身，腿長 52–53%。舊門檻照舊輪廓訂，新臉有 4 項超出，所以把臉長和眼線的範圍改成新標準，另加嘴的位置：三種臉型在眼線到下巴的 62.9–64.6%，和 FACE_GUIDE 六份量測的範圍相同，舊輪廓是 67–70%。另換過 81 組臉型、髮型、表情、髮色，換裝不會動到臉 |
+| `wizard_test`、`wizard_steps_test`、`wizard_hair_motion_test`、`wizard_polish_test`、`wizard_glove_test`、`wizard_trail_test`、`wizard_contacts_test`（實窗） | PASS　走路步幅 0.81 公尺、跑步 2.40 公尺，腳步滑動 0 mm。布料與表情 76 項，持物 312 項，刀跡 86 項，靴底影子 16 項 |
+| `wizard_ground_test`、`room_ground_test`（新增） | PASS　森林五套各 101 格，−9.9～32.9 mm，刀尖 −4.7 mm。試衣間 18 種搭配各 51 格，身體 −8～31 mm，圍巾尾和馬尾最多壓進地面 34 mm |
+| 試衣間 `play.gd -- --test` | PASS　無視窗與實窗。鍵盤、近拍、九個欄位、預設套裝、翻滾和施法 |
+| `wizard_capture.gd` 預設、`wizard_light`、`wizard_faces`、`wizard_film` | PASS　四種模式都走完，看過晨、日、昏、夜各五個角度和轉光五張。順光、側光時臉乾淨，黃昏和背光時遠側臉頰有一塊影子，左右會換邊 |
+| 雙人轉台 | PASS　坎蒂絲、夜蘭各七個鏡位，和修改前逐像素相同（臉型重做前比的，之後沒有動到轉台引用的檔案）。`face_range.gd` 和 `atelier.gd -- --test` 通過 |
+| 臉型重做後的回歸 | PASS　上列檢查全部重跑。四個試玩入口實際開啟，沒有錯誤或警告。看過三種臉型、兩個角色、三種髮型、五套造型、六種表情、四個時段，以及由下往上的角度。頭髮離臉最近 11.7 mm，沒有插進臉 |
+| `reel.gd`、`silk_reel.gd` | PASS　`--draft` 走完全程。沒有重新輸出成片 |
+| 效能 | PASS　1600×900 遊戲鏡頭 GPU 2.35 ms，沒有角色時 2.28 ms。臉型重做後再量，有角色 2.5–3.3 ms、沒有角色 2.5–3.0 ms，讀數會飄，差距在誤差內。繪圖 1333 次，畫面三角形 241 萬 |
+| `weapon_motion_test`、`field_gadgets_test` | PASS　37 項、34 項。前者的發條鼠接地改成把節點縮放算進去 |
+| 正式遊戲全部測試 | PASS　`tests/` 44 支加 `hud_input_test -- --dev` 都通過。`element_altar_fx_test`（76 項）和 `element_glow_test`（12 項）用實窗，`route_ambience_test`（116 項）不加 `--fixed-fps 60`，其餘無視窗 |
+| 真人操作、手機 | NOT RUN |
+
+**移除的檔案**　`tools/tide_profile/` 整個資料夾，`tools/tide_mage/` 的 `wizard_hair.gd`、`wizard_hair.gdshader`、`fringe_shadow.gd`、`face_shapes.gd`、`face_styles.gd`，以及 `tools/anime_mage/` 裡做新舊對照用的程式。刪除前的完整備份在本機 `test_output/backup_3d_mage_20261228.zip`，這個資料夾不進版控，清理 `test_output/` 時要留意。
+
+**已知問題**
+
+- 一般遊玩距離臉很小，看得出帽子、髮色和衣服的色塊，臉的差別要拉近才清楚。
+- 人物本身約 170 萬個三角形（含陰影和描邊重複計算），手機沒有測。要放進正式遊戲前得先減面。
+- 模型是程式產生的，手指和布料細節比商業作品簡單。想再往上，需要由建模軟體做的模型，接法另議。
+- 雙人轉台仍用舊的臉部程式（`features.gd`、`portrait.gdshader`），裡面留有小法師舊臉用的分支。轉台還在用，所以沒有動。
+
+**下一步**　Harvey 看圖決定要不要繼續沿用這個畫風。正式遊戲先前決定維持 HD-2D，要不要換成 3D 主角由 Harvey 決定。
+
+檔案：`tools/anime_mage/` 是臉、頭髮、色票和著色器，`tools/tide_mage/hero.gd` 是身體、動作與身高（`SIZE`），`wizard.gd` 是森林五套造型。按鍵與驗收指令見[說明](../tools/tide_mage/README.md)。
+
+```
+godot --path . --screen 0 --script res://tools/tide_mage/wizard_game.gd -- --dev --scene=forest
+godot --path . --screen 0 --script res://tools/tide_mage/play.gd
+godot --headless --path . --script res://tools/tide_mage/proportions.gd
+godot --headless --path . --script res://tools/tide_mage/room_ground_test.gd
+```
+
 ## 看得到主角與路面踩痕 · 2026-12-28
 
 參考 [Return7-T/hd2d-world-builder](https://github.com/Return7-T/hd2d-world-builder)（MIT）的做法，挑出本專案缺的兩項重寫。沒有安裝它的 skill，也沒有複製場景流程。
 
 - **被擋住時的輪廓**　屬於既有的樹冠鏤空系統，補上房屋、屋頂、岩壁和樹幹。主角走到大屋後面不再消失：遮擋物上會出現淡藍白的像素輪廓，內部用棋盤像素透出角色原色，看得出面向和正在做的動作。身上九個取樣點有五個以上被擋才顯示，矮草和細柱不觸發。兩個職業、換裝與翻滾都跟著同一張圖集。做在 `shaders/character_occluded.gdshader`，接在身體材質的 `next_pass`。
-- **路面踩痕**　路中央較亮、路緣較暗，邊緣成片缺角並露出當地的土、雪或草。踩踏程度存在地表遮罩的 B 通道（`SceneDef.wear_at()`），`ground.gdshader` 的 `wear_amount` 設 0 就回到原樣。雪地與石板路看得出差別，森林土路的差別很淡。
+- **路面踩痕**　路中央較亮、路緣較暗，邊緣成片缺角並露出當地的土、雪或草。踩踏程度存在地表遮罩 G 通道的上半段（`SceneDef.wear_at()`，下半段是裸土；2026-12-29 合併時由 B 通道移過來，B、A 留給步行路口的接縫），`ground.gdshader` 的 `wear_amount` 設 0 就回到原樣。雪地與石板路看得出差別，森林土路的差別很淡。
 
 量測方式：每半公尺站一次，從遊戲鏡頭對身體九點打射線，只算實體方塊與三角柱，樹葉不算。整個人被擋住的可走位置比例：
 
@@ -28,6 +103,235 @@
 | 未驗收 | **NOT RUN**　真人操作的手感、手機與 Mobile renderer。 |
 
 沒有採用：地表隨機換取樣（會把石板切斷，現況重複感也輕）、它的燈光預設（違反 A7）、水面（本專案已有依深度變色與鏡面倒影）。怪物和木樁被擋住時沒有輪廓，Harvey 2026-12-28 決定先不加。
+
+## 森林 3D 試玩，紫菱法袍剪裁與動作（2026-12-27）
+
+開[森林試玩](../tools/tide_mage/wizard_windows.cmd)，預設紫菱法袍連按兩次 J 看近景。雙層肩披會跟著左右袖山抬起，施法和揮手時仍看得到弧形金邊。縮短酒紅領結，讓琥珀胸針、三顆門襟釦和腰釦分開。喇叭袖折入紅色內襯，前短後長的裙褶繡上菱形與四芒星。跑步時裙頭留在腰封內，前襬隨抬膝展開。只有這套法袍的織物啟用柔光。臉、正式像素主角及聲音未改。
+
+| 項目 | 狀態 | 紀錄 |
+| --- | --- | --- |
+| 同鏡位前後對照 | PASS | Godot 4.7.2 Forward+ 本機驗收副本，修改前後各 15 張，相機位置與胸部變換紀錄逐組一致。近拍隱藏 HUD 和飄浮粒子。實看[剪裁](../test_output/wizard_robe_v1/tailoring.png)、[全身](../test_output/wizard_robe_v1/silhouette.png)、[施法和跑姿](../test_output/wizard_robe_v1/motion.png)、[跑步和翻滾](../test_output/wizard_robe_v1/stride.png)、[側面、蓄力與夜間](../test_output/wizard_robe_v1/light.png)。 |
+| 肩披與腰釦 | PASS | wizard_polish_test 新增雙肩弧度、領口固定、繡線跟隨、翻滾復位及兩個跑姿下的腰釦淨空檢查。新測試初跑型別推斷失敗，明訂 Transform3D 後重跑 76 項全過。另取 64 個跑步相位檢查腰釦下尖附近，布面和金線頂點最大前伸量分別為 0.1253 以下和 0.1222 以下，均低於 0.138 的檢查界線。 |
+| 角色回歸 | PASS | 上述測試及 wizard_test、wizard_hair_motion_test、wizard_steps_test、wizard_ground_test、wizard_contacts_test、wizard_glove_test、wizard_trail_test、face_range、player_animation_test、character_layers_test、wardrobe_test、element_orbit_test 共 13 支通過。五套各 101 個翻滾接地取樣。驗收副本與本機 tools/tide_mage 的 67 份程式和著色器雜湊一致。 |
+| 森林實景 | PASS | tools/capture.sh 搭配 wizard_game.gd 實看[白天](../test_output/wizard_robe_v1/day.png)及[夜間](../test_output/wizard_robe_v1/night.png)。一般遊玩距離可辨認袍襬的金色菱紋，夜間細褶較不明顯。 |
+| 驗收範圍 | NOT RUN | 未逐幀檢查所有姿勢、風向與布片交疊。翻滾接地測試只量對地距離。未測真人連續操作、手機及音效。 |
+
+## 森林 3D 試玩，平視眼型、頰部表情與立領（2026-12-27）
+
+開[森林試玩](../tools/tide_mage/wizard_windows.cmd)，連按兩次 J 看近景，B 切換三張臉。待機時上眼線中央走平，睫尾只留一筆，深紅虹膜上方被眼皮蓋住，下方亮環改成小片反光。微笑時臉頰和下瞼跟著嘴角上抬，蓄力時眉頭收緊。圓頦下顎收窄，側頸向內收再接回立領。紫菱法袍的領口升高，修掉試拍中內襯描邊穿出頸部的細線。一般遊玩距離主要看得見帽子、短髮、法袍和杖光，眼神差異以近拍最清楚。正式像素主角和聲音未改。
+
+| 項目 | 狀態 | 紀錄 |
+| --- | --- | --- |
+| 前後對照 | PASS | Godot 4.7.2 Forward+，同一份本機驗收副本，修改前後各拍 30 張。核對 0°、45°、90° 的相機和頭部變換一致。實看[三視角](../test_output/wizard_portrait_v3/portraits.png)、[眼部](../test_output/wizard_portrait_v3/eyes.png)、[表情](../test_output/wizard_portrait_v3/expressions.png)和[三張臉](../test_output/wizard_portrait_v3/variants.png)。近拍隱藏 HUD 和飄浮粒子。 |
+| 眼線量測 | PASS | 正面待機同一裁切，內外兩側平均高差 2.17 → 0.67 px。眼線至頦底設為 100 時，上眼線中央隆起 4.45 → 1.82。詳見[量法與限制](../tools/tide_mage/FACE_GUIDE.md)。 |
+| 角色回歸 | PASS | wizard_test、wizard_polish_test、wizard_hair_motion_test、wizard_steps_test、wizard_ground_test、wizard_contacts_test、wizard_glove_test、wizard_trail_test、face_range 共九項。五套翻滾各 101 點。腳底陰影測試採 headless，只驗位置與淡出。 |
+| 像素角色回歸 | PASS | player_animation_test 93、character_layers_test 2721、wardrobe_test 56、element_orbit_test 21。驗收副本與本機 tools/tide_mage 的 67 份程式和著色器雜湊一致。 |
+| 森林實景及光照 | PASS | tools/capture.sh 搭配 wizard_game.gd，實看[白天](../test_output/wizard_portrait_v3/day.png)、[夜間](../test_output/wizard_portrait_v3/night.png)及[四時段與轉光共 25 張](../test_output/wizard_portrait_v3/lighting/check.png)。側光換邊和夜間臉頸亮度通過。 |
+| 範圍 | NOT RUN | 手機實機、音效試聽、完整遊玩流程與外部模型相似度未驗證。本輪只用專案自己的模型和著色器，未讀寫原神或公開 PMX 原檔。 |
+
+## 森林 3D 試玩，眼線、臉部輪廓和前頸（2026-12-27）
+
+從 [森林試玩](../tools/tide_mage/wizard_windows.cmd) 連按兩次 J，B 切換三張臉。正面待機時眼頭和眼尾同高，外睫毛較短，酒紅虹膜占比提高。蓄力用眉頭和上瞼內側收緊，揮手時笑眼與抬眼分開驅動，驚訝時嘴唇微張。轉到側面能看到下巴與前頸間的弧線，領口上方的露頸縮短。普通遊玩距離主要看得見髮型與服裝，細小表情要近拍才清楚。這輪只改森林 3D 試作與相關工具，未修改正式像素主角或音效。
+
+| 項目 | 狀態 | 紀錄 |
+| --- | --- | --- |
+| 正面、斜側面和側面 | PASS | Godot 4.7.2 Forward+ 本機副本，同角度、同姿勢、同光線，實看[三視角](../test_output/wizard_portrait_v2/portraits.png)、[眼睛](../test_output/wizard_portrait_v2/eyes.png)、[表情](../test_output/wizard_portrait_v2/expressions.png)及[三張臉](../test_output/wizard_portrait_v2/variants.png)。比對近拍關閉飄浮粒子。詳見[量法](../tools/tide_mage/FACE_GUIDE.md)。 |
+| 角色與接地 | PASS | wizard_test、wizard_polish_test、wizard_hair_motion_test、wizard_steps_test、wizard_ground_test、wizard_contacts_test、wizard_glove_test、wizard_trail_test、face_range 共九項。赤翎翻滾 26% 處初測離地 47 mm，修正接地曲線後最大 41 mm。五套各 101 點，沿用原門檻。 |
+| 像素角色回歸 | PASS | player_animation_test 93、character_layers_test 2721、wardrobe_test 56、element_orbit_test 21。 |
+| 森林實景與光照 | PASS | tools/capture.sh 透過 wizard_game.gd 取得並實看[白天](../test_output/wizard_portrait_v2/day.png)、[夜間](../test_output/wizard_portrait_v2/night.png)。[四時段和左右光](../test_output/wizard_portrait_v2/lighting/check.png)重跑 25 張，側光與夜間頸部判定通過，退出無報錯。 |
+| 早期光照檢查退出 | FAIL | 固定時間步進的一次檢查退出時出現資源仍在使用的訊息。另一次開啟詳細輸出時出現 Vulkan 外部圖層載入錯誤。保留兩次紀錄，正常時間步進重跑未重現，原因未驗證。 |
+| 範圍限制 | NOT RUN | 未測手機、聲音及完整遊戲流程，未做官方相似度判定。未接觸 D 槽或公開 PMX 原始檔。 |
+
+## 森林 3D 試玩，臉部與表情校正（2026-12-27）
+
+從 [wizard_windows.cmd](../tools/tide_mage/wizard_windows.cmd) 進森林，連按兩次 J 看正面，B 輪換圓頦、斜收和柔弧。三張臉共用瞳距、眼孔及鼻唇的量法，眼形和下顎各自保留。平常眨眼以上瞼下落為主，在鎮上揮手時下瞼抬起、嘴角展開。蓄力時收眉，送杖時張嘴，跑後吐氣收成小圓口。一般遊玩距離以輪廓為主，表情差異在近拍較清楚。正式像素角色與聲音未改。
+
+| 項目 | 狀態 | 紀錄 |
+| --- | --- | --- |
+| 公開模型量測 | PASS | [六份公開 PMX](../tools/tide_mage/FACE_GUIDE.md) 共整理 176 項，68 項六份皆可量。缺項在[本機表格](../test_output/wizard_face_calibration/measurements.csv)標為未驗證。遊戲不載入參考模型。 |
+| 角色回歸 | PASS | Godot 4.7.2 的獨立本機副本執行 wizard_test、wizard_polish_test（59）、wizard_hair_motion_test、face_range、wizard_steps_test、wizard_ground_test（五套各 101 點）、wizard_contacts_test（9）、wizard_glove_test（312）。已比對修改程式與驗收副本相同。 |
+| 畫面 | PASS | 已看[修改前後](../test_output/wizard_face_calibration/before_after.png)、[12 格近拍](../test_output/wizard_face_calibration/preview.png)及 tools/capture.sh 透過 3D 入口擷取的森林[白天](../test_output/wizard_face_calibration/shot_day_portrait_local.png)和[夜間](../test_output/wizard_face_calibration/shot_night_portrait_local.png)。[10 秒無聲近拍](../test_output/wizard_face_calibration/expression.mp4)固定上半身展示表情，30 fps、300 幀，已抽看 12 幀。 |
+| 客戶端與其他限制 | NOT RUN | D 槽僅唯讀檢查。標準資源未找到可比對的兩人網格或表情，未繞過保護。客戶端與 PMX 的差異、骨骼混合、實機手機效能及聲音未驗證。短片不代表即時幀率。 |
+
+## 步行路口連接與驗收（2026-12-27）
+
+沿村莊東街朝紅旗和花槽走，會在門前看到市集民居，過線後仍能回望村莊。過橋會走完另一半橋板。森林土路逐步混入石板和秋草，寒崖的水槽移到晶窟路邊，開閘後瀑布往右分流。地牢和礦坑共用門拱與窄軌。路口混入兩側的日照、溪水、風或洞響，跨線時不加遮幕、不暫停物理。店屋、客房、傳送門、井梯及機關維持原互動。
+
+- [路口畫面](../src/world/route_vista.gd)把最近一區的建築、植被、水面與燈接到同一台相機前，交換區域時保留步速、橫向位置、視線和搖桿。兩側各約 11 m 混合地表、植被及日照。轉直角或半圈時按住原方向可續走，轉鏡途中門牆只在擋住角色時局部透出。
+- [背景準備](../src/world/world_preparation.gd)也先建新區的法術粒子池和機關批次，跨線立即卸下原區碰撞與戰鬥，隔幀回收佈景。兩區只有一側執行玩法。原區敵人、飛行中的法術和部分粒子可在跨線時消失。若從門檻附近才開始載入，仍可能等候鄰區組裝。詳細走法見[路網](design/world_routes.md)。
+
+| 驗收 | 狀態 | 紀錄 |
+| --- | --- | --- |
+| 路線及連續操控 | PASS | Godot 無畫面實走 21 條雙向路，42 個方向全覆蓋。adventure_route 656、route_continuity 63、river_seasons 267、shortcut_route 2646 項通過。另驗 river_route 無失敗。含偏心過線、轉彎、同指放開／取消／改向與鍵盤續走。 |
+| 玩法與光影回歸 | PASS | style 1925、water_reflection 199、mesh_batch 23、season_weather_lighting 207、world_cycle_integration 35、combat_runtime 103、inn_lodging 112、shop_rooms 107、hud_input 68、run_tests 19。route_ambience 116 項通過，包含兩端混音量與跨尾續播。 |
+| 畫面 | PASS | 逐張看過 42 個步行方向白天圖。另用 tools/capture.sh 拍村口、橋頭、林道、雪門、晶窟與礦坑的晨日昏夜共 24 張。執行 tools/contact_sheet.gd，與原有村莊時段圖及冒險參考比對。總表其他位置沿用既有拍攝。圖在 test_output/seam_light.png、scenery_preview_12、24、36、42。 |
+| 前景錄影 | PASS | 本機 test_output/seamless_checked.mp4。04:32:46.622–04:33:27.014 UTC 中取五段遊戲輸出 605 幀，1,455 筆 Windows 對照皆在前景且沒有可見視窗矩形重疊。無黑幀，已檢視過線前後。錄影用模擬觸控和固定 30 fps，不能用來推算即時效能。 |
+| 真實時間抽測 | PASS | 只代表三段取樣有效。本機 Windows 1600 × 900，市集 44.7 ms、橋面 45.9 ms、森林 54.0 ms 為跨線幀間隔，仍可能短頓。後兩段採 04:56 UTC 重測，共 451 幀、507 筆 Windows 取樣全程聚焦且無視窗矩形相交。詳見 test_output/road_audit.md。 |
+| 排除樣本 | FAIL | 04:12 原始錄影兩次失焦。04:27 兩次試測失焦或與 Windows 記錄衝突。04:34:16.428 起前景 PID 69328 與遊戲相交 1456 × 900，橋面與森林該次測速無效。未判定切焦原因。各次起訖及證據見 test_output/road_audit.md。 |
+| 未驗證 | NOT RUN | 未以實體手機或低階 GPU 量測，未逐條錄製全時段、全季節、全速折返或邊施法邊穿越。未人工逐段聽音或檢查所有桌面取樣間隙。 |
+
+## 旅店二樓與步行過圖（2026-12-26）
+
+村莊東街找紅底月牙牌，進爐火旅店沿右邊木梯上樓。十二級踏板下有連續坡面，能在半途停住、轉身下樓。上層走廊高 2.585 m，與吧檯共用平面座標。只有踩在樓上門毯時才會出現客房互動，二樓施放的霧也落在上層。按 E 或點互動鍵進出，回程站在同一扇門前。三房的床、書桌、地圖、茶具和盥洗架配置見[店屋擺設](design/shop_interiors.md)。
+
+三間客房都能排元素、融合、放法術。水熄爐火時煙、光、柴火聲一起收掉，火能重燃。盥洗盆遇冰結晶，火或水融冰。靜態家具仍擋路，室內禁《降雨》。同一次進店期間，大廳和各房記住爐火、冰盆。走回村莊清空，未新增存檔欄位。
+
+[路網](design/world_routes.md)共 31 區。道路換區時鏡頭往前帶、沿路向收放，店門以角色為中心開合。左桿同指或持續按鍵能跟著彎道往內走，改向或放手就解除。預載仍只有一個鄰區，路口八公尺內停步也會準備。村莊和市集能隔門看見對街的果攤與窗棚，地牢到熔岩礦坑有同款窄軌、銅輪和熱礦石。接近門口時鳥鳴、風聲、溪水或洞響漸變，換區沿用播放器。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 旅店和店屋 | **PASS**　[inn_lodging](../tests/inn_lodging_test.gd) 預設與 `--dev --no-batching` 各 112、tavern 25、shop_rooms 107。實走東街、大廳、樓梯、三房、重訪套房、原路下樓回街。 |
+| 操作與轉場 | **PASS**　[route_continuity](../tests/route_continuity_test.gd) 43、hud_input 68、player_motion 65、player_animation 93、wardrobe 56。測直路、直角、雙北門、轉向、途中放手／取消和 W 鍵回程。首輪放手時漏了觸點起始時間，已補回並重跑。 |
+| 路網與碰撞 | **PASS**　river_route 掃描 31 區共 0 失敗，adventure_route 614、shortcut_route 2642、river_seasons 267、world_cycle_integration 35。 |
+| 法術與戰鬥 | **PASS**　run_tests 19、combat_input 78、combat_runtime 103、physical_runtime 61。 |
+| 畫面與聲音 | **PASS**　style 1923、mesh_batch 23、water_reflection 199、season_weather_lighting 207、season_ambience 37、[route_ambience](../tests/route_ambience_test.gd) 116，含 21 組步行分界和對面落點的雙向晴天音量。 |
+| 桌面實拍 | **PASS**　Godot 4.7.2 Forward+，1600×900。用 `tools/capture.sh` 拍大廳、三房、村莊、市集、森林、地牢、礦坑四時段，另拍各路口日／昏。已看 PNG、門牌 HUD、31 區四時段總表及過場連續畫格，試聽爐火、水、冰、戶外與洞口。工作目錄 `test_output/` 留有 `inn_tour.mp4`、`route_walk.mp4`、`lodging_preview.png`、`connections_preview.png`。影片用腳本送入遊戲操作，三條道路示範間另作淡接。 |
+| 未驗項目 | **NOT RUN**　手機實機觸控、裝置載入時間、長時間發熱與匯出包。錄影固定 30 FPS，不能推算實機幀率。 |
+
+## 森林 3D 角色的髮束質感與臉部光影（2026-12-27）
+
+只調整 `tools/tide_mage/` 的森林原創 3D 角色及驗收工具。短髮每個截面以頂點 RG 記錄朝髮根的切線，保留 BA 控制擺動。髮根合成大塊暗面，轉身時鬢角、瀏海和後髮各自接光。臉頰的明暗分界順著顴骨轉向鼻側。額前接觸影和方向光投影分開處理，眼神光保留，月色下的頸部接續頦下暗面。HD2D、場景光源、物理和音效未改動。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 受光與近拍 | **PASS**　Godot 4.7.2 Forward+，用 [wizard_capture.gd](../tools/tide_mage/wizard_capture.gd) 的 `--tag=wizard_light` 拍[1600×900](../test_output/luster_final.png)及[1920×1080](../test_output/luster_fhd.png)各 25 張。已看[正面、斜側和後髮](../test_output/luster_final_proof.png)及[日昏夜對照](../test_output/luster_final_times.png)。首輪量測混用畫布與輸出像素，換算後重跑兩種解析度均通過。 |
+| 明暗變化 | **PASS**　1600×900 固定正面相對側光 +80° 轉至 −80° 時，畫面左／右頰取樣平均亮度從 198.9／225.6 換到 226.3／197.0，鬢髮從 42.2／40.3 換到 61.9／25.9。夜間頸部 140.0，兩頰 142.6／146.7。數值是 PNG 亮度，範圍 0 至 255。 |
+| 探索與動作 | **PASS**　以 3D 入口執行 `tools/capture.sh --scene=forest --pos=21.1,-1.8 --nohud --shots=morning,day,dusk,night`，影武者另加 `--physical`。已看[兩職業四時段](../test_output/luster_forest.png)和[轉頭連續抽幀](../test_output/luster_turn_check.jpg)，[約 15 秒的無聲影片](../test_output/luster_turn.mp4)完整解碼。探索距離以髮色和輪廓為主，連按兩次 J 看近拍。 |
+| 角色與光照回歸 | **PASS**　新增髮束切線量化與寬度檢查。森林整合、臉型、髮束動態、衣料表情 59、步法、五套造型各 101 點翻滾接地通過。純邏輯 19、季節光照 207、自然光 24、風格 1,923、像素角色動畫 93、分層 2,721、換裝 56、元素環繞 21 全數通過。 |
+| 森林整景效能 | **FAIL**　晨／日／昏／夜繪製呼叫巫師 1,635／1,630／1,945／1,934，影武者 1,539／1,535／1,841／1,833，仍高於 800 的目標。這是整景計數，無法由此推算角色材質的 GPU 成本。 |
+| 限制與未測 | **NOT RUN**　手機實機、Mobile 算繪、長時間操作及聲音試聽。瀏海依髮緣深度近似投影，髮流以靜態束線為準，劇烈擺動時高光與髮尖可能有微小偏差。影片以腳本固定 30 FPS，無法代表遊戲幀率。 |
+
+## 森林 3D 角色的短髮、臉型和視線（2026-12-27）
+
+沿用專案的[臉型量法](../tools/tide_mage/FACE_GUIDE.md)和原創 3D 模型。圓頦的臉頰到下巴過渡更寬，眉間多一層短瀏海，耳後與後頸的碎髮收進主束。前額陰影取自建模時的髮緣高度和深度，隨瀏海擺動近似偏移。眼尾和眉尖收細，酒紅虹膜下緣留一小段暖反光。抬手時視線先落到握點，頸部稍後跟上，兩眼在出手前看回前方。HD2D、操作、命中判定及聲音未改。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 固定鏡位 | **PASS**　看過[正面與後腦](../test_output/headstudy_final_compare.png)、[左右側面](../test_output/headstudy_final_sides.png)和[日夜 20 張近拍](../test_output/headstudy_final.png)。紫菱、赤翎、月牙夜行都能看清眉眼，側面可見收短的鬢角。 |
+| 眼神與動作 | **PASS**　已看[八種眼神](../test_output/gaze_study.png)和[轉頭、取物、施法抽幀](../test_output/portrait_gaze_check.jpg)，並解碼[15 秒無聲影片](../test_output/portrait_gaze.mp4)。用腳本控制近拍，取物段把手臂與視線放慢至四分之一速，方便看先後順序。正常操作施法會離開近拍。 |
+| 回歸 | **PASS**　Godot 4.7.2 森林整合、臉型比例、髮束動態、步法、五套各 101 點翻滾接地、衣料與表情 59 項通過。新增待機視線停留、抬手高低、快速放手、施法轉頭補償和髮緣投影重設檢查。純邏輯 19、季節光照 207、風格 1,923 亦通過。 |
+| 遊戲距離 | **PASS**　用 3D 入口跑 `tools/capture.sh --scene=forest --pos=21.1,-1.8 --nohud --shots=day,night`，影武者另加 `--physical`。已檢視[日夜實拍](../test_output/headstudy_explore.png)。探索視角主要看到髮型與頭部朝向，連按兩次 J 可檢視眼瞼和瞳孔。 |
+| 既有效能目標 | **FAIL**　森林整景繪製呼叫巫師日夜 1,639／1,938、影武者 1,545／1,834，仍超出 800 目標。 |
+| 未驗收 | **NOT RUN**　手機實機、長時間鍵鼠操作與聲音試聽。 |
+
+## 森林 3D 角色的鼻唇側影與張口動作（2026-12-27）
+
+只動 `tools/tide_mage/` 的 3D 試作與文件。保留眼型、髮型與正面五官配置。圓頦的鼻尖稍微提高並轉圓，減淡鼻底橫影。人中接上唇的折角較小，下唇到下巴沿短弧收回。出手和換氣時，上唇微抬、下巴往下後方退，轉到側面也看得到嘴型。三種臉型各自取唇縫深度，口內色彩用著色器投影，沒有獨立口腔模型。HD2D、戰鬥判定與音效未動。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 近拍 | **PASS**　看過[同角度調整前後](../test_output/profile_end_compare.png)、[日夜與左右轉頭](../test_output/profile_proof.png)及[三種臉型施法](../test_output/profile_b_end.png)。另以 49° 到 98° 的[張口分解](../test_output/profile_cast_sweep.png)檢查口腔與外框相接處。極近拍仍可見少量像素鋸齒。 |
+| 動作 | **PASS**　Godot 固定 30 FPS，已看[腳本近拍的連續抽幀](../test_output/profile_arc_check.jpg)並解碼[12 秒無聲影片](../test_output/profile_arc.mp4)。轉頭後接施法姿勢，再換到夜間兜帽。正常操作時施法會離開臉部近拍。 |
+| 回歸 | **PASS**　Godot 4.7.2 森林整合新增鼻尖高度與上下弧度、面部與描邊開合、切換臉型時的唇縫位置檢查。衣料與表情 49 項、臉型比例、髮尾動態、五套各 101 點翻滾接地、步法及風格測試 1,923 項通過。量法見[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。 |
+| 遊戲距離 | **PASS**　3D 入口執行 `tools/capture.sh --scene=forest --pos=21.1,-1.8 --nohud --shots=day,night`，影武者加 `--physical`，已檢視[兩職業森林日夜](../test_output/profile_explore.png)。探索鏡頭只能分辨頭部轉向，連按兩次 J，再按兩次同方向鍵可看正側面。 |
+| 既有效能目標 | **FAIL**　森林整景繪製呼叫巫師日夜 1,633／1,933、影武者 1,546／1,831，仍超出 800 目標。這是整個場景的繪製次數。 |
+| 未驗收 | **NOT RUN**　手機實機、長時間鍵鼠操作與音效試聽。 |
+
+## 森林 3D 角色的眼神、表情與遊戲鏡頭（2026-12-27）
+
+只調整 `tools/tide_mage/` 森林 3D 模型。保留黑短髮和紅瞳，修圓下顎末端，整理瀏海，減淡額頭斜影、鼻樑亮線和下唇暗帶。眼瞼會蓋住上方虹膜，側面仍看得到窄窄的紅瞳。巫師待機時眼睛先看向一側，接著頭稍微跟上，嘴角帶一點笑。影武者的表情較收斂。蓄力時收起笑意，出手時張口。高角度探索鏡頭下，面向玩家會稍微抬頭，轉身和動作時減弱。HD2D 與音效未修改。
+
+| 項目 | 驗收 |
+| --- | --- |
+| 臉部與動作 | **PASS**　已看[同角度調整前後](../test_output/visage_final_compare.png)、[日夜、眨眼、施法與換裝](../test_output/visage_final.png)、[鏡頭距離與其他臉型](../test_output/visage_final_views.png)。[12 秒無聲示範](../test_output/visage_motion.mp4)以 Godot 腳本控制模型姿勢與鏡頭，已檢視[連續抽幀](../test_output/visage_motion_check.jpg)並完整解碼。畫面含同期的眼窩及斜側投影修正。 |
+| 森林日夜 | **PASS**　用 3D 入口包裝執行 `tools/capture.sh --scene=forest --pos=21.1,-1.8 --nohud --shots=day,night`，影武者加 `--physical`。已看巫師[白天](../test_output/shot_day_visage_daylight.png)及[夜間](../test_output/shot_night_visage_daylight.png)、影武者[白天](../test_output/shot_day_visage_shadow.png)及[夜間](../test_output/shot_night_visage_shadow.png)。探索時看得出臉的朝向，細微嘴型要連按兩次 J 近看。 |
+| 自動檢查 | **PASS**　Godot 4.7.2 森林整合、衣料與表情 49 項、髮尾動態、三種基礎臉型比例、五套造型各 101 點翻滾接地、步法與斜坡。風格測試 1,923 項通過。 |
+| 森林整景繪製呼叫 | **FAIL**　巫師日夜 1,639／1,941，影武者 1,535／1,829，仍高於 800 目標。數字涵蓋整個場景，不能用來推算幀率。 |
+| 待驗收 | **NOT RUN**　真人長時間操作、手機實機效能與聲音試聽。 |
+
+## 森林 3D 角色的動作、握持與接地細節（2026-12-26）
+
+本輪程式只在 `tools/tide_mage/`。從[巫師](../tools/tide_mage/wizard_windows.cmd)或[影武者](../tools/tide_mage/shadow_windows.cmd)進入，按 J 看全身。兩個職業沿用原有傷害、命中、閃避時間、投擲判定與消耗。切回 P 時還原原有斬擊圖層，隱藏鞋底陰影，清掉持物與鏡頭下沉。下節保留調整前的紀錄。
+
+慢走時鞋跟先著地，腳掌承重後用前掌蹬離。急停時讓支撐腳留在地上，轉身先移視線，普攻由腰帶動肩膀，第二刀反向。肩滾把全長短刀收向前臂外側，起身再屈膝。巫師往前送杖時岩石才變大。影武者拿出道具先瞄一眼掌心，托鼠、扣瓶頸、扶手裡劍外緣和捏鏢各有手勢。放手前手腕帶著物件向前走，刀光跟隨刀刃實際掃過的範圍。
+
+臉部眨眼的間隔有變化，跑停後呼吸逐漸平復。髮束、帽冠、衣襬和飾帶回穩的時間各不同。袖口和帽簷底部較暗，皮革有寬而淡的反光，金屬亮線較集中。實錄可聽到鳥鳴之間的腳步、發條鼠的金屬聲、揮刀破風及肩滾後一次較低的落腳聲。木橋和雨天用原腳步聲調整音高與音量。操作和測試指令見[試玩說明](../tools/tide_mage/README.md)。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 走跑與整合 | **PASS**　Godot 4.7.2 的 wizard_steps、wizard_test 森林整合。30、60、120 Hz 急停時前 0.11 秒的支撐腳前掌最大位移各顯示 0.00 mm。旅店的連續坡面測得前掌與鞋跟最大誤差 0.01 mm。測過往前投瓶時先跟掌、再離手、只扣一次，以及按 P 還原。 |
+| 肩滾與持物 | **PASS**　wizard_ground 平地五套衣裝各 101 個姿勢，身體與衣物最低點介於地面下 5.0 mm 與地面上 45.8 mm，兩把短刀最低均離地 5.8 mm。不含描邊、著色器髮尾及收起的法杖。wizard_glove 312 項，六件物品握緊時拇指及食指採樣點離表面均在 1.5 mm 內。wizard_trail 86 項。 |
+| 細部動態 | **PASS**　wizard_hair_motion、wizard_polish 42 項及 wizard_contacts 無畫面 9 項、Vulkan 實窗 12 項。鞋底在平地與架高 9 cm 的模擬橋板有陰影，低 40 cm 的表面無殘影。髮衣採分區彈簧及肩、頸、腿的近似避讓，護腕用圓柱檢查。 |
+| 回歸 | **PASS**　player_motion 65、player_animation 93、weapon_motion 37、field_gadgets 34、physical_runtime 61、combat_input 78、style 1923。 |
+| 畫面與聲音 | **PASS**　以 wizard_game.gd 啟動 tools/capture.sh，實看[兩職業森林日夜](../test_output/polished_scenes.png)、[動作時序對照](../test_output/polished_compare.png)、[握持](../test_output/polished_item.png)與[肩滾](../test_output/polished_roll.png)。[有聲實錄](../test_output/polished_motion.mp4)為固定 60 FPS、約 14 秒的腳本操作，僅錄影時移除敵人及隱藏 HUD。[半速對照](../test_output/polished_side_by_side.mp4)左舊右新，無聲。 |
+| 森林繪製成本 | **FAIL**　1600×900、無 HUD、同座標，影武者白天 1545 次、夜間 1831 次，巫師白天 1640 次、夜間 1938 次，超出專案原有 800 次目標。未更動共用地圖與渲染設定。 |
+| 真人與裝置 | **NOT RUN**　長時間真人鍵鼠操作、手機實機與持續幀率。固定幀率錄影不代表即時效能。 |
+
+## 森林 3D 模式的步伐、肩滾與持物（2026-12-26）
+
+從 [3D 影武者](../tools/tide_mage/shadow_windows.cmd) 或 [3D 巫師](../tools/tide_mage/wizard_windows.cmd) 進入，按 J 看全身。這輪只在森林試玩模型啟用新動作。一般開局與按 P 切回像素角色時，保留原本的起停、武器圖層、腳步聲和投擲。切換前已經出手的道具與翻滾會走完原軌跡。操作與測試指令見[試玩說明](../tools/tide_mage/README.md)。
+
+按 Ctrl 配合 WASD 慢走，放開 Ctrl 加速。轉向時先轉頭再換腳，停下時重心回收。冰面放手會滑行，貼牆時不會原地踏步。巫師提杖、送杖後杖頭才回穩。影武者按 Shift 收刀、蹬地、斜過肩、屈膝再站起。K 是兩職業共用的動作預覽，沒有額外閃避。實戰翻滾維持 2.5 m、0.30 秒、前 0.15 秒閃避及 1.1 秒冷卻。
+
+按住 Q 可以看到左手托著金色發條鼠、右手仍有短刀。發條鼠、煙幕瓶、手裡劍和三色鏢各有立體網格，放開後同一件模型從手上移到場中。發條鼠落地彈一次後停穩，煙幕瓶翻轉後在落點散開。實錄聽得到鳥鳴間的左右腳步、鼠落地的金屬聲、出刀的破風聲和煙幕爆開聲。腳步跟著鞋底承重，敵人警戒仍依移動距離計算。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 走跑、轉身、碰撞 | **PASS**　Godot 4.7.2 的 player_motion 65 項與 wizard_steps 通過。30、60、120 Hz 的直線肩滾都停在 2.5000 m。0.95 m/s 前進、後退、側移慢走時，取樣期間沒有雙腳同時離地超過 1.2 cm。旅店實際樓梯碰撞體上測試上下坡及四向站姿，鞋跟與前掌貼合連續坡面。木板踏階是外觀，沒有逐階鎖定。 |
+| 握點、投擲與翻滾 | **PASS**　weapon_motion 37 項、field_gadgets 34 項、wizard_test 森林整合通過。wizard_ground 以 0.9 倍模型在平地量五套衣裝，每套 101 個姿勢，最低頂點介於地面下 5.6 mm 和上方 39.0 mm。未計入描邊、著色器髮尾和收起的武器。 |
+| 回歸 | **PASS**　physical_combat 81、physical_runtime 61、stealth_runtime 155、player_animation 93、mage_audio 66、inn_lodging 112、style 1923。另驗過 character_layers 2721、wardrobe 56、combat_input 78。 |
+| 實窗、動作與聲音 | **PASS**　以 wizard_game.gd 啟動 tools/capture.sh，檢視[森林兩職業日夜](../test_output/kinetic_scenes.png)。另檢視[持物近拍](../test_output/kinetic_item.png)、[肩滾分解](../test_output/kinetic_roll.png)及[約 14 秒有聲實錄](../test_output/kinetic_motion.mp4)。影片由開發模式腳本輸入，為便於看動作，隱藏 HUD 並移除這次錄影的敵人。 |
+| 森林繪製成本 | **FAIL**　1600×900 無 HUD，影武者日夜各 1541、1828 次繪製呼叫，巫師各 1635、1935 次，仍超出早期 800 次目標。這些數字不能換算成實際幀率。 |
+| 真人與裝置 | **NOT RUN**　長時間鍵鼠及觸控操作、手機實機、GPU 持續幀率。 |
+
+## 六間店屋的擺設、工序與日照（2026-12-26）
+
+沿用既有城鎮建築和元素互動。進門先看原料放在哪裡，再沿工具找到可施法的工作檯。參照《曠野之息》的職人陳列、《黑暗靈魂》的石造空間和《歧路旅人 II》的室內層次，來源及房間逐項說明見[實機參考與擺設對照](design/shop_interiors.md)。所有物件以專案原有的體素規格組裝。
+
+烘焙坊把乾料和柴火分開，窯頂有排煙口。藥劑屋把研磨桌、藥鍋和冷凝裝瓶分區。裁縫坊用紡輪和打緯桿帶出樣衣變化。染布坊沿水渠安裝同軸水輪、泵管與沖洗架，濕區鋪排水踏板。旅店的酒桶收在樓梯下，吧檯後留 1.05 m 走道。鐘塔望遠鏡朝北面高窗，窗櫺避開鏡軸。遊戲鏡頭和既有施法規則保持不變。當時屋外巷子、鄰屋與旅店二樓仍是剖面布景。二樓已在後續更新開放。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 顯示與操作 | **PASS**　Godot 4.7.2 執行 style 1785、mesh_batch 23、run_tests 19、adventure_route 614、hud_input 68、water_reflection 190、season_weather_lighting 207。shop_rooms 預設與關閉合批各 107、tavern 25、wardrobe 56。 |
+| 工作區動線 | **PASS**　[river_route](../tests/river_route_test.gd) 掃描 28 區，含 17 個店內站位，0 失敗。第一輪有三個點沒有留出角色半徑，改到裁剪桌、蒸餾檯及星圖桌的操作面後重跑。最後一段也要通過角色碰撞測試。 |
+| 實窗 | **PASS**　以 `tools/capture.sh` 重拍六店四時段 24 張，重建並檢視全區總表，其餘地圖沿用既有截圖。看過[同鏡位前後對照](../test_output/rooms_before_after.png)、[四時段](../test_output/rooms_cycle.png)、[施法連拍](../test_output/rooms_spell_reel.png)與[壁爐明滅](../test_output/rooms_hearth.png)。白天天窗投影穿過工作區，夜間窗光落在地面。旅店水扇需靠近爐前，從門內出生點施放超出射程。 |
+| 遊戲錄音 | **PASS**　沿用原有聲音，重錄試聽六間。染坊水車和水流聲在施法間隙持續，冰有脆響，爐火重燃有低沉爆音。route_ambience 以藍圖的即時指令通過 77 項。用固定幀加速跑音檔跨尾測試會失敗。 |
+| 桌面繪製 | **PASS**　1600×900、無 HUD、六間店四時段靜置每幀 84–413 次繪製呼叫。 |
+| 既有戶外成本 | **FAIL**　村莊超過早期每幀 800 次的紀錄仍待處理，這輪未調整戶外。 |
+| 手機、GPU 幀時間與真人手感 | **NOT RUN**　觸控以桌面事件測試。 |
+
+## 五間店屋開放施法（2026-12-26）
+
+六間店都能在紅金菱紋踏墊按 E 或點互動鍵進出，從室內南門回到原門外。村莊北街由西往東是烘焙坊、裁縫坊、藥劑屋。染布坊在風染水巷水車東岸，星象室走鐘塔東側門，正面吊籠仍通往地下城。該階段共 28 區，每個職業各能到 27 區。後續加入客房，見[目前路網](design/world_routes.md)。
+
+| 朝店內物件施法 | 火 | 水 | 冰 | 雷 |
+| --- | --- | --- | --- | --- |
+| 石窯烘焙坊的磚窯 | 爐膛亮起，麵包冒熱氣 | 熄火，還原麵糰 | — | — |
+| 月梭裁縫坊的織機 | 火紋紅裙 | 還原紫色月紋 | 雪花與毛領 | 閃電紋與金肩飾 |
+| 坩堝藥劑屋的藥鍋 | 沸騰 | 開粉花 | 結出晶簇 | 還原紫藥水 |
+| 水車染布坊的染缸 | 染成紅色火紋 | 洗回白底菱紋 | 靛藍雪花 | 金色閃電 |
+| 鐘塔星象室的星象儀 | 還原金色慢轉 | 藍色逆轉 | 結冰停轉 | 紫光加速 |
+
+旅店與五間新店共用 [shop_room.gd](../src/world/shop_room.gd)。進門保留元素，可融合光照亮角落，靜態家具擋彈且不會碎，室內《降雨》受阻不扣冷卻。五組 [ShopStation](../src/world/shop_station.gd) 按法術主元素回應，主元素不支援時依配方取第一個支援的元素。每次命中最多切換一次。離店重進還原布景，不影響背包或世界時間。織機連動展示台樣衣，玩家換裝仍要在店內右側銅鏡前確認。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 五店往返與施法 | **PASS**　Godot 4.7.2 執行 [shop_rooms_test](../tests/shop_rooms_test.gd)，預設與 `-- --dev --no-batching` 各 107 項。含鍵盤與模擬觸控往返、18 種工作台反應、冬季、禁雨、餘光與家具碰撞。旅店 25、試衣 56、職業選單 159、戰鬥 103、HUD 輸入 68。 |
+| 場景與路網 | **PASS**　river_route 掃描 28 區共 0 失敗。style 1779、water_reflection 190、adventure_route 614、shortcut_route 2450、route_ambience 77、river_seasons 267、world_cycle_integration 35、mesh_batch 23。 |
+| 桌面畫面與聲音 | **PASS**　以 `tools/capture.sh` 重拍六間店和村莊、水巷、廣場四時段共 36 張，逐區檢視並重建全區總覽。另檢視進店提示、銅鏡、施法與外觀變化。五段遊戲錄音已試聽，可辨冰晶脆響、雷擊爆音和染坊水車、渠水聲。本機 `test_output/shops_highlights.png`、`shops_changes.png`、`shops_entrances.png`、`shops_four.png`、`shop_*.wav`。 |
+| 新室內繪製成本 | **PASS**　五間新店無 HUD 靜置每幀 63–370 次繪製呼叫。 |
+| 室外既有目標 | **FAIL**　村莊黃昏、夜間分別為 1070、1059 次，超過早期 800 次目標。水巷戶外晾布的白菱紋偶爾隨風擺被布面遮住，室內展示布已避開此問題。 |
+| 手機實機、GPU 幀時間與真人手感 | **NOT RUN**　桌面模擬觸控僅涵蓋按鍵事件。 |
+
+## 爐火旅店與三處冒險地景（2026-12-26）
+
+這輪先開放村莊東街一間店屋。露天酒桌對面的綠屋門口有紅金菱紋踏墊，靠近按 E 或點「爐火旅店」。從南面同款踏墊可回到原門外。上層客房只作布景，原有試衣入口、職業、戰鬥 HUD 與多人玩法沒有擴充。鏡距維持 30 m，室內限制跟隨範圍。共 23 區，詳見[路網](design/world_routes.md)與[室內規則](design/rules.md)。
+
+- **旅店**　斜窗光落在木地板上，壁爐火光映到柴堆和長桌。朝西北壁爐噴水會冒白煙，暖光消失，桌燭與門燈仍亮。用火點回來，或將火＋奧術主動融合成光，射向牆角，可看見約 6 秒的餘光。桌子會攔下土彈。進屋保留佇列，室內禁放《降雨》，出門可接著施放。爐火跟場景重建，不寫入存檔。
+- **森林河谷**　從回村傳送門後方沿土徑北行，水面有隨波閃動的光斑，沿岸的木柵、蒲草與花叢一路接到瀑布。**雪原**　從營火往東看，積雪橋塔、繩欄和冰簷標出跨谷路線。**地下城**　沿中央石橋過水渠，可看見閘口落水、飛沫、斷柱和三座能踩過的銅輪。十座高火盆共用壁爐的水火反應。
+
+| 進度 | 驗收 |
+| --- | --- |
+| 旅店與火盆 | **PASS**　Godot 4.7.2 的 [tavern_test](../tests/tavern_test.gd) 預設與 `-- --dev --no-batching` 各 25 項。含 E 進屋、模擬觸控出屋、靜態桌椅、禁雨不扣冷卻、餘光回收及混招同一次命中只觸發一次。 |
+| 場景與通路 | **PASS**　style 1544、mesh_batch 23、water_reflection 171、adventure_route 614、shortcut_route 2130、river_route 全區 0 失敗（旅店 284 個可達樣本）、river_seasons 267、world_cycle_integration 35、season_weather_lighting 207。森林新徑另驗四季碰撞與雙向通行。 |
+| 施法與操作 | **PASS**　combat_runtime 103、combat_input 78、hud_input 68、spell_fx 243、fusion_fx 106、encounter 63、mage_audio 66、route_ambience 76、season_ambience 37。 |
+| 桌面實窗 | **PASS**　用 `tools/capture.sh` 重拍村莊、森林、雪原、地下城與旅店晨日昏夜，並看過 [四時段](../test_output/inn_four.png)、[四景](../test_output/inn_highlights.png)、[門口與通路](../test_output/inn_routes.png) 和 [23 區總表](../test_output/contact_sheet.png)。總表其餘區域沿用既有截圖或補缺。森林、雪原、地下城近景依序用 `--pos=-1.68,-15.72`、`--pos=0.2,1.5`、`--pos=0,5.25`。 |
+| 施法聲畫 | **PASS**　實窗用法師依次施放水、火與融合光，檢視[連續畫面](../test_output/inn_spells.png)與試聽[遊戲錄音](../test_output/inn_magic.wav)。水花後是短促嘶聲，重燃時低沉爆響，融合光有上揚的清脆鳴音。沿用既有音效。所有驗收媒體只留本機。 |
+| 繪製成本 | **FAIL**　對照早期每幀 800 次繪製呼叫的目標，1600×900 無 HUD 地下城橋頭四時段約 1371–1388 次，旅店 115 次。保留火盆陰影與水面倒影。此數字無法推算手機幀率。 |
+| 三處地景環境音 | **PASS**　沿用現有音檔，用實際混音器依座標取樣，已試聽[約 32 秒的分區錄音](../test_output/inn_sound_walk.wav)。0–8 秒森林鳥鳴與溪瀑，8–18 秒雪橋風聲漸強、離橋淡出，18 秒起地下城水流，接近閘口時疊上較低沉的落水聲。錄音略過區間路程。 |
+| 待實測 | **NOT RUN**　手機裝置、GPU 幀時間與玩家手感。 |
+
+既有文件落差仍待處理。藍圖第 3 節記載水面使用局部探針，現有 [WaterReflection](../src/world/water_reflection.gd) 使用鏡像 SubViewport。本輪沿用現有倒影流程，僅在森林調整水面日照閃光。
 
 ## 森林 3D 試作 · 2026-12-27 眼窩深度微調
 
@@ -211,7 +515,256 @@ J 切換鏡位，近拍按左右鍵各轉 45 度。B 切換斜收、柔弧和圓
 
 ## 先前進度
 
-最後更新　2026-12-24　`feat/soft-spell-fx` 併入 main，玩家著火改用和怪物相同的柔邊火焰。法術特效現況：火、雷、土、奧術、生命與八種融合元素（蒸汽、霧、木、電漿、水晶、金屬、光、魔晶）是寫實柔邊；冰只有起手與冰錐是柔邊；水整套與冰的命中依 Harvey 的選擇留在像素版；毒、熔岩、超導、磁力判定為保留，仍是像素版。簡報列的招式到此全部做完；八種融合元素 Harvey 看過對照圖與動態預覽後決定全部保留。四種怪物已全部改成像素紙片，舊的 3D 怪物檔案待 Harvey 確認後刪除。森林魔物第二稿已完成，兩版均保留待 Harvey 看稿。12 種主動融合特效已接入正式遊戲。上一輪獨立試作保留在 `tools/vfx_lab/`。日夜、季節與天氣進度見下節。
+最後更新　2026-12-28　3D 小法師只留三渲二新臉（`tools/anime_mage/`），身高統一成 1.45 公尺，見本頁第一節。原版臉、側臉版（`tools/tide_profile/`）和 `face_shapes.gd`、`face_styles.gd`、`wizard_hair.*`、`fringe_shadow.gd` 已移除，下面更早的紀錄提到它們時只作歷史參考，指令已不能執行。2026-12-25　新增怪物美術外包工具並修正岩衛原型；另外做了主角與四種怪物的全 3D 試作（`tools/lab_3d/`），Harvey 看過對照圖後決定維持 HD-2D，試作不再往下做，正式遊戲沒有改。下一步是 Harvey 拿提示詞請 Gemini 或 GPT 畫怪物，畫好再轉回圖集。以上都還沒提交。2026-12-24　`feat/soft-spell-fx` 併入 main，玩家著火改用和怪物相同的柔邊火焰。法術特效現況：火、雷、土、奧術、生命與八種融合元素（蒸汽、霧、木、電漿、水晶、金屬、光、魔晶）是寫實柔邊；冰只有起手與冰錐是柔邊；水整套與冰的命中依 Harvey 的選擇留在像素版；毒、熔岩、超導、磁力判定為保留，仍是像素版。簡報列的招式到此全部做完；八種融合元素 Harvey 看過對照圖與動態預覽後決定全部保留。四種怪物已全部改成像素紙片，舊的 3D 怪物檔案已刪除。森林魔物第二稿已完成，兩版均保留待 Harvey 看稿。12 種主動融合特效已接入正式遊戲。上一輪獨立試作保留在 `tools/vfx_lab/`。日夜、季節與天氣進度見下節。
+
+## 星潮小法師 · 側臉版（2026-12-26，已於 2026-12-28 移除）
+
+Harvey 要求優化 3D 臉型的側面，當時在 `tools/tide_profile/` 另做一版：從正側面看得到整隻眼睛、臉頰和下顎線，馬尾露出耳朵。兩天後整個人物改成三渲二，側臉的要求由新版接手，這一版依 Harvey 指示刪除。舊圖留在本機 [短髮](../test_output/tide_profile_bob.png)、[馬尾](../test_output/tide_profile_pony.png)、[長髮](../test_output/tide_profile_long.png)，程式在第一節寫的備份檔裡。
+
+## 森林試衣間 · 小法師可切換兩種 N7 臉型（2026-12-26，獨立試作）
+
+僅限 `tools/tide_mage/`。森林試玩版預設「柔弧」（夜蘭），可按 `9` 或在「臉型」欄切換「原版」「斜收」（坎蒂絲）「柔弧」。按 `B` 換墨藍短髮，`F` 近拍，右鍵拖曳轉頭。每個試玩角色在進場時準備三張臉，選擇保留到這次試玩結束。換裝、換身形和移動都不重置。轉台和小法師共用同一套曲面生成，嘴線依臉型定位。小法師保有自己的眼睛、膚色、眨眼和表情。頸部從三套衣服拆出，改接胸口並隨臉型切換。短髮鬢角和耳墜往後收，馬尾和長髮仍會遮住部分側臉。正式遊戲與聲音未改。
+
+看本機 [三欄對照](../test_output/astral_face_shapes.png)、[雙側角度](../test_output/astral_face_shapes_angles.png)、[實際試衣間](../test_output/astral_silk_zoom.png)、[左斜收、右柔弧的 12 秒森林影片](../test_output/astral_mage_faces.mp4)。影片無聲，近拍轉頭後拉遠，依時間軸走路、施法、翻滾。操作與重拍方式見[說明](../tools/tide_mage/README.md)。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 初拍與擴充測試 | FAIL | 耳前短髮遮眼且壓到下顎，改走向後移開耳墜。組圖檔名前綴型別推斷失敗，已明定字串再跑。 |
+| `play.gd -- --test` | PASS | 無視窗及實窗檢查通過。實窗驗證鍵盤、箭頭、套裝、近拍、換身形、移動、施法、碰撞、翻滾與臉型保留。 |
+| `face_range.gd`、`face_styles.gd`、`face_shapes.gd` | PASS | 看過 81 組造型、左右轉頭與影片抽幀。斜收下巴較尖，柔弧的顎底較平。重拍兩位轉台人物後，正面與側臉輪廓維持原有外觀。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=trial_shapes` | PASS | 已看 `shot_day_trial_shapes.png`，正式森林橋旁仍為像素小法師。 |
+| 真人操作、手機、完整遊戲回歸、聲音重聽 | NOT RUN | 本次不涉及正式版玩法。 |
+
+## 雙人轉台 · 對齊側面參考後修顎底和前頸（2026-12-26，獨立試作）
+
+P11 → N7。使用本機已有的側面近拍與多視圖，依鼻尖到頦底的高度等比對齊。坎蒂絲從下唇往後斜收，縮短頦尖圓弧。夜蘭延長顎底並把喉前轉折往後移。兩人維持頭部高度，抬高金領和頸環，頸側描邊變細。坎蒂絲可見顎底上斜約 20° → 22°，參考約 23°。金箍擋住原圖的喉部，試作仍多露一段前頸。夜蘭頦底至喉前約 16° → 9°，兩張小圖參考約 9–10°。角度取自截圖，只能估讀。正面眼距與顎寬不變。沒有改正式遊戲和小法師的造型或聲音。
+
+看本機 [原圖／P11／N7](../test_output/astral_jaw_reference.png)、[完整側臉](../test_output/astral_jaw_profiles.png)、[正面](../test_output/astral_jaw_front.png)、[12 秒無聲轉台](../test_output/astral_jaw_orbit.mp4)。來源、量法和重拍指令見[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 中間版 | FAIL | 夜蘭延長顎底後斜側過寬，頸部陰影突入下顎。已收窄顎底內側並補頸部截面。坎蒂絲的舊側面檢查要求頦前凸，與近拍的斜收輪廓衝突，依參考重訂專屬範圍。 |
+| `face_range.gd` | PASS | 保留正面和 30° 斜側限制，補顎底斜度檢查。未套頭部姿勢的模型分別為 19.9°、10.6°。 |
+| `atelier.gd` 截圖、操作與錄影 | PASS | 看過兩人各 19 張與 1600×900、60 fps 影片抽幀。轉側時能辨識下顎與喉部的轉折，夜蘭偏長的斜瀏海依舊遮住另一眼。 |
+| `play.gd -- --test`、`face_styles.gd` | PASS | 移動、碰撞、施法、翻滾、鏡頭與試衣間自動檢查通過。看過小法師 27 種組合。之後只細修夜蘭頸側。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=jaw_n7` | PASS | 已看 `shot_day_jaw_n7.png`，木橋旁仍是像素小法師。 |
+| 真人操作、手機實機、完整遊戲回歸與聲音重聽 | NOT RUN | 轉台僅驗收畫面。 |
+
+## 雙人轉台 · 側臉、下巴與頸部（2026-12-26，獨立試作）
+
+J9 → P11，只改 `tools/tide_mage/` 的坎蒂絲與夜蘭轉台，未套用到正式版或小法師。兩人鼻尖到嘴唇的落差減小，下唇下方保留淺凹，下巴前移後轉圓，顎底向上收至頸部。脖子略延長、收窄，領口上方再放寬。鬢髮和坎蒂絲的金箍往耳側讓開，從 Harvey 截圖的方向能看見近眼及完整下巴。夜蘭反向仍有斜瀏海遮眼。轉台無聲。
+
+本機 `test_output/` 的 `astral_side_comparison.png`、`astral_side_chin.png`、`astral_side_front.png` 左邊是 J9，右邊是 P11。動態見 `astral_side_orbit.mp4`。以眼線到下巴為 100，唇縫至下巴前緣的後退量，坎蒂絲由 15.5 降至 5.2，夜蘭由 9.5 降至 4.9。這是模型量測值，詳見[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 舊側面與中間版 P10 | FAIL | J9 深度範圍保留了後縮的下巴。重訂兩人側面範圍後，逐環檢查又抓到 P10 頦底反折，P11 已修正最底一段曲面。 |
+| `face_range.gd` | PASS | 保留正面與 30° 斜側寬度檢查。兩人正面眼距、顎寬不變，唇頦溝、頦前弧與顎底均通過檢查。 |
+| `atelier.gd -- --snap --eyes --turns`、`--test`、`--film` | PASS | 每人 19 張，已看兩側轉頭與閉眼，另抽看 12 秒 1600×900、60 fps 的雙人影片。頦底、頸部和衣領有清楚間距。 |
+| `play.gd -- --test`、`face_styles.gd` | PASS | 移動、碰撞、點選施法、翻滾、鏡頭與試衣間操作通過。看過小法師 27 種造型與表情。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=side_portraits` | PASS | 已看 `shot_day_side_portraits.png`，日間木橋旁仍為像素小法師。 |
+| 真人操作、手機實機、完整遊戲回歸、聲音重聽 | NOT RUN | 本輪未改聲音。 |
+
+## 雙人轉台 · 坎蒂絲下顎和夜蘭上頰髮束（2026-12-26，獨立試作）
+
+本輪從 W5 調到 J9。坎蒂絲嘴角下方的下顎兩側稍微放寬，再收向頦尖，維持側面鼻唇線。夜蘭沿用 W5 的臉，近眼外側的鬢髮順著顴骨往耳側繞，眼尾前留長短不同的兩縷，斜瀏海下緣另補分束。正式版和小法師造型未改，轉台無聲。
+
+本機 `test_output/astral_cheek_comparison.png`、`astral_cheek_detail.png` 和 `astral_cheek_guides.png` 由左至右是原圖、W5、J9。以眼線到下巴為 100，坎蒂絲往下 80 的臉寬約 66 → 70，夜蘭往下 35 的可見臉寬約 107 → 111，兩處取整後與原圖一致。坎蒂絲更靠近頦尖的位置仍略寬，夜蘭的髮束分界比原圖明顯。測量方法見[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 中途造型和斜側檢查 | FAIL | 夜蘭第一稿鬢髮轉折太硬。坎蒂絲 J8 斜側近頦端寬度 73.53，超出 73.5，後續調整兩側的放寬幅度。 |
+| J9 `face_range.gd` | PASS | 保留原檢查範圍。兩人斜側寬度分別為 73.26 和 65.01，眼距、鼻唇和唇頦深度通過。 |
+| `atelier.gd` 拍圖、操作和影片 | PASS | 看過兩人各 11 張圖與 `astral_cheek_orbit.mp4` 的 12 秒抽幀。轉頭時保留下巴前緣，夜蘭眨眼可見眼瞼閉合，鏡位和切換操作通過。 |
+| `face_styles.gd`、`play.gd -- --test`、`tools/capture.sh --scene=forest --nohud --shots=day --tag=cheek_portraits` | PASS | 27 組試衣間造型與正式森林日景已看，森林仍是像素角色。小法師行走、碰撞、瞄準、換裝、施法和翻滾操作測試通過。 |
+| 真人試玩、手機、完整遊戲回歸、音效重聽 | NOT RUN | 在 Windows 驗證獨立試作及森林日景。 |
+
+## 雙人轉台 · 臉頰與下顎寬度（2026-12-26，獨立試作）
+
+只調整 `tools/tide_mage/` 的坎蒂絲和夜蘭。坎蒂絲兩側鬢髮繞出上頰，在嘴角附近才向內收。夜蘭近眼下方多露出一段臉頰，短髮延至下頰，轉頭時下巴靠耳側的輪廓更窄。兩人保留眼距、唇形與頦前弧度。小法師、正式版和音效維持原樣，影片無聲。
+
+本機 `test_output/astral_width_comparison.png`、`astral_width_guides.png`、`astral_width_profiles.png` 依序為原圖對照、臉寬標線和側面對照，每張由左到右為參考、G11、W5。以眼線到下巴為 100，12 列可見臉寬的平均絕對差，坎蒂絲約 8.5 → 2.1，夜蘭約 7.8 → 1.5。坎蒂絲靠近頦端仍略窄，夜蘭上頰仍有些遮擋。數字包含頭髮遮擋及原圖估讀誤差。詳見[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 中途斜側檢視 | FAIL | 第一稿夜蘭眼尾露出太多，耳側較長的髮束也跟著下降。最後分開調了眼尾與下頰的髮束。 |
+| `face_range.gd` | PASS | 三張臉的既有檢查通過。新增無髮網格轉 30° 的近頦端寬度檢查，坎蒂絲 71.09、夜蘭 65.01。 |
+| `atelier.gd -- --snap --eyes`、`--test`、`--film` | PASS | 看過兩人各 11 張截圖與 `astral_width_orbit.mp4` 的 12 秒轉台抽幀。眼皮能完整閉合，側臉唇線和下巴前緣保留。換人、鏡位、拖曳及滾輪測試通過。 |
+| `face_styles.gd`、`play.gd -- --test`、`tools/capture.sh --scene=forest --nohud --shots=day --tag=width_portraits` | PASS | 已看 27 組試衣間造型與正式版森林截圖。小法師換裝、走路、瞄準、碰撞、施法和翻滾測試通過，森林仍是像素角色。 |
+| 真人操作、手機、全遊戲回歸、音效重聽 | NOT RUN | 本輪在 Windows 驗證轉台及相關試作。 |
+
+## 雙人轉台 · 唇形、下巴與髮流（2026-12-26，獨立試作）
+
+兩個定姿模型在 `tools/tide_mage/`。後續沿用更新後的[臉型基準](../tools/tide_mage/FACE_GUIDE.md)。坎蒂絲的上唇到唇縫先向後收，下唇微前突，消除正面橫過嘴角的暗帶。夜蘭的頦前段較直，底部短弧收平，髮頂降低並縮窄，耳側留出耳鉤位置。兩人另做沿髮束的分線和成片高光，調整眉眼、髮冠、髮箍和頸飾。兩人保留各自的側面曲線與眼神。正式遊戲未接入，聲音未改，轉台影片無聲。
+
+本機對照見 `test_output/astral_curve_comparison.png`、`astral_curve_profiles.png`、`astral_curve_costumes.png` 及 `astral_curve_orbit.mp4`。前兩張各由左到右是參考、F9、G11。以 850×1000 側臉近拍估算，鼻尖至下巴前緣的平均水平差，坎蒂絲約 6.0 → 1.0 px，夜蘭約 3.0 → 0.7 px。只代表該視角的輪廓。夜蘭參考解析度低，眼角遮擋、金屬反光、毛領和姿勢仍有差異。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 中途曲面與髮型檢查 | FAIL | 坎蒂絲唇至頦落差曾達 16.18，超過 16。縮髮冠時側面曾露出頭皮，夜蘭鬢髮也曾遮到耳垂。均已調整。 |
+| `face_range.gd` 最終檢查 | PASS | 三張臉的共同範圍通過。坎蒂絲唇至頦落差 15.53，上下唇相對唇縫 10.36、0.48，夜蘭頦前深度差 0.81。 |
+| `atelier.gd` 的 `--snap --eyes`、`--test`、`--film` | PASS | 每人各 11 張，已看正面、側面、斜側、眨眼、全身和 12 秒轉台抽幀。換人、拖曳、鏡位和滾輪正常。 |
+| `face_styles.gd`、`play.gd -- --test`、`tools/capture.sh --scene=forest --nohud --shots=day --tag=curve_portraits` | PASS | 檢視 27 組試衣間造型與正式版森林截圖。小法師試玩通過移動、換裝、追蹤、碰撞、施法和翻滾，正式版仍用像素角色。 |
+| 真人操作、手機、完整遊戲回歸、音效重聽 | NOT RUN | 本輪只在 Windows 驗證轉台和相關試作。 |
+
+## 星潮小法師 · 眼型、側臉與比例範圍（2026-12-26，獨立試作）
+
+Harvey 要保留坎蒂絲和夜蘭的臉型及共同範圍。後續做同畫風角色先讀[臉型基準與量法](../tools/tide_mage/FACE_GUIDE.md)。眼線到下巴為 100，雙眼中心距 90–97、單眼寬 37–49、嘴線 60–66。下顎和近頦端分別收至眼線處臉寬的 61–68% 和 32–39%。後兩項和側面深度是模型試調值。外部參考共 26 張，本機 `test_output/portrait_guides/index.html` 依角度列來源。坎蒂絲對照[側臉與眼睛](https://www.hoyolab.com/article/34570805)，夜蘭對照[近正面](https://www.hoyolab.com/article/32962367)和[多視圖](https://xaydungso.vn/blog5/yelan-genshin-model-vi-cb.html)。
+
+轉台可見坎蒂絲的異色菱形瞳、較深的鼻唇落差和往後收的頦底，夜蘭眼尾較高，青綠虹膜下緣有花形亮面，頦底弧線較平。兩人各自調整髮束、金飾、布料和毛領。側面仍有差距，坎蒂絲的唇部轉折較淺，夜蘭下巴略圓，髮絲和衣褶較簡化。小法師試衣間沿用圓眼與平嘴，短髮、馬尾、長髮共用新眼線與下顎。正式版、像素 NPC 和聲音未調整。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| `face_range.gd` 初測 | FAIL | 小法師鼻尖至唇線落差 14.56，側面嘴唇偏前。 |
+| `face_range.gd` 重測 | PASS | 小法師唇線略降並內收，落差 16.68。坎蒂絲 28.43、夜蘭 21.28。三張臉的寬度、對稱、頦底後收與各自深度均通過。 |
+| `atelier.gd -- --snap --eyes`、`--test` 和 `--film` | PASS | 兩人各 11 張。看過開眼、半閉、閉眼、兩側輪廓和 12 秒無聲定姿轉台抽幀，切換、拖曳和縮放測試通過。看 `test_output/astral_iris_comparison.png`、`astral_iris_profiles.png`、`astral_iris_orbit.mp4`。 |
+| `face_styles.gd`、`study.gd` 和 `play.gd -- --test` | PASS | 看過 27 組表情、髮色與髮型，日夜近拍、走路、出手和翻滾。視窗和無畫面測試均通過近拍追蹤、移動、碰撞、換裝與施法。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=iris_refine` | PASS | 已看 `shot_day_iris_refine.png`，正式森林木橋旁仍是像素主角。 |
+| 真人操作、手機實機、試玩音效重聽、全遊戲回歸 | NOT RUN | 本輪只驗證 Windows 造型、動作腳本和森林截圖。 |
+
+## 星潮小法師 · 臉部比例對照與雙人轉台（2026-12-26，獨立試作）
+
+依 Harvey 提供的坎蒂絲、夜蘭截圖，在 `tools/tide_mage/` 以現有曲面、髮束和材質另建兩個全身定姿模型。用 [atelier_windows.cmd](../tools/tide_mage/atelier_windows.cmd) 開轉台，按 1、2 換人，F 切鏡位，滑鼠拖曳環視、滾輪縮放，R 復位。服裝與飾品參考[坎蒂絲外觀](https://www.hoyolab.com/article/10365181)、[坎蒂絲頭飾](https://www.gcosplay.com/products/genshin-impact-candace-headwear-cosplay-accessory-prop)及[夜蘭多角度圖](https://ol.3dmgame.com/gl/182697.html)。背面花紋和冠飾有推估，髮絲、毛領、指節與衣褶較簡化。兩人只在轉台顯示，沒有接入正式版或試衣間。
+
+用眼線至下巴距離當 100，對齊近正面原圖和小法師調整前後同鏡位截圖。坎蒂絲的瞳距、眼線至口線約 93–95、63。小法師從約 103、56 改到約 95、63。原圖臉部只有約 46 像素的眼下高度，這些值是圖面估計。下顎截面 y = .106 半寬從 .139 收到 .125，保留下巴端點高度，側面鼻尖稍收、唇頦溝隨口線下移、下巴往前。短髮、馬尾與長髮共用新版臉型。保留小法師圓眼及自然閉嘴。夜蘭眼尾較高、斜瀏海遮住遠眼，未把這些特徵套用到小法師。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| 轉台 `--snap` 與 `--film` | PASS | 兩人各七張，已看近拍、半身、全身、側背和 12 秒無聲轉台抽幀。可見異色瞳和額冠、側分短髮與發亮腕飾。見 `test_output/astral_portraits_final.png`、`astral_profiles_final.png`、`astral_duo.png`、`astral_double_orbit.mp4`。 |
+| 轉台 `--test` | PASS | 初版事件測試 FAIL，改由節點接收按鍵和滑鼠事件，使用不同事件物件重跑，切換、復位、拖曳及滾輪通過。 |
+| `study.gd`、`face_styles.gd`、`play.gd -- --test` | PASS | 看過 27 組、軍帽、晝夜和動作圖。無畫面版通過，多視窗並行時走路僅 .04 公尺而 FAIL，單獨重跑 .60 公尺，近拍追蹤、碰撞、施法、換裝和翻滾均通過。 |
+| `silk_reel.gd -- --bob` | PASS | 強制在第 437 幀中止曾報資源未釋放。重新完整錄到 1692 幀正常退出。已抽看 `astral_polished_face.mp4`、`astral_polished_forest.mp4`，抽聽 8.4 到 17 秒有鳥鳴、腳步、出手音效。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=studio_calibration` | PASS | 已看正式版森林橋邊主角，仍是像素造型。 |
+| 真人操作、手機實機、全套遊戲測試 | NOT RUN | 僅在 Windows 跑試作相關測試與森林截圖。 |
+
+## 星潮小法師 · 保留圓眼，恢復墨藍短髮修正版下巴並增加臉部深度（2026-12-25，獨立試作）
+
+Harvey 指定沿用目前的臉與先前修過的下巴，只套用試衣間所有 3D 造型。保留自然表情的圓眼、眉形、閉口與頭身比例。`tools/tide_mage/features.gd` 恢復下巴至下顎的截面，讓兩頰向下收窄，並調整眼窩、眉弓、頰面、鼻樑、鼻尖和上下唇的實際深度。`portrait.gdshader` 依光向和曲面控制鼻側與臉頰明暗，透過試衣間傳入的 `cut` 切換瀏海遮影。這輪沒有變更正式主角、NPC 或場景。
+
+| 驗收 | 結果 | 實際觀察 |
+| --- | --- | --- |
+| `study.gd` 視窗近拍與日夜動作 | PASS | 已看正面、斜側、側面、軍帽、夜景、走路、出手與翻滾。正面下巴收窄，斜側看得見鼻樑到唇下的起伏。調整前後見 `test_output/astral_depth_compare.png`，上排為 22:23 的版本。 |
+| `face_styles.gd` 換裝檢查 | PASS | 核對材質參數並看過 `astral_styles_0.png` 至 `astral_styles_2.png` 的 27 格。短髮、馬尾、長髮各配霜銀、栗紅、墨藍和自然、專注、開懷三種表情，共用同一組下顎曲線。 |
+| `play.gd -- --test` 無畫面與視窗版 | PASS | 自動測試通過近拍追蹤、換裝與身形保留、走動碰撞、施法、翻滾。看過 B 再按 F 的短髮近拍。 |
+| `silk_reel.gd -- --bob` 錄影 | PASS | 抽看 `astral_depth_face.mp4` 的 6.15 秒轉頭與 `astral_depth_forest.mp4` 的 27 秒森林演示。抽聽後者 8.4 至 17 秒，能聽到鳥鳴、腳步與施法聲。 |
+| `tools/capture.sh --scene=forest --nohud --shots=day --tag=portrait_depth` | PASS | 已看 `shot_day_portrait_depth.png`，正式森林木橋上的主角仍是像素造型。 |
+| 真人操作、手機實機 | NOT RUN | 本輪在 Windows 以 Godot 4.7.2 視窗和腳本驗收。 |
+
+## 星潮小法師 · 聚焦臉部：柔美鵝蛋瓜子臉、Bezier 五官與去髮管內描邊（2026-12-25，獨立試作）
+
+Harvey 指出上一版「差太多了吧」並聚焦在「臉的部份」（不動服裝肩甲結構）。本輪針對臉型曲面、五官筆刷與額前髮管內描邊做了結構重製，只動 `tools/tide_mage/` 與這份記錄；未碰觸 `mantle.gd`／`outfit.gd`／`apprentice.gd` 服裝造型與正式遊戲檔案。保留 `coiffure.gd` 既有的 `_bob()` 髮殼並壓薄髮束／加寬後側消除破洞，同時保留 `B` 鍵墨藍短髮快捷鍵。
+
+主要修正：
+- **`features.gd` 柔美鵝蛋瓜子臉＋Superellipse 平順正面臉盤**：把過高的下顎折角（`y = 0.114`）降到嘴巴下方（`y = 0.084`），在尖錐與圓寬間取平衡（`y = 0.030` 柔和收尖、`y = 0.084` 半寬 `0.128`）；正面雙眼區改採 Superellipse 平順臉盤（`pow(a, .58)` 混合），讓 3/4 視角遠眼保持端正不繞圓柱變形；正面法線球面柔化權重提至 `0.62`。
+- **`portrait.gdshader` 解析 Bezier 書法五官**：新增二次 Bezier 漸變筆刷 `bezier_stroke()`，淘汰拼接直線。眼型改為水平柔和下眼瞼（自然 `slope = .018`、寬高比約 `1:0.54`）＋一體成形單一微揚貓眼飛翼（移除三叉刺）＋暖紅棕眼尾三角眼影＋淡粉內眼頭；瞳仁縮為精緻 `(.21, .27)` 配清晰亮青金內瞳環與賽璐珞上瞼罩影；眉毛上提至 `y ≈ 0.276` 露出開闊上眼皮與柔和弧線；鼻子改為柔和賽璐珞直角三角側影（移除孤立深棕黑痣）；嘴巴上提至 `y = 0.112` 改為平順微抿淡珊瑚玫瑰細唇線（移除 `◡` 字上翹弧與嘴角黑點）。
+- **`contour.gdshader`、`mesh.gd`、`enamel.gdshader`、`coiffure.gd` 消除額前與貼臉髮管蟲條內描邊**：`contour.gdshader` 新增 `depth_bias` 並將頭髮設為 `depth_bias = 8.5`、`weight = 0.48`，頭髮 Fresnel 邊緣壓暗減半、壓薄瀏海與鮑伯髮片、微調海霧長髮側鬢外移修正左頰穿模。
+- **`hero.gd`、`play.gd`、`study.gd`、`silk_reel.gd`**：`fitted` 頭部改為 100% 等比圓顱 `Vector3(.548, .548, .548)`，近拍錨點對齊新眼線 `y = .210`（`study.gd` 距離 `1.46`）。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 無頭與實窗操作測試 | PASS | Godot 4.7.2 無視窗與 1600×900 Vulkan 視窗各跑一次 `play.gd -- --test`，皆 exit `0`（走路、橋欄阻擋、滑鼠瞄準、近拍追蹤 `z = -1.52`、68% 縮放、P/O 切換 `0.406 -> 0.542`、八槽換裝與翻滾全 `PASS`）。 |
+| 多角度臉部與藍圖對照截圖 | PASS | 跑完 `study.gd`（1600×900）與 `proportions.gd`（720×900），皆 exit `0`。已實際逐張檢視 `astral_silk_bob_front.png`、`bob_night`、`silver_bob`、`bob_cap`、`front`、`quarter`、`profile`、`focused`、`laugh`、`moon`、`zoom`、`body_new.png`：頭髮內部蟲條描邊完全消失，呈現一體絲滑的賽璐珞髮面；鵝蛋瓜子下顎線柔美俐落、左頰髮尖穿模已消除；自然表情溫婉沉穩（水平柔和下眼瞼、開闊上眼皮、高柔眉、單一飛翼、小瞳仁寶石瞳、柔和三角側鼻影、平順微抿唇）；正側面小鼻尖與平順嘴部自然。 |
+| 錄影重製、真人操作與手機 | NOT RUN | 未重跑 `silk_reel.gd` 錄影／音效與真人試玩／手機測試；服裝肩甲本輪依要求未動；外觀仍待 Harvey 最終確認。 |
+
+## 星潮小法師 · 臉型並排比對與墨藍短髮修正（2026-12-25，獨立試作）
+
+Harvey 指出上一版和兩張參考圖相差太多。先保留上次錄影及修改前的試作檔，再以同一日光、同一鏡位和同一姿勢，拍攝修正前後的正面與左轉 37°。三欄圖以眼睛到下巴的距離近似對齊，左欄是 Harvey 提供的參考，中欄是上一版，右欄是修正版。原圖有遮髮和透視差，無法據此確認精確的三維比例。下方歷史記錄的「1:1」不代表外觀已獲認可。
+
+維持預設霜銀長髮。開啟 `tools/tide_mage/play_windows.cmd` 後按 B 可直接穿上對照用的墨藍短髮和月潮套裝，按 F 近拍並右拖轉向。點「月潮套裝」可還原霜銀長髮。正式遊戲與場景未修改。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 臉型與短髮 | PASS | 重做眼帶、臉頰到下顎的曲線，抬高鼻尖與鼻影，調整眼尾、虹膜、眉峰及唇線，預設閉口平視。短髮另做髮頂、斜瀏海、貼頰鬢髮和星形髮夾。已看 `study.gd` 日夜、斜面、側面、表情、軍帽和銀髮，三欄圖在本機 `test_output/astral_ink_comparison.png`。 |
+| 原場景和可操作試作 | PASS | 已跑 `tools/capture.sh --scene=forest --nohud --shots=day --tag=curve_reference` 並看過像素主角。最終版 `play.gd -- --test` 有視窗通過，無視窗測試亦通過。B 在追蹤近拍中切換，回復預設、縮放、滑鼠瞄準、橋欄碰撞、八格換裝與翻滾都已檢查。 |
+| 錄影與聲音 | PASS | `silk_reel.gd -- --bob` 以 60 fps 錄影。已檢視轉頭、眨眼、全身行走、施法、近景半速翻滾、木橋原速和夜間出手，抽聽鳥鳴、腳步、施法清響與落地聲。輸出 `test_output/astral_ink_face.mp4` 和 `test_output/astral_ink_forest.mp4`。 |
+| 真人試玩與手機 | NOT RUN | 本輪使用固定時間軸與模擬輸入。部分角度瀏海會遮到外眼角，斜側面仍可看見遠眼。外觀待 Harvey 看圖。 |
+
+## 星潮小法師 · 1:1 對標夜蘭／坎蒂絲輪廓重塑（2026-12-25，獨立試作，已由上節接續）
+
+Harvey 看完前版後指出「感覺還是差了點什麼」，重貼夜蘭與坎蒂絲並要求「更加貼近他們的輪廓／以他們為藍圖造出一樣的來比對」。這輪仍只動 `tools/tide_mage/` 與這份記錄；正式版主角、場景、攝影機、專案設定與其他既有未提交變更皆未碰觸。
+
+主要重塑：
+- **`features.gd` 倒五角折角 V 臉與 3/4 緊緻削頰**：將先前偏寬的碗底圓臉收窄（眼線處 `half_x = 0.195`、嘴角高度 `y = 0.114` 設下顎折角、下巴尖落於 `y = 0.026` 並將尖端微潤為 `half_x = 0.028` 避免三角刺）；正面加入 `-.0115 * sin²(angle) * smoothstep(.235, .055, y)` 緊緻內收削切，徹底消除 3/4 視角遠側鼓腮；鼻尖強化為小巧挺拔微翹尖鼻（`y = 0.140`），雙耳貼合新窄顱寬（`x = 0.198`）。
+- **`portrait.gdshader` 修長微睨鳳眼／杏眼與沉穩眉眼**：眼睛寬高比壓至 `1:0.42`（`center = (.088, .216)`, `scale = (.052, .034)`），上眼瞼改平直折弧（`pow(..., .42)`）壓過正圓寶石虹膜上緣約 `30%`（虹膜橫向佔 `55.5%` 留出內外銳利眼白三角）；加深濃黑紫上睫毛與修長眼尾飛翼、補內眼角微尖下勾；自然表情柔化眉頭傾角（`slope = .078`、微弧平穩劍眉），與專注／開懷明顯區分；賽璐珞明暗交界收利（`smoothstep(-.13, -.065, d)`）。
+- **`hero.gd`、`mantle.gd`、`apprentice.gd`、`outfit.gd` 升級 7.0 頭身修長輪廓**：`head_size = Vector3(.500, .516, .506)`、`torso_size = Vector3(.835, .985, .875)`、`thigh_length = .492`、`shin_length = .542`、`reach = 1.085`、四肢同步收細；頸部半徑收至 `0.049–0.051`。
+- **`coiffure.gd` 貼頭順滑髮殼、內收鮑伯鬢角與分色描邊**：海霧長髮與短髮／馬尾皆收順膨脹髮殼、壓薄為刀鋒片狀感；羽切短髮重塑為夜蘭／坎蒂絲式貼臉內彎鮑伯並讓出左側藍晶耳墜；軍帽微收貼合新頭圍。**依髮色動態切換描邊色**（霜銀 `#514b70`／栗紅 `#4b2421`／墨藍 `#12112a`），消除墨藍短髮原本的亮紫割裂線條。
+- **`play.gd` & `study.gd`**：近拍距離拉近至 `1.62`（`study.gd` 為 `1.36`），並於 `study.gd` 新增 1:1 藍圖對照特寫 `bob_front` 與 `bob_yelan`（羽切短髮＋墨藍髮色＋藍晶耳墜＋月潮紗衣）。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 無頭與實窗操作測試 | PASS | Godot 4.7.2 無視窗與 1600×900 Vulkan 視窗各跑一次 `play.gd -- --test`，皆 exit `0`（走路、橋欄阻擋、滑鼠瞄準、臉部追蹤近拍 `z = -1.53`、68% 縮放、P/O 切換 `0.406 -> 0.542`、八槽換裝與翻滾全 `PASS`）。 |
+| 1:1 藍圖對照與全角度截圖 | PASS | 跑完 `study.gd`（1600×900）與 `proportions.gd`（720×900），皆 exit `0`。已實際逐張檢視 `astral_silk_bob_front.png`、`bob_yelan`、`front`、`quarter`、`profile`、`focused`、`laugh`、`moon`、`body_new.png`、`silk_navy.png`：倒五角折角 V 臉與微潤下巴尖貼近夜蘭／坎蒂絲、3/4 遠側緊緻無鼓腮、修長微睨鳳眼＋正圓半掩寶石虹膜＋銳利眼白三角與沉穩自然眉形神韻到位、墨藍鮑伯切換深靛描邊後絲滑不割裂、正側面鼻尖小巧挺拔、全身達約 7.0 頭身修長比例且三髮型／軍帽／三套裝皆無穿模。 |
+| 錄影重製、真人操作與手機 | NOT RUN | 未重跑 `silk_reel.gd` 錄影／音效與真人試玩／手機測試；外觀待 Harvey 最終確認。 |
+
+## 星潮小法師 · 對標《原神》臉部細節與頭身比例修正（2026-12-25，獨立試作，已由上節接續）
+
+Harvey 反映上一版臉部調整不對，並提供 14 張《原神》實機參考（熒、刻晴、迪盧克拆髮三線比例圖、坎蒂絲三角度特寫、夜蘭全身與近拍特寫）。這輪只動 `tools/tide_mage/` 與這份記錄；正式版主角、場景、攝影機、專案設定與既有未提交變更皆未碰觸。
+
+主要修正：
+- **`hero.gd` 頭身比例**：移除先前 `Vector3(.549, .648, .602)` 的水平壓扁／垂直拉長，改為均勻圓潤微修長的 `Vector3(.574, .592, .578)`，並微調 `torso_size = Vector3(.885, 1.01, .92)` 與 `head.position.y = .368 * torso_size.y`，整體呈約 6.5 頭身少女法師比例。
+- **`features.gd` 臉型曲面與法線**：移除 45° 顴骨稜塊、眼窩凹坑、兩眼間西式高鼻樑與外凸厚唇。改為高顱頂圓弧收束至俐落 V 字下顎折角與短巧尖下巴（`y = 0.032`）、眼帶平滑微收、山根微收後接小巧微翹尖鼻頭（`y = 0.142`）、嘴部平滑內收；正面頂點法線混入 `0.45` 球面法線，消除側面輪廓線折痕。
+- **`portrait.gdshader` 五官與純 SDF 賽璐珞光影**：修正原本 `f.x = abs(p.x)` 後虹膜同時內推造成的鬥雞眼；重做微揚杏眼（寬高比約 `1:0.52`）、書法感濃密上睫毛塊與俐落眼尾飛翼、清晰雙眼皮摺線、極簡下眼尾睫毛；五層星潮寶石瞳（深靛外環、上暗罩影、下青綠透亮月牙與金青細芒、居中縱橢圓瞳仁＋外圍亮環、一致方向主副高光）。改用極簡菱形鼻影／高光對、纖細短唇線與唇下小影點，移除紅鼻斑、額頭波浪斑、下唇白橫條與臉緣黑框。光影改用純頭部平滑軸向賽璐珞二分（無 `dot(NORMAL, LIGHT)` 法線噪點）並附暖珊瑚 SSS 交界與逆光邊緣亮線；眉色隨髮色同步切換。調整日光曝光避免臉部過曝發白，讓鼻影、腮紅與唇線清晰可讀。
+- **`coiffure.gd` 瀏海壓眉與鬢髮包覆**：三款髮型前額瀏海髮梢下延至 `y ≈ 0.236–0.278` 自然輕掠眉緣（完全避開雙眼視線），兩側鬢髮收貼新 V 字下顎；耳墜與額前陰影同步對齊。
+- **`mantle.gd`、`apprentice.gd`、`outfit.gd`、`enamel.gdshader` 頸部統一**：收細見習／巡星兩套過粗的頸部半徑至 `0.054–0.056`，統一三套服裝裸膚色調與臉部一致並柔化下巴下方投影與邊緣暗色。
+- **`play.gd`、`study.gd`、`silk_reel.gd`**：近拍鏡頭追蹤點由 `y = 0.223` 對齊新眼線 `y = 0.218`。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 無頭與實窗操作測試 | PASS | Godot 4.7.2 無視窗與 1600×900 Vulkan 視窗各跑一次 `play.gd -- --test`，皆 exit `0`（走路、橋欄阻擋、滑鼠瞄準、臉部追蹤近拍、68% 縮放、P/O 切換、八槽換裝與翻滾全 `PASS`）。 |
+| 多角度臉部與全身截圖 | PASS | 跑完 `study.gd`（1600×900）與 `proportions.gd`（720×900），皆 exit `0`。已實際逐張檢視 `astral_silk_zoom.png`、`front`、`quarter`、`side`、`profile`、`other`、`focused`、`laugh`、`moon`、`straight`、`walk`、`base`、`navy`、`body_wardrobe.png`、`body_fitting.png`、`body_new.png`、`body_game.png`：正面雙眼置中無鬥雞眼、睫毛飛翼與寶石虹膜層次分明、暖蜜桃肌上鼻影／唇線／腮紅自然清晰；3/4 遠側臉頰柔順；正側面呈平順額頭→微翹小鼻尖→內收嘴部與短巧下巴；夜間光影乾淨清透；三髮型、軍帽與三套裝皆無穿模，頸部纖細且與臉色無縫。 |
+| 錄影重製、真人操作與手機 | NOT RUN | 未重跑 `silk_reel.gd` 錄影與音效，尚未經真人遊玩或手機驗證；外觀仍待 Harvey 最終拍板。 |
+
+## 星潮小法師 · 動漫臉型與追蹤近拍（2026-12-25，獨立試作，已由上節接續）
+
+Harvey 希望臉有自然的人臉比例，保留動漫風格、較圓的眼睛、平視和閉口的放鬆表情。這輪只動 `tools/tide_mage/` 和這份記錄。正式版主角、森林、攝影機與玩法未接入試作。下節的身高數字與畫面是上輪記錄。
+
+執行 `tools/tide_mage/play_windows.cmd`，試衣間預設海霧長髮、月潮紗衣、流羽輕靴與星軌長杖。按 F 或點「臉部」追蹤頭部，右鍵拖曳可看側臉，滾輪拉近。特寫會收起法杖。按 F、開始移動、施法或翻滾可回到一般鏡頭。P 比較身形，O 切換顯示尺寸。前一輪的短髮、馬尾、禮服、軍帽與緋紅圍巾可分別選取。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 森林基準 | PASS | 跑過 `tools/capture.sh`，已看 `test_output/shot_day_anime_baseline.png`，原本的像素法師仍站在木橋旁。 |
+| 臉部與外觀 | PASS | `features.gd` 重塑眼窩、額頭、鼻樑、嘴唇、雙頰與下顎。單眼寬度約為眼線處臉寬的 23%。`portrait.gdshader` 控制眨眼、視線、表情與臉側明暗。已用 `study.gd` 檢視正面、左右斜面、近側面、俯角、表情、全身、走路、出手、翻滾與夜景。局部光影採簡化處理，樹葉的細碎投影不會逐片落在臉上。 |
+| 追蹤、換裝與移動 | PASS | `play.gd -- --test` 在無視窗和 1600×900 視窗各通過一次。按鈕進入近拍、右拖旋轉、切換 68% 尺寸、F 返回、翻滾退出、P 與 O、八格換裝、橋欄碰撞和滑鼠瞄準均已驗證。 |
+| 連續畫面與聲音 | PASS | 檢視 `silk_reel.gd` 錄影抽幀並抽聽行走到翻滾段。先轉頭和眨眼，再走路、展開青色法陣、翻滾和夜間出手。聽得到鳥聲、腳步、蓄力清響與落地聲。近鏡翻滾半速，橋上原速。成片和近拍在本機 `test_output/astral_silk.mp4`、`test_output/astral_portrait.mp4`。 |
+| 真人操作、手機與布料碰撞 | NOT RUN | 使用模擬輸入。頭髮、裙襬與披片採關節動畫，翻滾最緊時會疊合，未做逐束或逐片碰撞。外觀仍待 Harvey 確認。 |
+
+## 星潮小法師 · 身形與場景尺寸對照（2026-12-25，獨立試作）
+
+以 Harvey 貼圖的金槍角色為身形參考。帽頂至下巴約佔畫面人物高度四分之一，收窄頭肩，縮短軀幹，提高腰帶和靴口，調整大腿、小腿長度和鞋楦。換裝試作預設新版身形與原尺寸。按 P 比較新舊身形，按英文字母 O 在原尺寸與 68% 間切換，兩項互相獨立。保留原有動作、碰撞和移速。正式遊戲、村莊、森林和正式攝影機均未修改。
+
+| 項目 | 狀態 | 結果 |
+| --- | --- | --- |
+| 身形 | PASS | `tools/capture.sh --scene=forest --nohud --shots=day --tag=shape_baseline` 已看圖，另以 `proportions.gd` 看過新舊造型、走路、施法、翻滾。新身形的肩甲收窄、腰線提高，靴筒更長。對照在本機 `test_output/shape_final.png`。 |
+| 世界尺寸 | PASS | `world_scale.gd` 同站位、同鏡位拍木橋與村屋。原尺寸腳底到帽頂約 2.01 公尺，村屋門高 1.5 公尺。縮到 68% 後帽頂 1.37、羽飾 1.46 公尺。30 公尺遠景人物偏小，另拍 23 公尺鏡頭供比較。兩種尺寸都只供試看，尚未定案。 |
+| 操作回歸 | PASS | 視窗、無視窗兩次 `play.gd -- --test` 皆通過。P、O 切換保留位置及裝備，走路、翻滾、橋欄阻擋、瞄準、試衣間切換皆通過。 |
+| 真人手感、手機、縮放後的戰鬥判定與聲音重驗 | NOT RUN | 這輪只看尺寸與動作，音效未改動。 |
+
+## 星潮小法師第二版 · 共用素體與試衣間（2026-12-25，獨立試作）
+
+Harvey 希望以《Lost Saga》截圖的人物比例與穿搭方式做原型，並指定自然放鬆、眼睛圓一些、嘴巴不笑。這版將待機頭部從肩線傾斜中回正，左右眼同高，閉嘴線置中。短髮與側馬尾都可搭配星徽軍帽。服裝改成見習服和巡星禮服，補上側腰法典、肩章、雙排釦、靴扣與手套握點。共用骨架、臉和動作，換裝時切換相應部位的造型。髮束、衣尾和圍巾沿動作擺動，尚無布料物理。
+
+雙擊 [play_windows.cmd](../tools/tide_mage/play_windows.cmd) 會在森林開啟 [試衣間](../tools/tide_mage/README.md)。C 開關，數字 1–8 換髮型、髮色、表情、軍帽、衣服、圍巾、靴子和杖。靴子與相配的長褲成組切換。兩套裝備使用相同的施法、走路和翻滾。穿戴只留在這次試玩。試作不讀寫存檔，沒有接入正式角色、戰鬥或商店。第一版的試作程式備份在本機 `test_output/tide_mage_v1.zip`。
+
+| 項目 | 狀態 | 驗收結果 |
+| --- | --- | --- |
+| 森林與造型 | PASS | `tools/capture.sh --scene=forest --nohud --shots=day --tag=astral_baseline` 已看圖。獨立試作另看過 31 張造型與動作圖、兩張試衣間圖。正面與左右各 39° 的臉部、三種表情見 `test_output/astral_faces_final.png`。原本遊戲距離能看見帽羽、圍巾和杖頭，臉部細節要拉近才清楚。 |
+| 鍵盤、滑鼠和碰撞 | PASS | Godot 4.7.2 無視窗與 Vulkan 視窗均通過 `play.gd -- --test`。模擬八個選項逐一切換，滑鼠切換套裝、點選單不施法、關閉後翻滾仍穿原套裝。沿木橋滾動 2.5 公尺，朝側邊翻滾受欄杆阻擋。 |
+| 有聲演示 | PASS | `test_output/astral_forest.mp4`，27 秒，1600×900、60 fps。抽幀檢查並試聽，能看見換裝、持杖前行、星盤射擊、近景半速與木橋原速翻滾、夜間施法。可聽到鳥鳴、換裝布料聲、腳步、施法清響與落地聲。 |
+| 實際遊玩與裝備組合 | NOT RUN | 影片由 Godot 時間軸驅動，未由真人試玩或在手機測試，沒有逐一檢查所有造型組合的穿插。錄影幀率不代表遊玩效能。 |
+
+## 星潮小法師第一版 · 3D 主角與 HD-2D 森林（2026-12-25，已由第二版接續）
+
+Harvey 想在現有森林裡看一名全新動漫小法師的走路、施法和翻滾。這次保留大眼、短身和俯視辨識度，另外設計銀藍雙馬尾、星形髮飾、藍白金邊外套與懸浮晶石星月杖。角色由曲面和分節關節組成，沒有沿用 B 版造型或舊的 `tools/lab_3d/` 模型。試作放在 [tools/tide_mage](../tools/tide_mage/README.md)，獨立載入夏日森林。正式主角、戰鬥、場景、專案設定與存檔都沒有因這次試作變動。
+
+雙擊 [play_windows.cmd](../tools/tide_mage/play_windows.cmd) 試玩。WASD 走動，空白鍵或左鍵施法，Shift 翻滾，Tab 切近景與原遊戲距離，右鍵拖曳環視，滾輪縮放，T 切時段。星彈只有演出，沒有傷害。翻滾 0.64 秒、最遠 2.5 公尺，只用於這次試看動作，沒有設定無敵判定。暫未決定採用此造型。
+
+| 項目 | 狀態 | 驗收結果 |
+| --- | --- | --- |
+| 森林對照 | PASS | `tools/capture.sh --scene=forest --nohud --shots=day --tag=tide_baseline` 後與試作並排看圖。原遊戲距離能看清髮色、杖頭與身體朝向，耳墜與衣襬的金線要拉近看。 |
+| 造型與動作 | PASS | `capture.gd` 共 22 張已檢視，含正背面、晝夜和 12 格翻滾。走路時髮束和紅緞帶擺動，施法會舉杖、踏步、展開星盤，翻滾先收杖再屈膝翻身起立。 |
+| 有聲演示 | PASS | `test_output/tide_forest.mp4` 為 1600×900、60 fps、21 秒的 Godot 排程錄影。抽幀檢視並試聽，可聽到森林鳥聲、腳步、施法清響、星彈爆開和翻滾落地聲。近景翻滾半速、橋上原速，夜間施法延長至 1.4 倍。 |
+| 試玩輸入與地形碰撞 | PASS | `play.gd -- --test` 在無視窗與 Vulkan 視窗都通過。模擬按鍵走 0.60 公尺，沿橋翻滾 2.5 公尺，橫滾受欄杆阻擋。左鍵瞄準、施法結束和鏡頭切換均通過。 |
+| 真人操作、手機、正式戰鬥與效能測試 | NOT RUN | 錄影用時間軸控制，60 fps 是錄影設定。尚未驗證真人手感、全套戰鬥或手機效能。 |
 
 ## `feat/soft-spell-fx` 併入 main（2026-12-24）
 
@@ -438,6 +991,80 @@ Harvey 看過火與雷後同意往下做。七種基礎元素與它們的組招�
 - `stealth_runtime_test` 的 5 項失敗是漏了 `--fixed-fps 60`。不加旗標重跑，失敗的正是那 5 項；照 [BLUEPRINT 第 6 節](BLUEPRINT.md)的指令跑，154 項全過。
 - `spell_fx_test` 的 2 項失敗是柔邊層做到一半，多了一個節點與粒子容量，測試已跟著更新。
 
+## 全 3D 試作：主角與四種怪物（2026-12-25，決定不採用）
+
+**結論**　Harvey 看過對照圖後決定維持 HD-2D。主角與怪物繼續用像素紙片，BLUEPRINT 不用改。試作檔案留在 `tools/lab_3d/` 當紀錄，正式遊戲沒有用到，不再往下做；下面的 NOT RUN 項目也不用補。
+
+Harvey 想看主角與怪物都改成 3D 的樣子，方向是柔和、不帶像素感、像薩爾達或現代 3D 遊戲，而且不沿用 12-20 那批稜角模型。這一節是試作：正式遊戲的程式、素材與 BLUEPRINT 都沒有改。
+
+檔案都在 `tools/lab_3d/`：
+
+- `mesh_kit.gd`　程式建模：旋轉體、圓角方塊、切面水晶、彎曲。
+- `soft_toon.gdshader`、`soft_ink.gdshader`　柔邊卡通明暗與深色描邊。
+- `soft_models.gd`　五隻模型。`soft_rig.gd`　關節動作。
+- `lab_driver.gd`　把模型掛進執行中的遊戲：隱藏像素紙片，每幀讀遊戲狀態來驅動動作，不碰玩法、碰撞與判定。
+- `play.gd`　試玩。`capture_soft.gd`　拍對照圖，輸出 `test_output/lab3d_*.png`。
+
+```
+godot --path . --screen 0 --script res://tools/lab_3d/play.gd -- --dev --scene=forest
+godot --path . --screen 0 --resolution 1600x900 --fixed-fps 60 --script res://tools/lab_3d/capture_soft.gd
+```
+
+試玩版裡玩家看到的：
+
+- 主角是圓潤的 3D 小法師：紫色尖帽往畫面左邊折、黑色短髮、深紅眼睛、紫袍金邊，右手握著杖頭發亮的法杖。走路時身體上下彈、腳前後擺、帽尖慢半拍晃；施法時法杖往前點。轉向是平順地轉過去，不再是幾個固定方向切換。
+- 潮汐軟泥是有光澤的藍綠果凍，跳起來拉長、落地壓扁，出手時往前撲並張嘴。
+- 苔石岩衛由圓角石塊組成，走路擺手抬腳，出拳時右拳往前砸；破甲後兩邊肩甲消失。
+- 兩隻魔眼浮在空中緩緩搖晃，蓄能時翼片張開、瞳孔變亮並照亮腳下的地面。
+- 明暗交界是一段柔邊，亮側有一圈輪廓光，外圍一道深色描邊。角色投下立體的影子。
+- 場景、法術特效、HUD 與聲音都和正式版相同，仍是像素貼圖。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `capture_soft.gd` 1600×900 | PASS　八張都有輸出並看過：一般鏡頭戰鬥、白天並排、夜晚、夜晚出手、朝鏡頭走、背對鏡頭走、動作連拍、與像素版上下對照 |
+| `play.gd` 啟動 | PASS　從森林開始跑 420 幀後自動結束，沒有錯誤訊息 |
+| 實際操作試玩 | NOT RUN　沒有人拿鍵盤玩過。翻滾、倒地、泥濘／石化／潮濕換色、怪物被擊倒後墜落只寫了程式，沒有看過畫面 |
+| 玩家身上的著火、濕、冰特效與水面倒影 | NOT RUN　沒有確認換成 3D 後位置對不對、倒影裡有沒有模型 |
+| 幀率 | NOT RUN |
+| 回歸測試 | NOT RUN　這一節沒有改正式遊戲的任何檔案 |
+
+**已知問題**
+
+- 角色是平滑的 3D，場景仍是像素貼圖的方塊，兩者並排有落差。真的要走全 3D，場景、特效與 HUD 都得跟著重做。
+- 模型是程式拼的幾何體，沒有貼圖也沒有骨架蒙皮，精細度到不了專業建模的水準。臉、手與布料只是示意。
+- 只換了主角與四種怪物。村民、祭壇小靈、其他職業的武器與服飾店換裝都沒有 3D 版；試玩版不管選哪個職業，手上都是法杖。
+- 像素紙片只是不畫、不投影，圖集動畫仍在背後播放。
+- 主角模型放大 1.1 倍，高度才和像素版接近。
+
+## 怪物美術外包工具（2026-12-25）
+
+Harvey 決定怪物美術交給 Gemini 或 GPT 畫，現有程式畫的圖集當原型。外包工具本身沒有動到遊戲畫面；同一天另外修了岩衛原型，重產了 `assets/creatures/stone_golem*.png`，見本節最後。
+
+- `tools/creature_art_kit.gd -- --export` 把原型圖集攤成 1024×1024 的洋紅底範本，放在 [docs/reference/creatures/kit/](reference/creatures/kit/)：軟泥 1 張、岩衛帶甲與卸甲各 1 張、兩種魔眼各 1 張，另有主角風格參考圖 `style_mage.png`。
+- [prompts.md](reference/creatures/kit/prompts.md) 有流程、共用提示詞與五段怪物提示詞。
+- `-- --import=<範本名> --file=<圖>` 把外部畫好的圖照格子縮回原生像素、去背、合併相近色，並依剪影推算法線與材質圖。預設寫到 `test_output/creature_import/`，加 `--apply` 才寫進 `assets/creatures/`。
+
+| 檢查 | 結果 |
+| --- | --- |
+| 輸出範本 | PASS　五張範本與風格參考圖已輸出，看過軟泥、霜晶、餘燼三張 |
+| 轉回圖集 | PASS　把五張範本放大到 1536 並模糊後轉回，透明形狀與原型完全相同（0 像素不同），顏色偏差超過門檻的佔 1–5% |
+| 實際拿 Gemini／GPT 的圖轉回 | NOT RUN　還沒有外部畫的圖。外部模型能不能守住格子與逐格一致，沒有驗證 |
+| 匯入圖在遊戲內的法線、發光與輪廓光 | NOT RUN　自動推算的材質圖沒有進遊戲看過 |
+
+**已知問題**
+
+- 匯入圖整隻用同一組粗糙度與金屬度，發光靠「又亮又鮮豔」判斷，沒有原型逐色設定的精細。
+- `--apply` 之後再跑 `gen_creatures.gd` 會把圖蓋回原型。
+- 岩衛原型已於同日修正（見下）。提示詞裡原本要外部模型「加大頭部、加厚側面」的那句已經拿掉，改成照範本的比例畫。
+
+**岩衛原型修正（2026-12-25）**　頭從 16×13 加大到 20×15 並上移兩格，眼縫與雙眼跟著放大，角往外張。側面的身體由 14 格加厚到 18 格。走路抬腳由 3 格加到 4 格，正面與背面的上半身會往踩地那隻腳偏一格，手臂擺幅加倍。五張範本已重新輸出。
+
+| 檢查 | 結果 |
+| --- | --- |
+| `creature_model_test`、`enemy_plates_test`、`encounter_test` | PASS 78、16、63 項 |
+| `tools/capture_enemy_models.gd` 1600×900 | PASS 已看白天並排與岩衛出拳兩張。岩衛的頭和主角的頭大小相近，眼睛白天夜晚都看得清楚 |
+| 其他回歸、走路動態、實際試玩 | NOT RUN　走路只看了圖集，沒有在遊戲裡看動起來的樣子 |
+
 ## 四種怪物改成像素紙片（2026-12-23）
 
 Harvey 問怪物要走 Magicka 式 3D 還是歧路旅人式像素紙片，看過潮汐軟泥的試作後定案全部改紙片。現在四種怪物和主角是同一種像素顆粒，規則寫進 [BLUEPRINT 第 9 節](BLUEPRINT.md)。
@@ -457,14 +1084,14 @@ Harvey 問怪物要走 Magicka 式 3D 還是歧路旅人式像素紙片，看過
 | `tests/spell_fx_test.gd` | FAIL 46 過、2 不過（子節點數 17 實際 18、19 種元素全放的容量）。2026-12-24 查明是當時柔邊特效層做到一半，和紙片怪物無關，現在 PASS |
 | `tools/capture_enemy_models.gd` 1600×900 | PASS 已看森林原生遭遇、近景日夜、岩衛破甲揮拳與魔眼蓄能，圖在 `test_output/creatures_*_1600.png` |
 | `tools/capture_enemy_hud.gd` 1600×900 | PASS 已看九隻同場，血條、金箭頭與怪物高度對得上，圖在 `test_output/enemy_*_1600.png` |
+| 刪除舊 3D 怪物檔案（2026-12-24，Harvey 確認） | PASS　刪掉 `creature_model.gd`、`creature_part.gd`、`creature_surface.gdshader` 與 `Mats.creature_surface()`。刪後重跑 `creature_model` 78、`encounter` 63、`combat_runtime` 103、`enemy_plates` 16 |
 | 實際試玩、泥濘／潮濕／石化的畫面、掉落裂谷、其他六張地圖 | NOT RUN　狀態換色只有測試確認參數，沒有拍圖。只在森林拍過 |
 
 **已知問題**
 
-- 舊的 3D 怪物檔案已經沒有任何地方使用，但還留著沒刪：`src/world/creature_model.gd`、`src/world/creature_part.gd`、`shaders/creature_surface.gdshader` 與 `Mats.creature_surface()`。它們還沒進 git，刪了救不回來，等 Harvey 確認。
 - 紙片掉進裂谷時只會直直落下，不像 3D 版會翻滾。
 - 夜間在暖色路燈下軟泥偏綠偏暗。軟泥腳下的潮濕水窪仍是柔邊，和紙片的硬邊不一致。
-- 岩衛的頭比 Crusaders Quest 的比例小，側面偏瘦；正面走路只有抬腳 3 px，一般鏡頭距離下不明顯。
+- 岩衛的頭偏小、側面偏瘦、走路不明顯：2026-12-25 已修，見上方「岩衛原型修正」。
 - 下方「四種元素怪物的 3D 外觀」一節描述的是被取代的版本。
 
 ## 森林魔物第二稿（2026-12-23）
@@ -557,7 +1184,7 @@ Harvey 選 C 方案。從夏季晴天正午出發，48 分鐘一天，每 3 天�
 
 ## 四種元素怪物的 3D 外觀（2026-12-20）
 
-> 2026-12-23 已被像素紙片取代，見最上方。以下保留當時的紀錄。
+> 2026-12-23 已被像素紙片取代，見最上方。文中的 `CreatureModel`、`creature_part.gd` 已於 2026-12-24 刪除，以下只保留當時的紀錄。
 
 主角仍沿用 B 版像素法師。潮汐軟泥跳動時水冠和底緣會擺動，覆甲岩衛踏步時左右擺臂，失去石甲會露出深色肩關節。霜晶魔眼有一對冰晶扇翼，餘燼魔眼帶著有爐火縫隙的厚翼。蓄力時雙翼張開、瞳孔周圍漸亮，冰凍中斷後收翼。血條和金箭頭留出跳躍與展翼高度。碰撞、傷害、出招時間、關卡配置和聲音沿用原設定。
 

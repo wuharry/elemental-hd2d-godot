@@ -83,6 +83,7 @@ cd /Users/harvey/repo/elemental-hd2d-godot
 godot --headless --path . --script res://tools/gen_textures.gd    # 重產世界貼圖
 godot --headless --path . --script res://tools/gen_character.gd   # 重產角色
 godot --headless --path . --script res://tools/gen_creatures.gd   # 重產四種怪物的像素圖集
+godot --headless --path . --script res://tools/creature_art_kit.gd -- --export   # 輸出給外部模型重畫的怪物範本，用法見 docs/reference/creatures/kit/prompts.md
 godot --headless --path . --script res://tools/gen_element_icons.gd # 重產元素圖示與環繞小靈圖集
 godot --headless --path . --script res://tools/gen_fx_flipbooks.gd  # 重產法術粒子與近戰刀光序列幀
 godot --path . --script res://tools/gen_soft_fx.gd                # 重產法術火焰與煙的流體序列幀（用 GPU 模擬，要開視窗，約 25 秒），之後跑 --import
@@ -113,9 +114,13 @@ godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫�
 godot --path . --script res://tests/occluded_outline_test.gd    # 主角被擋住才描邊，細柱與矮草不觸發（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
+godot --headless --fixed-fps 60 --path . --script res://tests/route_continuity_test.gd # 左桿同指過圖、轉彎、過渡中放手與取消
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔
-godot --headless --path . --script res://tests/river_route_test.gd # 二十二區出口、橋心與地圖邊界，含開通後的捷徑端點
-godot --headless --path . --script res://tests/route_ambience_test.gd # 兩條環線的循環、遠近、過門、四季與雨雪
+godot --headless --path . --script res://tests/river_route_test.gd # 全區出口、橋心與地圖邊界，含開通後的捷徑端點
+godot --headless --fixed-fps 60 --path . --script res://tests/tavern_test.gd # 旅店往返、佇列、室內施法、壁爐與地牢火盆
+godot --headless --fixed-fps 60 --path . --script res://tests/inn_lodging_test.gd # 旅店樓梯、三間客房往返、爐火及盥洗盆
+godot --headless --fixed-fps 60 --path . --script res://tests/shop_rooms_test.gd # 五間店屋過門、元素回應、冬季與家具碰撞
+godot --headless --path . --script res://tests/route_ambience_test.gd # 二十一條步行路雙向銜接、旅店爐聲、遠近、四季與雨雪
 godot --headless --path . --script res://tools/record_route_ambience.gd # 輸出 test_output/route_ambience.wav，從市集一路試聽到村井
 godot --headless --path . --script res://tools/record_route_ambience.gd -- --seasons # 輸出 test_output/season_ambience.wav，村莊、森林與瀑谷四季
 godot --headless --path . --script res://tests/river_seasons_test.gd # 村莊、河岸三區、水巷、風峽與森林跨區換季、靜態碰撞、訓練狀態與冬雨轉雪
