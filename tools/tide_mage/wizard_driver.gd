@@ -4,11 +4,13 @@ const Wizard := preload("res://tools/tide_mage/wizard.gd")
 const Prop := preload("res://tools/tide_mage/wizard_prop.gd")
 const Trail := preload("res://tools/tide_mage/wizard_trail.gd")
 const Contacts := preload("res://tools/tide_mage/wizard_contacts.gd")
+const Slimes := preload("res://tools/anime_mage/slime_layer.gd")
 const SIZE := Wizard.SIZE
 const ROLL_SECONDS := .74
 const STEPS := [preload("res://assets/audio/footstep01.ogg"),preload("res://assets/audio/footstep04.ogg")]
 var _trail: Trail
 var _contacts_patch: Contacts
+var slimes: Slimes
 var _step_lead := 0.
 var _step: AudioStreamPlayer
 var _landing: AudioStreamPlayer
@@ -59,6 +61,8 @@ func _ready() -> void:
 	player.add_child(_trail)
 	_contacts_patch = Contacts.new()
 	player.add_child(_contacts_patch)
+	slimes = Slimes.new(_game)
+	add_child(slimes)
 	_sync_job()
 	_last = player.global_position
 	wizard.rotation.y = atan2(player.aim_dir.x,player.aim_dir.z)
@@ -96,6 +100,7 @@ func show_model(active: bool) -> void:
 	_trail.reset()
 	wizard.visible = active
 	_contacts_patch.visible = active
+	slimes.show_models(active)
 	_dip = 0.
 	rig.camera.v_offset = _normal.vertical
 	if player.motion_3d!=active:

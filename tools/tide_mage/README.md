@@ -14,13 +14,15 @@
 | ←、→ | 臉部近拍每次轉 45°，連按兩次轉到正側面。遊戲瞄準方向不變 |
 | B | 換臉型：標準（開場）、圓潤、俐落。身形和脖子不變 |
 | H | 循環試穿目前職業的造型。重新開啟試玩時回到第一套 |
-| P | 切換 3D 與原本的像素角色。正在進行的翻滾和投擲會沿原軌跡完成 |
+| P | 切換 3D 與原本的像素外觀，主角和軟泥一起換。正在進行的翻滾和投擲會沿原軌跡完成 |
 | WASD、Ctrl | 按住 Ctrl 配合 WASD 慢走，放開 Ctrl 加速跑。兩個 3D 職業都能使用 |
 | 2、空白鍵 | 巫師選火、施放 |
 | C、空白鍵、Shift 或 4 | 影武者切換潛行、普攻、向移動方向肩滾 |
 | Q、F | 影武者按住托起發條鼠或煙幕瓶，放開投出。可拖曳畫面上的道具鍵指定落點 |
 | Z、X、Tab | 購買後可用手裡劍、飛鏢。Tab 輪替已買的鏢種 |
 | K | 預覽翻滾。移動時按 K 可邊走邊滾，沒有額外位移和無敵時間 |
+
+潮汐軟泥（史萊姆）在這兩個入口也是三渲二 3D，和人物用同一套明暗與描線。看[像素與 3D 對照](../../test_output/compare_slime.png)和[表情與狀態](../../test_output/compare_slime_states.png)。往森林東邊走就會遇到兩隻：起疑時踮高張望，追人時皺眉跳過來，咬之前先往後縮，挨打會擠成 > <。用冰凍住牠，腳邊會長出一圈冰晶；水加土裹泥，再用火就石化；打倒後癱成一灘水。其他怪物目前仍是像素紙片。
 
 連按兩次 J 後靜待幾秒，看巫師先挪開視線，再微微偏頭。連按兩次 ← 或兩次 →看正側面，用 B 比較臉型。退回全身鏡頭後施法，眉眼先壓低，出手時嘴唇分開，下巴跟著後移。影武者待機時的笑意更淡。
 
@@ -43,9 +45,20 @@ godot --path . --fixed-fps 60 --script res://tools/tide_mage/wizard_contacts_tes
 godot --headless --path . --fixed-fps 60 --script res://tests/player_motion_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/weapon_motion_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/field_gadgets_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tools/anime_mage/slime_test.gd -- --dev --scene=forest
+godot --headless --path . --fixed-fps 60 --script res://tools/anime_mage/slime_neutral_test.gd -- --dev --scene=forest
+godot --path . --resolution 1000x563 --fixed-fps 60 --script res://tools/anime_mage/slime_sheet.gd
 godot --path . --resolution 1600x900 --fixed-fps 60 --script res://tools/tide_mage/wizard_capture.gd -- --dev --scene=forest --season=summer --time=day
 godot --path . --resolution 1600x900 --fixed-fps 60 --script res://tools/tide_mage/wizard_capture.gd -- --dev --scene=forest --season=summer --time=day --tag=wizard_light
 godot --path . --resolution 1600x900 --fixed-fps 30 --write-movie test_output/wiz_final.avi --script res://tools/tide_mage/wizard_capture.gd -- --dev --scene=forest --season=summer --time=day --tag=wizard_film
+```
+
+### 改軟泥的外觀
+
+都在 [tools/anime_mage](../anime_mage/)。外形在 `slime_shape.gd`，改完要重跑一次才會更新 `slime_body.res`。顏色、五官、泥和石化在 `anime_slime.gdshader`，壓扁與擺動在 `slime_jelly.gdshaderinc`（身體和描線共用），表情和彈性在 `anime_slime.gd`，冰晶在 `slime_ice.gd`。`slime_layer.gd` 只讀怪物的狀態，不改玩法，`slime_neutral_test.gd` 會比對開關 3D 前後怪物的行動和數值是否相同。改完用 `slime_sheet.gd` 出圖看。
+
+```powershell
+godot --headless --path . --script res://tools/anime_mage/slime_shape.gd
 ```
 
 ## 獨立試衣間
