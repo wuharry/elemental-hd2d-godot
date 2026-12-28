@@ -116,14 +116,14 @@ static func _void_colliders(root: Node3D, def: SceneDef) -> void:
 				barrier.set_meta("spell_passthrough", true)
 
 
-## 路徑遮罩：R = 路面、G = 裸土。核心區擴大時同步拉高解析度，維持約 2.7–3.0 px／公尺。
+## 路徑遮罩：R = 路面、G = 裸土、B = 踩踏程度。核心區擴大時同步拉高解析度，維持約 2.7–3.0 px／公尺。
 static func mask_image(def: SceneDef) -> Image:
 	var res := 384 if def.world_size > 100.0 else 256
 	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
 	for y in res:
 		for x in res:
 			var p := Vector2((x + 0.5) / res - 0.5, (y + 0.5) / res - 0.5) * def.world_size
-			img.set_pixel(x, y, Color(def.path_at(p), def.dirt_at(p), 0.0))
+			img.set_pixel(x, y, Color(def.path_at(p), def.dirt_at(p), def.wear_at(p)))
 	return img
 
 

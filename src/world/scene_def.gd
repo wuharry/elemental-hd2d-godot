@@ -205,6 +205,7 @@ var _sample_pos := Vector2.INF
 var _sample_cell: TerrainCell
 var _sample_path := 0.0
 var _sample_dirt := 0.0
+var _sample_wear := 0.0
 
 
 ## 路徑、裸土與房屋定案後建立。重新編排這三份資料時也要重建。
@@ -281,12 +282,14 @@ func _sample_ground(p: Vector2) -> void:
 	_sample_cell = _terrain.get(Vector2i((p / CELL_SIZE).floor()))
 	_sample_path = 0.0
 	_sample_dirt = 0.0
+	_sample_wear = 0.0
 	if not _sample_cell:
 		return
 	if not _sample_cell.roads.is_empty():
 		var info := path_info(p, _sample_cell.roads)
 		_sample_path = 1.0 - smoothstep(info.y * 0.5 - 0.5, info.y * 0.5 + 0.5, info.x)
 		_sample_dirt = 1.0 - smoothstep(info.y * 0.5 + 0.2, info.y * 0.5 + DIRT_REACH, info.x)
+		_sample_wear = clampf(1.0 - info.x / (info.y * 0.5), 0.0, 1.0)
 	for spot in _sample_cell.soil:
 		_sample_dirt = maxf(_sample_dirt, 1.0 - smoothstep(spot["inner"], spot["outer"], p.distance_to(spot["c"])))
 
@@ -303,6 +306,13 @@ func dirt_at(p: Vector2) -> float:
 	if _sample_pos != p:
 		_sample_ground(p)
 	return _sample_dirt
+
+
+## 路面踩踏程度 0..1：路中央走的人最多，越靠路緣越少。
+func wear_at(p: Vector2) -> float:
+	if _sample_pos != p:
+		_sample_ground(p)
+	return _sample_wear
 
 
 func in_pond(p: Vector2, margin: float = 0.0) -> bool:

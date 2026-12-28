@@ -140,7 +140,15 @@ func _static_scene_file_checks() -> void:
 			_check(not text.contains(bad), "%s 不自己建 %s（材質走 Mats、幾何走 Build、光影走 TimeOfDay）" % [f, bad])
 	for id in Scenes.LIST:
 		_check(files.has(id + "_scene.gd"), "Scenes.LIST 的 %s 有對應場景檔" % id)
-		_check(Scenes.make(id).id == id, "%s 場景檔的 id 與檔名一致" % id)
+		var def := Scenes.make(id)
+		_check(def.id == id, "%s 場景檔的 id 與檔名一致" % id)
+		if not def.paths.is_empty():
+			var road: Dictionary = def.paths[0]
+			var line: Array = road["pts"]
+			var middle: Vector2 = (line[0] + line[1]) * 0.5
+			var side: Vector2 = (line[1] - line[0] as Vector2).normalized().orthogonal() * float(road["width"]) * 0.5
+			_check(def.wear_at(middle) > 0.95 and def.wear_at(middle) > def.wear_at(middle + side),
+				"%s 路中央的踩踏比路緣重" % id)
 
 
 func _static_shader_checks() -> void:

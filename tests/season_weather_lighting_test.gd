@@ -233,6 +233,15 @@ func _check_runtime_weather_season_and_character_shader() -> void:
 			"%s 套用 pixel_character.gdshader" % layer.name)
 	var body_mat := player.sprite.material_override as ShaderMaterial
 	var weapon_mat := player.weapon.sprite.material_override as ShaderMaterial
+	# 被擋住時的輪廓要和本體用同一張圖、同一種切格，翻滾換圖後也一樣。
+	var outline := body_mat.next_pass as ShaderMaterial
+	_check(outline != null and _outline_follows(player, outline), "身體輪廓跟著站姿圖集")
+	player._rolling = Player.WARDROBE.roll_textures(player.outfit)
+	player._show_roll(true)
+	_check(player.sprite.vframes == 1 and _outline_follows(player, outline), "身體輪廓跟著翻滾圖集")
+	player._show_roll(false)
+	player._rolling.clear()
+	_check(player.sprite.vframes == Player.ATLAS_ROWS and _outline_follows(player, outline), "翻滾結束後輪廓換回站姿圖集")
 	_check(float(body_mat.get_shader_parameter("bounce_energy")) > 0.05, "裝備琥珀法杖時啟用持杖側暖色反光")
 	player.aim_dir = Vector3(-1, 0, 0).rotated(Vector3.UP, player.camera_yaw)
 	player._refresh_sprite()
@@ -383,3 +392,9 @@ func _check_cold_weather_is_snow() -> void:
 	tod.set_weather("clear", true)
 	main.queue_free()
 	await process_frame
+
+
+func _outline_follows(player: Player, outline: ShaderMaterial) -> bool:
+	var body := player.sprite.material_override as ShaderMaterial
+	return outline.get_shader_parameter("albedo_tex") == body.get_shader_parameter("albedo_tex") \
+		and outline.get_shader_parameter("frames") == Vector2(player.sprite.hframes, player.sprite.vframes)

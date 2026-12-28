@@ -66,7 +66,7 @@ src/combat/elements.gd、element_queue.gd：純邏輯（RefCounted，不碰節�
 - [回程捷徑](design/world_routes.md)的永久狀態由 `Player.routes` 持有，`Scenes.make()` 套用至兩端的 `SceneDef`。靜態門框隨場景合批，`ShortcutMachine` 的閘門、吊籠、鏈條與絞盤各自合批。過場期間暫停戰鬥與操作，結束時回到 y = 0。
 - 新增物件的流程：在對應 Builder 加一個函式 → 在對應 `*_scene.gd` 的資料或 `populate()` 加一筆 → 跑截圖驗收。
 - 場景清單在 `Scenes.LIST`，共用地形／路徑定義在 `SceneDef`。場景光影差異仍只放在 `TimeOfDay.PRESETS.scene_overrides`，不在場景檔各寫一套。
-- 合併網格必須保留原始像素座標、材質、風動中心、陰影模式、碰撞和動畫。`--no-batching` 可拍原始網格作比較。樹冠遮擋使用 `foliage_reveal.gdshaderinc` 的像素格鏤空，不用半透明，且不改陰影輪廓。
+- 合併網格必須保留原始像素座標、材質、風動中心、陰影模式、碰撞和動畫。`--no-batching` 可拍原始網格作比較。樹冠遮擋使用 `foliage_reveal.gdshaderinc` 的像素格鏤空，不用半透明，且不改陰影輪廓。房屋、岩壁與樹幹不鏤空，主角過半被擋時由 `character_occluded.gdshader` 畫像素輪廓。
 
 ## 5. 規則狀態（玩法）
 
@@ -110,6 +110,7 @@ godot --headless --path . --script res://tests/element_orbit_test.gd # 佇列狀
 godot --headless --path . --script res://tests/spell_fx_test.gd     # 法術粒子池與柔邊層：固定容量、不新增節點、火不穿牆、會自行消失
 godot --headless --path . --script res://tests/fusion_fx_test.gd    # 12 種融合元素：構造物登場與白閃對拍、霧不出界、藤蔓續纏、切回像素版、全部回收
 godot --path . --script res://tests/element_altar_fx_test.gd     # 祭壇動畫、連續電弧／水流、合批及局部燈（需真實渲染）
+godot --path . --script res://tests/occluded_outline_test.gd    # 主角被擋住才描邊，細柱與矮草不觸發（需真實渲染）
 godot --path . --script res://tests/element_glow_test.gd         # 關閉場景光後逐元素比較 glow 開／關，含正負控制
 godot --headless --path . --script res://tests/adventure_route_test.gd # 主線與河岸環線往返
 godot --headless --fixed-fps 60 --path . --script res://tests/shortcut_route_test.gd # 兩座機關、四種路網、實際乘梯與存檔

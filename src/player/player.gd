@@ -30,6 +30,7 @@ const WeaponAppearance := preload("res://src/player/weapon_visual.gd")
 const HeldWeapon := preload("res://src/player/held_weapon.gd")
 const DEFAULT_WEAPON := preload("res://assets/weapons/amber_staff.tres")
 const CHAR_SHADER := preload("res://shaders/pixel_character.gdshader")
+const OUTLINE_SHADER := preload("res://shaders/character_occluded.gdshader")
 # B 版在世界中的顯示倍率。圖集與杖光共用同一個像素到公尺的換算。
 const VISUAL_SCALE := 1.2
 const PIXEL := VISUAL_SCALE / 32.0
@@ -100,6 +101,8 @@ var hand_sprite: Sprite3D
 var weapon: HeldWeapon
 var equipped_weapon: WeaponAppearance = DEFAULT_WEAPON
 var _body_mat: ShaderMaterial
+## 身體被場景擋住時的像素輪廓，接在身體材質後面畫，跟著同一格動作與換裝。
+var _outline_mat: ShaderMaterial
 var _standing: Array[Texture2D]
 var _rolling: Array[Texture2D]
 var _showing_roll := false
@@ -126,6 +129,9 @@ func _ready() -> void:
 
 	sprite = _new_layer()
 	_body_mat = sprite.material_override
+	_outline_mat = ShaderMaterial.new()
+	_outline_mat.shader = OUTLINE_SHADER
+	_body_mat.next_pass = _outline_mat
 	weapon = HeldWeapon.new()
 	add_child(weapon)
 	weapon.equip(equipped_weapon)
@@ -209,7 +215,10 @@ func _show_roll(active: bool) -> void:
 	sprite.hframes = CharacterAnimation.ROLL_ANGLES.size() if active else ATLAS_COLUMNS
 	sprite.vframes = 1 if active else ATLAS_ROWS
 	sprite.offset.x = 0 if active else -BODY_OFFSET_X
-	_dress(sprite, _rolling if active else _standing)
+	var maps := _rolling if active else _standing
+	_dress(sprite, maps)
+	_outline_mat.set_shader_parameter("albedo_tex", maps[0])
+	_outline_mat.set_shader_parameter("frames", Vector2(sprite.hframes, sprite.vframes))
 
 
 ## 僅在讀取存檔、或首次選職業成功寫入後鎖定。舊檔仍可選一次。

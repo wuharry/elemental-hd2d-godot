@@ -6,6 +6,8 @@ render_mode depth_draw_opaque, cull_disabled;
 // 3. 每個 3D 實時光源（太陽／月亮／路燈／營火／傳送門／法術）即時驅動受光與輪廓光（Rim Light）。
 // 4. 金飾帶高光，琥珀晶石自發光，並在持杖側投射柔和近距暖色反光。
 
+#include "res://shaders/character_billboard.gdshaderinc"
+
 uniform sampler2D albedo_tex : source_color, filter_nearest, repeat_disable;
 uniform sampler2D normal_tex : hint_normal, filter_nearest, repeat_disable;
 uniform sampler2D material_tex : filter_nearest, repeat_disable;
@@ -35,29 +37,12 @@ void vertex() {
 		float c = cos(swing_angle);
 		VERTEX.xy = swing_pivot + mat2(vec2(c, s), vec2(-s, c)) * (VERTEX.xy - swing_pivot);
 	}
-	vec3 node_scale = vec3(
-		length(MODEL_MATRIX[0].xyz),
-		length(MODEL_MATRIX[1].xyz),
-		length(MODEL_MATRIX[2].xyz)
-	);
-	// 陰影 pass 的 INV_VIEW_MATRIX 是光源視角；紙片須始終對齊主攝影機。
-	vec2 fwd_xz = MAIN_CAM_INV_VIEW_MATRIX[2].xz;
-	vec3 world_forward = length(fwd_xz) > 0.0001
-		? normalize(vec3(fwd_xz.x, 0.0, fwd_xz.y))
-		: vec3(0.0, 0.0, 1.0);
-	vec3 world_up = vec3(0.0, 1.0, 0.0);
-	vec3 world_right = normalize(cross(world_up, world_forward));
-	mat4 bill_model = mat4(
-		vec4(world_right * node_scale.x, 0.0),
-		vec4(world_up * node_scale.y, 0.0),
-		vec4(world_forward * node_scale.z, 0.0),
-		MODEL_MATRIX[3]
-	);
+	mat4 bill_model = character_billboard(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
 	MODELVIEW_MATRIX = VIEW_MATRIX * bill_model;
 	mat3 view_rot = mat3(VIEW_MATRIX);
-	v_right = normalize(view_rot * world_right);
-	v_up = normalize(view_rot * world_up);
-	v_forward = normalize(view_rot * world_forward);
+	v_right = normalize(view_rot * bill_model[0].xyz);
+	v_up = normalize(view_rot * bill_model[1].xyz);
+	v_forward = normalize(view_rot * bill_model[2].xyz);
 	MODELVIEW_NORMAL_MATRIX = mat3(v_right, v_up, v_forward);
 }
 
