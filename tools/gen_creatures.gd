@@ -369,9 +369,9 @@ static func _mantle(a: Art, x: int, y: int) -> void:
 
 
 static func _moss_cap(a: Art, x: int, y: int) -> void:
-	a.row(x, y, 10, "m")
-	a.row(x + 1, y - 1, 7, "M")
-	for sprout: Array in [[1, 2], [4, 1], [6, 3]]:
+	a.row(x, y, 13, "m")
+	a.row(x + 1, y - 1, 10, "M")
+	for sprout: Array in [[1, 2], [5, 1], [8, 3], [10, 1]]:
 		for i: int in sprout[1]:
 			a.put(x + sprout[0], y - 2 - i, "M")
 
@@ -386,14 +386,16 @@ static func draw_golem(facing: int, column: int, armored: bool) -> Dictionary:
 	var arm := Vector2i.ZERO
 	var far := Vector2i.ZERO
 	var lean := 0
+	var sway := 0
 	if column < 4:
 		bob = [0, 0, 1, 1][column]
 	elif column < 10:
 		var phase := TAU * (column - 4) / 6.0
-		lift = [roundi(maxf(0.0, sin(phase)) * 3.0), roundi(maxf(0.0, -sin(phase)) * 3.0)]
+		lift = [roundi(maxf(0.0, sin(phase)) * 4.0), roundi(maxf(0.0, -sin(phase)) * 4.0)]
+		sway = roundi(sin(phase))
 		reach = [roundi(cos(phase) * 3.0), roundi(-cos(phase) * 3.0)]
 		bob = 1 if (column - 4) % 3 == 0 else 0
-		arm = Vector2i(-reach[0], 0) if facing == 2 else Vector2i(0, roundi(-sin(phase)))
+		arm = Vector2i(-reach[0], 0) if facing == 2 else Vector2i(0, roundi(-sin(phase) * 2.0))
 		far = -arm
 	elif column == 10:
 		bob = 1
@@ -409,26 +411,28 @@ static func draw_golem(facing: int, column: int, armored: bool) -> Dictionary:
 		var tx := cx + lean
 		_fist(a, tx - 2 + far.x, 25 + ub, false)
 		_boot(a, cx - 5 + reach[1], 39 - lift[1], false)
-		a.box(tx - 5, 35 + ub, 11, 4, "cab")
-		a.box(tx - 7, 22 + ub, 14, 13, "etn", 2)
-		a.rect(tx - 7, 31 + ub, 14, 2, "r")
-		a.stamp(tx + 4, 25 + ub, ["gg", "og", "gg"])
+		a.box(tx - 6, 35 + ub, 13, 4, "cab")
+		a.box(tx - 9, 22 + ub, 18, 13, "etn", 2)
+		a.rect(tx - 9, 31 + ub, 18, 2, "r")
+		a.stamp(tx + 6, 25 + ub, ["gg", "og", "gg"])
 		_boot(a, cx - 4 + reach[0], 39 - lift[0], true)
-		a.tri(Vector2(tx - 3, 12 + ub), Vector2(tx + 2, 11 + ub), Vector2(tx - 5, 3 + ub), "y")
-		a.box(tx - 6, 10 + ub, 15, 13, "etn", 2)
-		a.rect(tx + 2, 15 + ub, 7, 5, "i")
-		a.rect(tx + 5, 17 + ub, 3, 2, "o")
-		a.put(tx + 5, 17 + ub, "i")
-		a.put(tx + 7, 18 + ub, "w")
-		_moss_cap(a, tx - 5, 10 + ub)
+		a.tri(Vector2(tx - 3, 10 + ub), Vector2(tx + 2, 9 + ub), Vector2(tx - 6, 1 + ub), "y")
+		a.box(tx - 8, 8 + ub, 19, 15, "etn", 2)
+		a.rect(tx + 4, 14 + ub, 7, 6, "i")
+		a.rect(tx + 7, 16 + ub, 3, 3, "o")
+		a.put(tx + 7, 16 + ub, "i")
+		a.put(tx + 9, 18 + ub, "w")
+		_moss_cap(a, tx - 7, 8 + ub)
 		a.box(tx - 3, 21 + ub, 6, 5, "abi")
 		_fist(a, tx - 4 + arm.x, 24 + ub + arm.y, true)
 		if armored:
-			_mantle(a, tx - 7, 16 + ub)
+			_mantle(a, tx - 9, 17 + ub)
 		return _finish(a.cells, a.normals, SPECS.stone_golem, Sheet.SHEETS.stone_golem.frame)
 
 	_boot(a, cx - 11, 39 - lift[0], true)
 	_boot(a, cx + 2, 39 - lift[1], true)
+	# 走路時上半身往踩地的那隻腳偏一格，重心才看得出來。
+	cx += sway
 	a.box(cx - 7, 35 + ub, 14, 4, "cab")
 	a.box(cx - 11, 22 + ub, 22, 13, "etn", 2)
 	a.rect(cx - 11, 31 + ub, 22, 2, "r")
@@ -449,20 +453,20 @@ static func draw_golem(facing: int, column: int, armored: bool) -> Dictionary:
 		_mantle(a, cx - 23, 16 + ub)
 		_mantle(a, cx + 10, 16 + ub)
 	for side: int in [-1, 1]:
-		a.tri(Vector2(cx + side * 8, 14 + ub), Vector2(cx + side * 5, 11 + ub), Vector2(cx + side * 11, 4 + ub), "y")
-	a.box(cx - 8, 10 + ub, 16, 13, "etn", 2)
+		a.tri(Vector2(cx + side * 10, 12 + ub), Vector2(cx + side * 6, 9 + ub), Vector2(cx + side * 13, 2 + ub), "y")
+	a.box(cx - 10, 8 + ub, 20, 15, "etn", 2)
 	if facing == 0:
-		a.rect(cx - 5, 15 + ub, 12, 5, "i")
-		a.rect(cx - 4, 17 + ub, 3, 2, "o")
-		a.rect(cx + 3, 17 + ub, 3, 2, "o")
-		a.put(cx - 2, 17 + ub, "i")
-		a.put(cx + 3, 17 + ub, "i")
-		a.put(cx - 4, 18 + ub, "w")
-		a.put(cx + 5, 18 + ub, "w")
-		a.stamp(cx, 11 + ub, [".g.", "gyg", ".g."])
+		a.rect(cx - 6, 14 + ub, 14, 6, "i")
+		a.rect(cx - 5, 16 + ub, 4, 3, "o")
+		a.rect(cx + 3, 16 + ub, 4, 3, "o")
+		a.put(cx - 2, 16 + ub, "i")
+		a.put(cx + 3, 16 + ub, "i")
+		a.put(cx - 5, 18 + ub, "w")
+		a.put(cx + 6, 18 + ub, "w")
+		a.stamp(cx, 9 + ub, [".g.", "gyg", ".g."])
 	else:
-		a.rect(cx - 1, 13 + ub, 2, 9, "n")
-	_moss_cap(a, cx - 6, 10 + ub)
+		a.rect(cx - 1, 11 + ub, 2, 11, "n")
+	_moss_cap(a, cx - 7, 8 + ub)
 	if punch:
 		# 朝鏡頭揮下的拳頭畫得比較大，蓋在腰前。
 		a.box(cx - 9, 27, 13, 14, "etn", 2)
