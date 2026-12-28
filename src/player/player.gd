@@ -19,6 +19,14 @@ const Action := PhysicalCombat.Action
 const BLADE := preload("res://assets/weapons/amber_blade.res")
 
 const SPEED := 5.2
+# m/s²。轉向比起跑快，放手時讓最後一步收住，不把瞄準也一起平滑。
+const DRIVE := 52.0
+const BRAKE := 156.0
+const TURN := 168.0
+const ICE_DRIVE := 23.0
+const ICE_BRAKE := 26.0
+const ICE_GLIDE := 1.25
+const THROW_RECOVERY := 0.30
 const AIM_INNER_RATIO := 0.55
 const CHARGE_SECONDS := 1.0
 const MUZZLE_OFFSET := 0.5
@@ -59,6 +67,24 @@ var kit := FieldKit.new()
 var physical_enabled := false
 var job_locked := false
 var physical_step_allowed: Callable
+## 森林 3D 模型主動啟用。過程中切換外觀時，已經開始的翻滾按原曲線完成。
+var motion_3d := false:
+	set(active):
+		motion_3d = active
+		gliding = false
+		_pivoting = false
+		throw_left = 0.0
+var on_ice: Callable
+var gliding := false
+var item_socket: Node3D
+var gadget_model: Callable
+var throw_left := 0.0
+var thrown_item := FieldKit.NONE
+var _throw_dir := Vector3.ZERO
+var _dash_3d := false
+var _dash_stopped := false
+var _dash_hit := KinematicCollision3D.new()
+var _pivoting := false
 var _orbit: Node3D
 var _previous_weapon: WeaponAppearance
 var armed_shortcut := -1
@@ -74,6 +100,8 @@ var training_mode := false
 var _revive_time := 0.0
 ## 搖桿輸入，x 右、y 下（螢幕方向），長度 0..1。
 var move_input := Vector2.ZERO
+var _held_at_exit := Vector2.ZERO
+var _into_road := Vector2.ZERO
 ## 右搖桿的螢幕方向；非零時瞄準優先於移動面向。
 var aim_input := Vector2.ZERO
 ## 截圖驗收時可關閉鍵盤輸入，避免背景按鍵影響畫面方向。
@@ -119,6 +147,9 @@ var _stretch := 1.0
 
 
 func _ready() -> void:
+	# 沿坡面保持步速。下樓貼住下一階，停在半途時由 CharacterBody3D 固定腳底。
+	floor_constant_speed = true
+	floor_snap_length = 0.22
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
@@ -254,6 +285,14 @@ func set_physical_enabled(enabled: bool) -> void:
 func cancel_physical() -> void:
 	physical.cancel()
 	kit.cancel()
+	if motion_3d:
+		gliding = false
+		_pivoting = false
+		throw_left = 0.0
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_was_moving = false
+		_animation_time = 0.0
 	if _showing_roll:
 		_refresh_sprite()
 
@@ -276,7 +315,30 @@ func begin_item(item: int, source: String) -> bool:
 	if kit.stock[item] == 0:
 		notice.emit("%s已用完，回村補充" % FieldKit.NAMES[item])
 		return false
-	return kit.begin(item, source)
+	if not kit.begin(item, source):
+		return false
+	throw_left = 0.0
+	return true
+
+
+## 拖曳期間只有身體轉向落點，取消不影響原本的輸入面向。
+func look_direction() -> Vector3:
+	if kit.selected != FieldKit.NONE and not kit.aim.is_zero_approx():
+		return kit.aim.normalized()
+	if throw_left > THROW_RECOVERY * 0.55:
+		return _throw_dir
+	return aim_dir
+
+
+## 只有成功扣量才送手。判定仍以原投擲線為準，這裡只給畫面離手點。
+func release_item(item: int, end: Vector3) -> Vector3:
+	var origin := item_socket.global_position if is_instance_valid(item_socket) else global_position + Vector3.UP * 0.95
+	var direction := end - global_position
+	direction.y = 0.0
+	_throw_dir = aim_dir if direction.is_zero_approx() else direction.normalized()
+	thrown_item = item
+	throw_left = THROW_RECOVERY
+	return origin
 
 
 func request_physical(action: int, confirmation := 0) -> bool:
@@ -294,7 +356,11 @@ func request_physical(action: int, confirmation := 0) -> bool:
 		forward = Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	if not physical.begin(action, forward, confirmation):
 		return false
+	_dash_3d = motion_3d
+	_dash_stopped = false
+	_pivoting = false
 	kit.cancel()
+	throw_left = 0.0
 	return true
 
 
@@ -306,18 +372,111 @@ func replace_element(slot: int, element: int) -> void:
 	loadout_changed.emit()
 
 
+func clear_entrance() -> void:
+	_held_at_exit = Vector2.ZERO
+
+
+## 同一推延續步速。僅在彎道修正朝向，轉向或放手後立即回到畫面座標。
+func follow_entrance(held: Vector2, outward: Vector2, inward: Vector2, speed: float) -> void:
+	var raw := raw_movement_input()
+	if raw.normalized().dot(held.normalized()) < 0.97:
+		return
+	var direction := raw.normalized().rotated(-camera_yaw)
+	if not inward.is_equal_approx(outward):
+		_held_at_exit = held.normalized()
+		_into_road = direction
+	velocity = Vector3(direction.x, 0, direction.y) * minf(speed, SPEED * raw.length())
+
+
 func _movement_input() -> Vector2:
+	var raw := raw_movement_input()
+	if not _held_at_exit.is_zero_approx():
+		if raw.normalized().dot(_held_at_exit) >= 0.97:
+			return _into_road.rotated(camera_yaw) * raw.length()
+		_held_at_exit = Vector2.ZERO
+	return raw
+
+
+func raw_movement_input() -> Vector2:
 	if accept_keyboard:
 		var kb := Vector2(
 			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 		if kb != Vector2.ZERO:
+			# 3D 試玩可用鍵盤做出搖桿輕推的步速，不占用翻滾鍵。
+			if motion_3d and Input.is_key_pressed(KEY_CTRL):
+				return kb.normalized() * 0.26
 			return kb.normalized()
-	return move_input
+	if not motion_3d:
+		return move_input
+	return move_input.limit_length(1.0) if move_input.is_finite() else Vector2.ZERO
+
+
+## 用幀內平均速度走，幀末速度留給下一次加速。提早到達目標時只積分加速的時間。
+func _walk(dir: Vector3, speed: float, delta: float) -> void:
+	var ice: bool = speed > 0.0 and on_ice.is_valid() and on_ice.call(global_position)
+	gliding = ice and dir.is_zero_approx()
+	if ice:
+		speed *= (SPEED + ICE_GLIDE) / SPEED
+	var start := Vector3(velocity.x, 0.0, velocity.z).limit_length(speed)
+	var target := dir * speed
+	# 急轉反向時同一腳蹬到轉完。跨過零速後不會被當成重新起跑。
+	_pivoting = not ice and not target.is_zero_approx() and (_pivoting or start.dot(target) < 0.0)
+	var rate := DRIVE
+	if ice:
+		rate = ICE_BRAKE if target.is_zero_approx() else ICE_DRIVE
+	elif _pivoting:
+		rate = TURN
+	elif target.length_squared() < start.length_squared():
+		rate = BRAKE
+	var finish := start.move_toward(target, rate * delta)
+	if finish.is_equal_approx(target):
+		_pivoting = false
+	var time := minf(delta, start.distance_to(target) / rate)
+	var average := finish.lerp(start, 0.5 * time / delta)
+	average.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
+	velocity = average
+	move_and_slide()
+	# 保留沿牆分量。不能把碰撞擋掉的速度存到離牆後才放出來。
+	for i in get_slide_collision_count():
+		var normal := get_slide_collision(i).get_normal()
+		if absf(normal.y) < cos(floor_max_angle) and finish.dot(normal) < 0.0:
+			_pivoting = false
+			normal.y = 0.0
+			finish = finish.slide(normal.normalized())
+	velocity.x = finish.x
+	velocity.z = finish.z
+
+
+## 翻滾與突進鎖定方向，沿路檢查無橋的缺口。觸牆後本次剩餘路程作廢。
+func _dash(delta: float) -> void:
+	gliding = false
+	var step := physical.direction * physical.travel(delta, true) if not _dash_stopped else Vector3.ZERO
+	if physical_step_allowed.is_valid():
+		var samples := ceili(step.length() / 0.10)
+		for i in samples:
+			if not physical_step_allowed.call(global_position + step * (float(i + 1) / samples)):
+				step *= float(i) / samples
+				_dash_stopped = true
+				break
+	var before := global_position
+	var fall := 0.0 if is_on_floor() else velocity.y - 20.0 * delta
+	velocity = step / delta
+	velocity.y = fall
+	# 同樣讓地面吸附和斜坡生效，牆面則只走到第一次接觸。
+	if not step.is_zero_approx() and test_move(global_transform, step, _dash_hit) and absf(_dash_hit.get_normal().y) < cos(floor_max_angle):
+		_dash_stopped = true
+		move_and_collide(step)
+	else:
+		move_and_slide()
+		_dash_stopped = _dash_stopped or is_on_wall()
+	velocity.x = (global_position.x - before.x) / delta
+	velocity.z = (global_position.z - before.z) / delta
 
 
 func _physics_process(delta: float) -> void:
 	_t += delta
+	throw_left = maxf(0.0, throw_left - delta)
 	knowledge.tick_cooldowns(delta)
 	combat_state.tick(delta)
 	if combat_state.health <= 0.0:
@@ -350,22 +509,25 @@ func _physics_process(delta: float) -> void:
 	if physical.sneaking:
 		move_speed *= PhysicalCombat.SNEAK_SPEED
 	var attacking := physical.action != PhysicalCombat.IDLE
+	var before := global_position
 	if attacking:
 		aim_dir = physical.direction
-		if physical.action in [Action.RUSH, Action.ROLL]:
-			dir = physical.direction
-			move_speed = physical.travel(delta) / delta
-		else:
+		if physical.action not in [Action.RUSH, Action.ROLL]:
 			move_speed *= 0.35 if physical.action == Action.ATTACK else 0.12
-	velocity.x = dir.x * move_speed
-	velocity.z = dir.z * move_speed
-	velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
-	if attacking and physical.action in [Action.RUSH, Action.ROLL]:
-		var step := dir * move_speed * delta
-		velocity.y = 0.0
-		if not physical_step_allowed.is_valid() or physical_step_allowed.call(global_position + step):
-			move_and_collide(step)
+	if physical.action in [Action.RUSH, Action.ROLL]:
+		if _dash_3d:
+			_dash(delta)
+		else:
+			velocity = physical.direction * (physical.travel(delta) / delta)
+			var step := velocity * delta
+			if not physical_step_allowed.is_valid() or physical_step_allowed.call(global_position + step):
+				move_and_collide(step)
+	elif motion_3d:
+		_walk(dir, move_speed, delta)
 	else:
+		velocity.x = dir.x * move_speed
+		velocity.z = dir.z * move_speed
+		velocity.y = 0.0 if is_on_floor() else velocity.y - 20.0 * delta
 		move_and_slide()
 
 	if physical.advance(delta):
@@ -377,9 +539,10 @@ func _physics_process(delta: float) -> void:
 	elif input.length() > 0.1:
 		aim_dir = dir.normalized()
 	# 用實際位移決定踏步，推著牆時不會繼續原地走。
-	var actual := get_position_delta()
-	var horizontal_speed := Vector2(actual.x, actual.z).length() / maxf(delta, 0.0001)
-	_update_animation(delta, horizontal_speed)
+	var actual := global_position - before if motion_3d else get_position_delta()
+	var speed := 0.0 if gliding else Vector2(actual.x, actual.z).length() / maxf(delta, 0.0001)
+	gliding = gliding and actual.length_squared() > 0.000001
+	_update_animation(delta, speed)
 
 
 ## 分區過場暫停物理，依演出實際走過的距離更新腳步，垂直乘梯時站定。

@@ -144,12 +144,20 @@ func covers(offset: Vector3) -> bool:
 
 
 ## 由物理幀積分，末幀只走剩下的一段。實際移動仍受角色碰撞與場景限制。
-func travel(delta: float) -> float:
+func travel(delta: float, shoulder_roll := false) -> float:
+	if action == Action.ROLL and shoulder_roll:
+		return 2.5 * (_roll_progress(elapsed + delta) - _roll_progress(elapsed))
 	if action not in [Action.ROLL, Action.RUSH]:
 		return 0.0
 	var duration := 0.18
 	var distance := 2.5 if action == Action.ROLL else 3.1
 	return distance * clampf((duration - elapsed) / duration, 0.0, delta / duration)
+
+
+## 蹬地時已有初速，過肩加快，腳掌著地時降至零，最後 0.06 秒起身。
+static func _roll_progress(seconds: float) -> float:
+	var t := clampf(seconds / 0.24, 0.0, 1.0)
+	return t * (0.5 + t * (2.0 - 1.5 * t))
 
 
 func evading() -> bool:
