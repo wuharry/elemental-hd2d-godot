@@ -15,10 +15,17 @@ const SNOW_LABEL := "雪"
 const REFLECTION_SUN_LAYER := 1 << 3
 const MAIN_SUN_LAYER := 1 << 4
 const REFLECTION_CAPTURE_DISTANCE := 40.0
+const NEIGHBOR_RANGE := 11.0
 
 ## sun_yaw／sun_pitch：太陽（夜晚是月亮）的方向，單位度。yaw 135 = 從右後方照向鏡頭。
 ## win0／win1／win2：三種窗戶的發光強度。lamps：路燈與門燈的強度倍率。
 const PRESETS := {
+	"orrery": {"energy": 1.65, "range": 5.3},
+	"tailor_lamp": {"energy": 2.6, "range": 7.6},
+	"indoor_light": {"color": Color("#ffedac"), "energy": 3.8, "range": 5.5, "seconds": 6.0},
+	"hearth": {"color": Color("#ff8835"), "energy": 4.5, "range": 8.0, "fog": 0.26},
+	"guest_stove": {"color": Color("#ff9a48"), "energy": 2.4, "range": 5.5, "fog": 0.24},
+	"inn_door": {"energy": 1.25, "range": 6.2},
 	# 太陽、天空按這些時刻穿過四組原色。深夜保持原有月光，清晨提早熄燈，日落前才點燈。
 	"cycle": {
 		"hours": [3.5, 6.5, 12.0, 20.0, 22.5],
@@ -75,6 +82,27 @@ const PRESETS := {
 	},
 	# 場景微調也集中在同一份 PRESETS；"*" 套所有時段，再套個別時段。
 	"scene_overrides": {
+		"inn_west": {"*": {"ambient_color": Color("#94bfda"), "ambient_energy": 1.12}},
+		"inn_middle": {"*": {"ambient_color": Color("#a6b6e0"), "ambient_energy": 1.13}},
+		"inn_east": {"*": {"ambient_color": Color("#baaadb"), "ambient_energy": 1.16}},
+		"tailor": {"*": {"ambient_color": Color("#c6a6ec"), "ambient_energy": 1.12, "lamps": 0.90}},
+		"apothecary": {"*": {"ambient_color": Color("#73b2d3"), "ambient_energy": 1.08, "win0": 0.15}},
+		"bakery": {"*": {"ambient_color": Color("#ceb9b4"), "ambient_energy": 1.02, "lamps": 0.92}},
+		"dyeworks": {"*": {"ambient_color": Color("#97bfdc"), "ambient_energy": 1.18, "win0": 0.36}},
+		"clocktower": {"*": {"ambient_color": Color("#9d9bf1"), "ambient_energy": 1.12, "win0": 0.12}},
+		"tavern": {
+			"*": {
+				"sky_top": Color("#030411"), "sky_horizon": Color("#080817"),
+				"ambient_color": Color("#909ad0"), "ambient_energy": 0.94,
+				"fog_color": Color("#1b2038"), "fog_density": 0.001,
+				"vol_density": 0.0035, "vol_albedo": Color("#8987b2"),
+				"win0": 0.24, "win1": 0.27, "lamps": 0.78, "glow": 0.66, "saturation": 1.03, "contrast": 1.05,
+			},
+			"morning": {"sun_yaw": 148.0, "sun_pitch": -32.0, "sun_color": Color("#ffe5af"), "sun_energy": 3.6, "win0": 0.87},
+			"day": {"sun_yaw": 233.0, "sun_pitch": -52.0, "sun_color": Color("#fff4dd"), "sun_energy": 3.45, "win0": 0.62, "win1": 0.07, "lamps": 0.61},
+			"dusk": {"sun_yaw": 237.0, "sun_pitch": -23.0, "sun_color": Color("#ff9e55"), "sun_energy": 3.5, "win1": 0.72},
+			"night": {"sun_yaw": 202.0, "sun_pitch": -40.0, "sun_color": Color("#83b7ff"), "sun_energy": 1.5, "ambient_energy": 0.74, "lamps": 0.95, "win0": 0.09, "win1": 0.86},
+		},
 		"forest": {
 			"morning": {"vol_density": 0.022},
 			"day": {"vol_density": 0.009, "ambient_energy": 0.75},
@@ -83,7 +111,7 @@ const PRESETS := {
 		"snow": {
 			"*": {"saturation": 1.04},
 			"morning": {"ambient_color": Color("#a9b8dc"), "fog_color": Color("#f2dcd0"), "vol_density": 0.012, "sun_energy": 1.9},
-			"day": {"ambient_color": Color("#bcd0f0"), "ambient_energy": 0.8, "fog_color": Color("#e2ecf8"), "fog_density": 0.004, "sun_energy": 1.9, "vol_density": 0.007},
+			"day": {"ambient_color": Color("#aec7ef"), "ambient_energy": 0.77, "fog_color": Color("#dae7f7"), "fog_density": 0.002, "sun_energy": 1.72, "vol_density": 0.005},
 			"dusk": {"ambient_color": Color("#8a8fd0"), "sun_energy": 1.6},
 			"night": {"ambient_color": Color("#34487e"), "ambient_energy": 0.95, "sun_energy": 0.7},
 		},
@@ -328,6 +356,7 @@ var cycle_active := false
 var cycle_from := "day"
 var cycle_to := "day"
 var cycle_weight := 0.0
+var _cycle_lamps := 0.0
 var _cycle_hour := -1.0
 var _weather_delta := 0.0
 var _cloud_cover := 0.0
@@ -355,6 +384,22 @@ var _to: Dictionary = {}
 var _now: Dictionary = {}
 var _t := 1.0
 var _profile: GraphicsProfile
+
+
+## 鄰區與本區共用時鐘、天空和光源，分開保存兩邊的原色，避免移動時反覆混入前一幀的結果。
+class Neighbor:
+	var palette: Mats.Palette
+	var clear: Dictionary
+	var rain: Dictionary
+	var outdoor: bool
+	var yaw_degrees: float
+	var weight := 0.0
+	var start: Dictionary
+	var now: Dictionary = {}
+	var mixed: Dictionary = {}
+
+
+var _neighbor: Neighbor
 
 
 func _ready() -> void:
@@ -448,6 +493,9 @@ static func _apply_override_layer(presets: Dictionary, overrides: Dictionary, so
 ## 只接受四時段基底已有的欄位；風格測試也用這個函式檢查每個場景的數值範圍。
 static func resolve(scene_id: String, season: String = "summer", weather_name: String = "clear", outdoor: bool = true) -> Dictionary:
 	var presets := _base_presets()
+	# 店屋共用旅店的遮光、窗格日照和夜色，再依各室的材質調整。
+	if scene_id in SceneDef.SHOPS and scene_id != "tavern":
+		_apply_override_layer(presets, PRESETS.scene_overrides.tavern, "scene_overrides")
 	_apply_override_layer(presets, PRESETS["scene_overrides"].get(scene_id, {}), "scene_overrides")
 	if outdoor and season != "summer":
 		_apply_override_layer(presets, PRESETS["season_overrides"].get(season, {}), "season_overrides")
@@ -458,6 +506,7 @@ static func resolve(scene_id: String, season: String = "summer", weather_name: S
 
 ## 換場景或換季節時依 id 與季節查同一份 PRESETS。
 func apply_scene(def: SceneDef) -> void:
+	_neighbor = null
 	_scene_id = def.id
 	_season = def.season if def.supports_seasons else "summer"
 	_outdoor = def.outer_ground
@@ -469,6 +518,44 @@ func apply_scene(def: SceneDef) -> void:
 		_refresh_water_reflections()
 	else:
 		set_time(current, true)
+
+
+func set_neighbor(def: SceneDef, palette: Mats.Palette, yaw: float) -> void:
+	var next := Neighbor.new()
+	next.palette = palette
+	next.outdoor = def.outer_ground
+	var season := def.season if def.supports_seasons else "summer"
+	next.clear = resolve(def.id, season, "clear", next.outdoor)
+	next.rain = resolve(def.id, season, "rain", next.outdoor)
+	# 兩邊的太陽先在各自座標中取短弧，再疊加地圖旋轉。折返時固定正反向，
+	# 讓相同的半圈旋轉以 +π 或 -π 表示時，仍得到同一側的夕陽。
+	if is_equal_approx(absf(yaw), PI):
+		yaw = PI if _scene_id < def.id else -PI
+	next.yaw_degrees = rad_to_deg(yaw)
+	_neighbor = next
+	if cycle_active:
+		_cycle_light(next.now, next.clear, next.rain, next.outdoor)
+	else:
+		next.start = _from
+		_neighbor_time(smoothstep(0.0, 1.0, _t))
+	_apply_light()
+
+
+func blend_neighbor(distance: float) -> void:
+	if not _neighbor:
+		return
+	# 整段長 22m，兩邊各走半條曲線，過分界時色調和變化速度都相同。
+	var weight := smoothstep(-NEIGHBOR_RANGE, NEIGHBOR_RANGE, -maxf(distance, 0.0))
+	if is_equal_approx(_neighbor.weight, weight):
+		return
+	_neighbor.weight = weight
+	_apply_light()
+
+
+func clear_neighbor() -> void:
+	if _neighbor:
+		_neighbor = null
+		_apply_light()
 
 
 static func period_at(hour: float) -> String:
@@ -535,21 +622,24 @@ func _draw_cycle(hour: float) -> void:
 	cycle_from = timing.periods[index]
 	cycle_to = timing.periods[index + 1]
 	cycle_weight = smoothstep(hours[index], hours[index + 1], hour)
-	var lamps := cycle_weight
+	_cycle_lamps = cycle_weight
 	if cycle_from == "day":
-		lamps = smoothstep(timing.lights_on, hours[index + 1], hour)
+		_cycle_lamps = smoothstep(timing.lights_on, hours[index + 1], hour)
 	elif cycle_from == "night":
-		lamps = smoothstep(hours[index], timing.lights_off, hour)
-	_blend(_now, _clear_presets[cycle_from], _clear_presets[cycle_to], cycle_weight, lamps)
-	if _outdoor and _cloud_cover > 0.0:
-		_blend(_rain_light, _rain_presets[cycle_from], _rain_presets[cycle_to], cycle_weight, lamps)
-		_blend(_now, _now, _rain_light, _cloud_cover, _cloud_cover)
-	# 森林晴晨的濃霧會和雨天亮燈重疊，混合途中同樣遵守 S5。
-	var fade: Vector2 = timing.lamp_fog_fade
-	_now.lamps *= 1.0 - smoothstep(fade.x, fade.y, _now.vol_density)
+		_cycle_lamps = smoothstep(hours[index], timing.lights_off, hour)
+	_cycle_light(_now, _clear_presets, _rain_presets, _outdoor)
+	if _neighbor:
+		_cycle_light(_neighbor.now, _neighbor.clear, _neighbor.rain, _neighbor.outdoor)
 	_now.rain_intensity = _precipitation if _outdoor else 0.0
 	_now.rain_wetness = _wet_ground if _outdoor else 0.0
 	_apply(_now)
+
+
+func _cycle_light(result: Dictionary, clear: Dictionary, rain: Dictionary, outdoor: bool) -> void:
+	_blend(result, clear[cycle_from], clear[cycle_to], cycle_weight, _cycle_lamps)
+	if outdoor and _cloud_cover > 0.0:
+		_blend(_rain_light, rain[cycle_from], rain[cycle_to], cycle_weight, _cycle_lamps)
+		_blend(result, result, _rain_light, _cloud_cover, _cloud_cover)
 
 
 ## 目前的壞天氣是不是雪：露天、天冷，而且天氣是「雨」。陰天的光影照用雨天那一套。
@@ -589,6 +679,9 @@ func set_time(time_name: String, instant: bool = false) -> void:
 	_from = _now.duplicate()
 	_to = _rain_presets[time_name] if weather == "rain" else _clear_presets[time_name]
 	_t = 1.0 if instant else 0.0
+	if _neighbor:
+		_neighbor.start = _neighbor.now.duplicate()
+		_neighbor_time(_t)
 	if instant:
 		_now = _to.duplicate()
 		_apply(_now)
@@ -606,9 +699,19 @@ func _process(delta: float) -> void:
 	_t = minf(_t + delta / transition_time, 1.0)
 	var k := _t * _t * (3.0 - 2.0 * _t)
 	_blend(_now, _from, _to, k, k)
+	if _neighbor:
+		_neighbor_time(k)
 	_apply(_now)
 	if _t >= 1.0:
 		_refresh_water_reflections()
+
+
+func _neighbor_time(k: float) -> void:
+	var target: Dictionary = _neighbor.rain[current] if weather == "rain" else _neighbor.clear[current]
+	if k >= 1.0:
+		_neighbor.now = target.duplicate()
+	else:
+		_blend(_neighbor.now, _neighbor.start, target, k, k)
 
 
 static func _blend(result: Dictionary, start: Dictionary, finish: Dictionary, weight: float, lamps: float) -> void:
@@ -628,7 +731,12 @@ func _refresh_water_reflections() -> void:
 		get_tree().call_group("water_reflections", "refresh", _now)
 
 
-func _apply(p: Dictionary) -> void:
+func _apply_light() -> void:
+	var p := _now
+	if _neighbor and _neighbor.weight > 0.0:
+		p = _neighbor.mixed
+		_blend(p, _now, _neighbor.now, _neighbor.weight, _neighbor.weight)
+		p.sun_yaw += _neighbor.yaw_degrees * _neighbor.weight
 	sun.rotation_degrees = Vector3(p["sun_pitch"], p["sun_yaw"], 0.0)
 	sun.light_color = p["sun_color"]
 	sun.light_energy = p["sun_energy"]
@@ -651,11 +759,31 @@ func _apply(p: Dictionary) -> void:
 	env.adjustment_saturation = p["saturation"]
 	env.adjustment_contrast = p["contrast"]
 
+	# 森林晴晨的濃霧會和雨天或鄰區亮燈重疊，合成後再套一次 S5 上限。
+	var lamps := float(p.lamps)
+	if cycle_active or (_neighbor and _neighbor.weight > 0.0):
+		var fade: Vector2 = PRESETS.cycle.lamp_fog_fade
+		lamps *= 1.0 - smoothstep(fade.x, fade.y, p.vol_density)
+	_apply_palette(Mats.active, p, lamps)
+	if _neighbor:
+		_apply_palette(_neighbor.palette, p, lamps)
+	if is_inside_tree():
+		for light: Light3D in get_tree().get_nodes_in_group("warm_lights"):
+			light.light_energy = float(light.get_meta("base_energy")) * lamps
+			# 能量為零的燈仍可能提交陰影；只在完全熄滅時隱藏，過場亮起即恢復。
+			light.visible = light.light_energy > 0.0
+
+
+static func _apply_palette(palette: Mats.Palette, p: Dictionary, lamps: float) -> void:
 	var wins := [p["win0"], p["win1"], p["win2"]]
-	for i in Mats.window_mats.size():
-		Mats.window_mats[i].emission_energy_multiplier = wins[i]
-	for m in Mats.glow_mats:
-		m.emission_energy_multiplier = p["lamps"] * 5.0
+	for i in palette.windows.size():
+		palette.windows[i].emission_energy_multiplier = wins[i]
+	for m in palette.lamps:
+		m.emission_energy_multiplier = lamps * 5.0
+
+
+func _apply(p: Dictionary) -> void:
+	_apply_light()
 	rain_wetness = float(p["rain_wetness"]) if _outdoor else 0.0
 	rain_intensity = float(p["rain_intensity"]) if _outdoor else 0.0
 	# 天冷時同一份天氣強度改用來下雪；雨的兩個數值歸零，地面不積水、不起漣漪。
@@ -669,10 +797,6 @@ func _apply(p: Dictionary) -> void:
 	var snowing := snow_intensity > 0.15
 	var raining := rain_intensity > 0.15
 	if is_inside_tree():
-		for l in get_tree().get_nodes_in_group("warm_lights"):
-			(l as Light3D).light_energy = float(l.get_meta("base_energy")) * p["lamps"]
-			# 能量為零的燈仍可能提交陰影；只在完全熄滅時隱藏，過場亮起即恢復。
-			(l as Light3D).visible = (l as Light3D).light_energy > 0.0
 		_set_particles("night_only", p["night"] > 0.3 and not raining)
 		_set_particles("rain_only", raining, rain_intensity if cycle_active else 1.0)
 		_set_particles("snow_only", snowing, snow_intensity if cycle_active else 1.0)

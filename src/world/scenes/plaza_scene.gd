@@ -1,6 +1,10 @@
 extends "res://src/world/seasonal_scene.gd"
 ## 北岸兩座橋在鐘樓下匯合。西邊沿河溯溪，東邊是露天茶座。
 
+const Clockwork := preload("res://src/world/clocktower_pieces.gd")
+const TOWER := Vector2(-4, -6.5)
+
+
 func _init() -> void:
 	super()
 	id = "plaza"
@@ -13,10 +17,14 @@ func _init() -> void:
 	river_crossing("go_village", -10)
 	river_crossing("go_market", 12)
 	interactions["go_falls"] = Vector2(-22.6, 1)
+	# 正面是往地下城的吊籠，星象室走側門，出門面向東街。
+	interactions["go_clocktower"] = TOWER + Vector2(2.33, 0)
+	entry_directions["go_clocktower"] = Vector2.RIGHT
 	paths = [
 		{"pts": [Vector2(-34, 1), Vector2(-8, 1), Vector2(0, 3), Vector2(9, 1), Vector2(18, 1)], "width": 3.2},
 		{"pts": [Vector2(-10, -23), Vector2(-10, -6), Vector2(-6, 1), Vector2(-4, 10), Vector2(9, 10), Vector2(12, 1), Vector2(12, -23)], "width": 2.8},
-		{"pts": [Vector2(-18, -9), Vector2(18, -9)], "width": 2.1}
+		{"pts": [Vector2(-18, -9), Vector2(18, -9)], "width": 2.1},
+		{"pts": [TOWER, Vector2(0.95, -6.5), Vector2(0.95, -4.5)], "width": 1.89},
 	]
 	houses = [
 		TownPieces.townhouse(Vector2(-16, -5), 51, Color("#f7d7aa"), ROOF_SLATE, 2, 10),
@@ -28,6 +36,8 @@ func _init() -> void:
 
 
 func can_grow(p: Vector2) -> bool:
+	if Rect2(-2.6, -7.72, 4.56, 2.64).has_point(p):
+		return false
 	return (absf(p.x) > 6.3 or absf(p.y) > 5.3) and super.can_grow(p)
 
 
@@ -42,7 +52,9 @@ func populate(w: GameWorld) -> void:
 		w.add_child(AmbientLife.splash(Vector3(0.9 * side, 0.49, 0), 0.18))
 		w.place(TownPieces.festival_pole(3.4, int(2 + side)), Vector2(0.75 + side * 2.5, -2.8))
 	w.place(TownPieces.bunting(5, 4), Vector2(-1.75, -2.8), 0, 3.28)
-	w.place(TownPieces.clock_tower(season == "winter"), Vector2(-4, -6.5))
+	w.place(TownPieces.clock_tower(season == "winter"), TOWER)
+	w.place(Clockwork.side_door(), TOWER + Vector2(1.67, 0), 90)
+	w.place(TownPieces.inn_mat(), interactions["go_clocktower"], 90)
 	w.place(TownPieces.paving(Vector2(3.6, 0.65), 56), Vector2(-4, -2.42))
 	for i in 8:
 		var a := TAU * i / 8 + PI / 8
@@ -57,8 +69,10 @@ func populate(w: GameWorld) -> void:
 		w.place(TownPieces.banner_post(Color("#408b97")), Vector2(side * 7, 3))
 		for x: float in [3, 9, 14]:
 			season_tree(w, Vector2(side * x, 14.5), 1.05, Color("#ddeca2"))
-	for x: float in [-20, -14, -5, 2, 7, 17, 21]:
-		season_tree(w, Vector2(x, -11.5), 0.95, Color("#d5edb4"))
+	# 橋頭兩側用較低的行道樹，讓玩家在對岸能看清橋面與燈柱。
+	for x: float in [-20, -15.1, -4.7, 2, 6.2, 18.2, 21]:
+		var near_bridge := minf(absf(x + 10.0), absf(x - 12.0)) < 6.5
+		season_tree(w, Vector2(x, -11.5), 0.69 if near_bridge else 0.95, Color("#d5edb4"))
 		w.place(TownPieces.bench(), Vector2(x, -10.6))
 	for i in 3:
 		var p := Vector2(15 + (i % 2) * 4, 4 + i * 2)
@@ -73,6 +87,6 @@ func populate(w: GameWorld) -> void:
 	w.place(TownPieces.lantern_post(), Vector2(-12, 3))
 	w.place(TownPieces.lantern_post(), Vector2(17, 2))
 	w.place(TownPieces.mage_statue(), Vector2(3, 12))
-	for p in [Vector2(-19, 8), Vector2(-9, 8), Vector2(12.8, 6), Vector2(20, -1)]:
-		season_tree(w, p, 1.15, Color("#ceeca8"), false)
+	for p: Vector2 in [Vector2(-20.75, 8.6), Vector2(-9, 8), Vector2(12.8, 6), Vector2(20, -1)]:
+		season_tree(w, p, 0.72 if p.x < -18.0 else 1.15, Color("#ceeca8"), false)
 		butterfly_home(w, p, 0.8)

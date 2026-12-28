@@ -78,6 +78,31 @@ static func collider(parent: Node3D, size: Vector3, pos: Vector3) -> StaticBody3
 	return body
 
 
+## 有腳本的動態子樹不合批。熄火只隱藏餘燼、火焰和燈，保留石座與碰撞。
+class HearthGlow extends Node3D:
+	var body: StaticBody3D
+	var source: Vector3
+	var radius: float
+	var flames: Array[MeshInstance3D] = []
+
+
+static func hearth(parent: Node3D, body: StaticBody3D, at: Vector3, radius: float) -> Node3D:
+	var glow := HearthGlow.new()
+	glow.name = "HearthGlow"
+	glow.body = body
+	glow.source = at
+	glow.radius = radius
+	parent.add_child(glow)
+	glow.add_child(AmbientLife.fire(at))
+	for yaw: float in [15.0, 105.0]:
+		var tongue := Build.box(glow, Vector3(0.93, 1.32, 0.016), at + Vector3.UP * 0.61,
+			Mats.altar_surface("flame"), Vector3(0, yaw, 0))
+		tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glow.flames.append(tongue)
+	glow.add_to_group("interactive_hearths")
+	return glow
+
+
 ## 暖色點光源。加入 "warm_lights" 群組，TimeOfDay 依時段乘上強度。
 static func warm_light(parent: Node3D, pos: Vector3, energy: float, light_range: float, shadow: bool = false) -> OmniLight3D:
 	var l := OmniLight3D.new()

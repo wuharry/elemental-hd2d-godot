@@ -1,6 +1,8 @@
 extends "res://src/world/seasonal_scene.gd"
 ## 市集沿東西舊驛道展開，南邊是卸貨碼頭與跨河橋。
 
+const FruitRoute := preload("res://src/world/market_route.gd")
+
 func _init() -> void:
 	super()
 	id = "market"
@@ -31,6 +33,9 @@ func _init() -> void:
 func populate(w: GameWorld) -> void:
 	super.populate(w)
 	TownPieces.street_gate(w, "go_village", 90)
+	var gate: Vector2 = interactions["go_village"]
+	FruitRoute.opposite_shop(w, gate, true)
+	w.place(FruitRoute.fruit_stall(true, true), gate + FruitRoute.VILLAGE_STALL, -8)
 	TownPieces.street_gate(w, "go_dye_quay", -90, Color("#ba4d49"), true)
 	w.place(TownPieces.dye_rack(3, season == "winter"), Vector2(28.7, -5.6), -14)
 	w.place(TownPieces.barrel_stack(), Vector2(26.6, -4.7))
@@ -43,6 +48,8 @@ func populate(w: GameWorld) -> void:
 		w.place(TownPieces.awning(3.7, TownPieces.FESTIVE[i], TownPieces.CREAM), front, 0, 1.98)
 		w.place(TownPieces.pot(i), front + Vector2(-1.9, 0.7))
 		w.place(TownPieces.planter(1.3, i), front + Vector2(1.4, 0.5))
+		if i == 0:
+			w.place(TownPieces.hanging_banner(FruitRoute.JADE, 0.82, 0.53), front + Vector2(-1.16, 0.8), 0, 1.68)
 		if i in [1, 3, 5]:
 			w.place(TownPieces.ivy(0.68, 2.7, i), front + Vector2(2.05, 0.05))
 	# 連排店面間的小樹可從街道中央看清季節，留出主路和門口。
@@ -50,7 +57,10 @@ func populate(w: GameWorld) -> void:
 		season_tree(w, Vector2(x, -4.0), 0.62, Color("#daef9b"))
 	for i in 6:
 		var x: float = [-18, -9, -5, 4, 14, 19][i]
-		w.place(TownPieces.market_stall(TownPieces.FESTIVE[i], TownPieces.CREAM, i), Vector2(x, 3.8), 170 if i % 2 else 188)
+		if i == 0:
+			w.place(FruitRoute.fruit_stall(false), gate + FruitRoute.MARKET_STALL, 188)
+		else:
+			w.place(TownPieces.market_stall(TownPieces.FESTIVE[i], TownPieces.CREAM, i), Vector2(x, 3.8), 170 if i % 2 else 188)
 		w.place(TownPieces.barrel_stack(), Vector2(x + 0.6, 5.6))
 	for i in 5:
 		var x := -15.5 + i * 7.5
@@ -58,8 +68,8 @@ func populate(w: GameWorld) -> void:
 		if i < 4:
 			w.place(TownPieces.bunting(7.5, i), Vector2(x, -2.55), 0, 3.5)
 		w.place(PropBuilder.lamp_post(i == 2), Vector2(x, 2.35))
-	for x: float in [-21, -10, -2, 6, 15, 22]:
-		season_tree(w, Vector2(x, 11.6), 0.86, Color("#ffe4a5"))
+	for x: float in [-21, -10, -2, 5.25, 16.1, 22]:
+		season_tree(w, Vector2(x, 11.6), 0.74 if absf(x - 10.0) < 7.0 else 0.86, Color("#ffe4a5"))
 		w.place(TownPieces.bench(), Vector2(x, 10.7), 180)
 	w.place(TownPieces.cart(22), Vector2(-1, 4.2), 105)
 	w.place(TownPieces.notice_board(), Vector2(12.8, 7), -30)
@@ -67,6 +77,7 @@ func populate(w: GameWorld) -> void:
 	w.place(TownPieces.bar_counter(), Vector2(17, 6.6), -90)
 	w.place(TownPieces.lantern_post(), Vector2(-11, -9))
 	w.place(TownPieces.lantern_post(), Vector2(13, -9))
-	for p in [Vector2(-22, 6), Vector2(-16, -6), Vector2(22, -13), Vector2(-21, -12), Vector2(-13, 6)]:
-		season_tree(w, p, 1.15, Color("#e5efa6"))
+	# 西口南側的兩棵前景樹讓開看向村莊的斜俯視線。
+	for p: Vector2 in [Vector2(-21.55, 7.25), Vector2(-16, -6), Vector2(22, -13), Vector2(-21, -12), Vector2(-12.4, 6.8)]:
+		season_tree(w, p, 0.73 if p.y > 0 else 1.15, Color("#e5efa6"))
 		butterfly_home(w, p, 0.7)

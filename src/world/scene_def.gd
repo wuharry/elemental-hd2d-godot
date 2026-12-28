@@ -3,7 +3,7 @@ extends RefCounted
 ## 一個場景的定義：資料（路、屋、地面材質）+ populate() 擺放。
 ## 所有場景都繼承這個，並且只能用共用零件（Mats／Build／*Builder／AmbientLife）組出來，
 ## 這樣新場景自動沿用同一套像素密度、幾何語彙、光影與鏡頭（BLUEPRINT 第 2–4 節）。
-## 座標：X 向右、Z 朝鏡頭（負 Z 是畫面深處）、單位公尺、可走的地面在 y = 0。
+## 座標：X 向右、Z 朝鏡頭（負 Z 是畫面深處）、單位公尺、底層地面在 y = 0。
 
 const SEASONS := ["spring", "summer", "autumn", "winter"]
 const SEASON_LABELS := {"spring": "春", "summer": "夏", "autumn": "秋", "winter": "冬"}
@@ -17,11 +17,17 @@ const ROOF_SNOW := Color("#e9eef8")
 var id := ""
 var title := ""
 var season := "summer"
+## 固定氣候區仍要知道相鄰地圖的季節，供交界地表與野花取樣。
+var world_season := "summer"
 var supports_seasons := false
 var world_size := 96.0
 var player_start := Vector3.ZERO
+## 小房間可限制鏡頭跟隨的範圍，保留原有鏡距、視角與景深。
+var camera_limit := Vector2.INF
 ## 玩家可站立並觸發互動的位置（XZ，公尺），也供場景擺件與傳送落點共用。
 var interactions: Dictionary = {}
+## 樓上房門沿用門前站位，狹窄的迴廊不能再往外退 2.65 m。
+var landing_heights: Dictionary[String, float] = {}
 ## 狹窄入口可指定沿路往場內的方向，其他入口預設朝出生點。
 var entry_directions: Dictionary[String, Vector2] = {}
 ## 崖壁、洞口等邊界早於矩形外框的地方，指定實際門檻。interactions 保留造景和回程站位。
@@ -82,13 +88,17 @@ var ambient := {"dust": true, "fireflies": true, "clouds": true, "birds": 5, "sn
 ## 場景的光影微調以 id 對應 TimeOfDay.PRESETS.scene_overrides，不在這裡另放數值。
 
 
-## 一般路口和橋直接走過去。井梯、職業結界、符文門及已開通的機關仍由玩家操作。
+const GUEST_ROOMS := ["inn_west", "inn_middle", "inn_east"]
+const SHOPS := ["tavern", "tailor", "apothecary", "bakery", "dyeworks", "clocktower"] + GUEST_ROOMS
+
+
+## 一般路口和橋直接走過去。店屋、井梯、職業結界、符文門及已開通的機關仍由玩家操作。
 func is_walk_exit(action: String) -> bool:
 	if not action.begins_with("go_") or not interactions.has(action):
 		return false
 	var target := action.trim_prefix("go_")
-	return target != shortcut_target and id not in ["workshop", "shadow_court", "ash_foundry"] \
-		and target not in ["workshop", "shadow_court", "ash_foundry"] \
+	const MANUAL := ["workshop", "shadow_court", "ash_foundry"] + SHOPS
+	return target != shortcut_target and id not in MANUAL and target not in MANUAL \
 		and not (id == "village" and target == "sewer" or id == "sewer" and target == "village")
 
 

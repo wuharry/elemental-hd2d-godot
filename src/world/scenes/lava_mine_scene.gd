@@ -9,6 +9,9 @@ const HALL := Vector2(34.0, 20.0)
 const CHASM_HALF := 3.5
 const CHASM_FLOOR := -5.5
 const DOOR := Vector2(-24.0, -16.8)
+const TRACK_GATE := Vector2(-24.69, -18.35)
+const ORE_TABLE := Vector2(-23.95, -6.6)
+const ORE_LOAD := Vector2(-26.24, -8.25)
 const RUNE_GATE_X := 23.5
 const MOSS := [
 	{"c": Vector2(-27.0, 6.0), "r": 2.8},
@@ -24,6 +27,7 @@ func _init() -> void:
 	player_start = Vector3(-1.2, 0.0, 1.0)
 	play_half = Vector2(33.0, 19.0)
 	interactions = {"go_dungeon": DOOR, "go_ash_foundry": Vector2(RUNE_GATE_X, -16.8)}
+	entry_directions["go_dungeon"] = Vector2(2.0, 6.3)
 	entry_directions["go_ash_foundry"] = Vector2.DOWN
 	env_props = [
 		{"kind": "lava_vent", "pos": Vector2(2.4, 3.2), "radius": 1.25},
@@ -126,8 +130,16 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.timber_support(3.4, 3.4, true), Vector2(12.7, 8.5), 90.0)
 
 	# --- 西翼（x = -33 .. +2）：地下城石磚鐵柵入口、牆面三連咬合銅齒輪、苔蘚殘柱與木架補給（ref3 左翼） ---
-	w.place(SetPieces.temple_facade(10.8, 6.8), Vector2(DOOR.x, -HALL.y))
-	w.place(SetPieces.portcullis_gate(3.0, 3.3), Vector2(DOOR.x, -play_half.y + 0.1))
+	# 與地下城對齊，兩側拼成同一座雙面鐵柵。門內留空，能望見另一頭的水道。
+	var arch := exit_point("go_dungeon") + Vector2(0, -0.3)
+	w.place(SetPieces.temple_facade(10.4, 4.75), arch)
+	w.place(SetPieces.portcullis_gate(3.4, 3.6, true), arch)
+	# 兩端都是北門，出門回頭時同一側的窄軌落在西邊。石路沿軌道往東南分岔。
+	var spur := ORE_TABLE - TRACK_GATE
+	var run := spur.length() - 1.34
+	w.place(SetPieces.mine_rail(run), TRACK_GATE + spur.normalized() * run * 0.5, -rad_to_deg(spur.angle()), -0.045)
+	w.place(TownPieces.sluice_inlay(10), ORE_TABLE, -rad_to_deg(spur.angle()))
+	w.place(SetPieces.ore_pile(301), ORE_LOAD)
 	w.place(SetPieces.brazier(), Vector2(DOOR.x - 3.6, -17.2))
 	w.place(SetPieces.brazier(), Vector2(DOOR.x + 3.6, -17.2))
 	# 牆面三顆互相咬合的銅／鐵齒輪（ref3 鐵柵門右側標誌細節）
@@ -180,7 +192,8 @@ func populate(w: GameWorld) -> void:
 	w.place(PropBuilder.log_pile(), Vector2(29.6, 1.2), 84.0)
 	w.place(SetPieces.crystals(96, Color("#b48cff"), 0.95), Vector2(30.8, -16.8))
 
-	for x in [-30.0, -11.0, 1.5, 15.5, 30.5]:
+	w.place(SetPieces.wall_torch(), Vector2(-30.5, -14.36), 0.0, 3.4)
+	for x in [-11.0, 1.5, 15.5, 30.5]:
 		w.place(SetPieces.wall_torch(), Vector2(x, -HALL.y), 0.0, 3.4)
 
 	# --- 靠鏡頭極前景焦外框景：礦坑木樑門架、垂掛鐵鏈與斷柱（對應 ref3 前景散景框） ---
@@ -202,6 +215,8 @@ func populate(w: GameWorld) -> void:
 		tries += 1
 		var p := Vector2(w.rng.randf_range(-31.0, 31.0), w.rng.randf_range(-17.5, 17.5))
 		if near_void(p, 1.2) or path_at(p) > 0.1 or p.distance_to(DOOR) < 3.5 or p.distance_to(Vector2(RUNE_GATE_X, -16.8)) < 3.8 or p.distance_to(Vector2(29.5, 13.5)) < 3.5:
+			continue
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, TRACK_GATE, ORE_TABLE)) < 1.55 or p.distance_to(ORE_TABLE) < 2.35 or p.distance_to(ORE_LOAD) < 1.95:
 			continue
 		w.place(PropBuilder.rock(w.rng.randi(), w.rng.randf_range(0.5, 1.15)), p, w.rng.randf() * 360.0)
 		placed += 1

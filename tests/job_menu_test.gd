@@ -246,6 +246,11 @@ func _check_sewer(main: Node, physical: bool) -> void:
 		and main._nearby_action.is_empty(), "回到池塘旁的石板路，離開入口範圍")
 	await _walk_to(main, main.world.def.interactions.go_sewer)
 	if physical:
+		main._place_player(main.world.def.interactions.go_tailor)
+		main._update_interaction()
+		_key(KEY_E)
+		await AdventureRoute.wait_for_transition(main)
+		_check(main.world.def.id == "tailor", "影武者能從村莊進裁縫坊")
 		main._place_player(main.world.def.interactions.wardrobe)
 		main._update_interaction()
 		_key(KEY_E)

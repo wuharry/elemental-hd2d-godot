@@ -2,10 +2,13 @@ extends RefCounted
 ## 一次只準備一個鄰區。節點與 GPU 上傳分幀留在主執行緒，取樣和頂點運算只讀私有資料。
 ## 完成前不進 SceneTree，避免下個區域的碰撞、敵人、反射與燈光提早生效。
 
-enum Stage { START, BUILD, AMBIENT, COLLECT, INSTALL, READY }
+enum Stage { START, BUILD, AMBIENT, EFFECTS, COLLECT, INSTALL, READY }
 const BUDGET_USEC := 5000
+# 已到路口或正在操作機關時，讓剩下的組裝多用一點時間。
+const TRANSITION_USEC := 12000
 
 var world: GameWorld
+var effects: SpellFx
 var palette := Mats.Palette.new()
 var _routes: Dictionary
 var _season: String
@@ -24,7 +27,7 @@ func _init(id: String, season: String, routes: WorldRoutes, batching: bool, prev
 	_routes = routes.export_data()
 	_season = season
 	_batching = batching
-	if previous and previous.id == id and previous.season == def.season:
+	if previous and previous.id == id and previous.season == def.world_season:
 		_terrain = previous
 
 
@@ -52,15 +55,17 @@ func _join() -> void:
 
 func discard() -> void:
 	_join()
+	if effects:
+		effects.free()
 	world.free()
 
 
-func advance() -> void:
+func advance(crossing := false) -> void:
 	if finished() or (_stage == Stage.INSTALL and busy()):
 		return
 	var current := Mats.active
 	Mats.active = palette
-	var deadline := Time.get_ticks_usec() + BUDGET_USEC
+	var deadline := Time.get_ticks_usec() + (TRANSITION_USEC if crossing else BUDGET_USEC)
 	match _stage:
 		Stage.START:
 			_steps = world.construction_steps()
@@ -75,6 +80,12 @@ func advance() -> void:
 				_stage = Stage.AMBIENT
 		Stage.AMBIENT:
 			world.build_ambient()
+			if _batching and world.shortcut:
+				world.shortcut.batch_parts()
+			_stage = Stage.EFFECTS
+		Stage.EFFECTS:
+			# 新區需獨立的粒子池，預先配置但不進樹，不繼承舊區法術。
+			effects = SpellFx.new()
 			if _batching:
 				_batch = MeshBatcher.new(world, 64.0, true)
 			_stage = Stage.COLLECT if _batch else Stage.INSTALL

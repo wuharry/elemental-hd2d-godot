@@ -21,6 +21,8 @@ const INTERACTION_RADIUS := 1.85
 const ALTAR_RADIUS := 1.25
 const GATE_CHARGE_SECONDS := 0.24
 
+const RouteVista := preload("res://src/world/route_vista.gd")
+const RouteCurtain := preload("res://src/ui/route_curtain.gd")
 const RouteAmbience := preload("res://src/world/route_ambience.gd")
 const WorldPreparation := preload("res://src/world/world_preparation.gd")
 const WorldClock := preload("res://src/world/world_clock.gd")
@@ -42,8 +44,11 @@ var _dev_mode := false
 var _awareness_debug: Control
 var _nearby_action := ""
 var _gate_charging := false
-var _return_exit := ""
+var _inn_rooms := {}
 var _pending: WorldPreparation
+var _vista: RouteVista
+var _retired: GameWorld
+var _swapped_frame := -1
 var _previous_terrain: GameWorld.Terrain
 var current_season := "summer"
 var spell_runtime: Node3D
@@ -148,6 +153,7 @@ func _start_game(args: PackedStringArray) -> void:
 	player.kit.changed.connect(_schedule_save)
 
 	rig = CameraRig.new()
+	rig.follow_limit = def.camera_limit
 	rig.target = player
 	rig.reveal_foliage = not args.has("--no-reveal")
 	add_child(rig)
@@ -189,7 +195,7 @@ func _start_game(args: PackedStringArray) -> void:
 		_place_player(def.element_altars[Elements.Type.EARTH])
 	elif _options.has("pos"):
 		player.position = _options["pos"]
-		rig.global_position = player.position + rig.look_offset
+		rig.global_position = rig.follow_point()
 	_update_interaction()
 	time_of_day.apply_scene(def)
 	if fixed_sky:
@@ -226,7 +232,12 @@ func _process(delta: float) -> void:
 		if world.shortcut:
 			world.shortcut.approach(player.position)
 		_update_interaction()
-		if not _gate_charging and not job_menu and not _options.has("capture"):
+		# 跨區、回收舊佈景和開始準備回程分到不同幀。
+		if _retired:
+			if Engine.get_process_frames() > _swapped_frame:
+				_retired.free()
+				_retired = null
+		elif not _gate_charging and not job_menu and (not _options.has("capture") or _options.has("pos")):
 			_preload_exit()
 
 
@@ -261,6 +272,9 @@ func _cast_rain() -> void:
 
 
 func _exit_tree() -> void:
+	if _retired:
+		_retired.free()
+		_retired = null
 	if _pending:
 		_pending.discard()
 		_pending = null
@@ -284,14 +298,11 @@ func _physics_process(_delta: float) -> void:
 		return
 	var motion := Vector2(player.velocity.x, player.velocity.z)
 	var def := world.def
-	# 少數兩邊都朝北的洞門，按住原方向走到對面時，先等玩家放開或轉向。
-	if not _return_exit.is_empty() and motion.dot(def.exit_normal(_return_exit)) <= 0.01:
-		_return_exit = ""
 	if motion.is_zero_approx():
 		return
 	var at := Vector2(player.position.x, player.position.z)
 	for action: String in def.interactions:
-		if action == _return_exit or not def.is_walk_exit(action):
+		if not def.is_walk_exit(action):
 			continue
 		var normal := def.exit_normal(action)
 		var offset := at - def.exit_point(action)
@@ -301,28 +312,70 @@ func _physics_process(_delta: float) -> void:
 			return
 
 
-## 還在走路時就開始組裝前方的鄰區。
+## 步行入口不必等到角色面向路口才準備。相近路口保留少量緩衝，避免來回切換。
 func _preload_exit() -> void:
 	var def := world.def
 	var at := Vector2(player.position.x, player.position.z)
 	var heading := Vector2(player.velocity.x, player.velocity.z).normalized()
-	var distance := APPROACH_DISTANCE
-	var next := ""
+	var distance := 25.0
+	var road := ""
+	var manual := ""
+	var manual_gap := APPROACH_DISTANCE
 	for action: String in def.interactions:
 		var target := _destination(action)
 		if target.is_empty() or not Scenes.can_enter(target, player.physical_enabled):
 			continue
-		var point: Vector2 = def.interactions[action]
 		if def.is_walk_exit(action):
-			point = def.exit_point(action)
+			var gap := at.distance_to(def.exit_point(action))
+			if _vista and _vista.action == action:
+				gap -= 1.5
+			if gap < distance:
+				distance = gap
+				road = action
+			continue
+		if def.landing_heights.has(action) and player.position.y < def.landing_heights[action] - 1.0:
+			continue
+		var point: Vector2 = def.interactions[action]
 		var gap := point.distance_to(at)
-		if gap < distance and (gap < 2.0 or heading.dot(at.direction_to(point)) > 0.55):
-			distance = gap
-			next = target
-	if not next.is_empty():
-		_prepare_world(next)
+		if gap < manual_gap and (gap < 2.0 or def.id in SceneDef.GUEST_ROOMS or heading.dot(at.direction_to(point)) > 0.55):
+			manual_gap = gap
+			manual = target
+	if _vista and (at.distance_to(_vista.gate) > 27.0 or _vista.covers_player(at, def.exit_normal(_vista.action))):
+		_drop_vista()
+	if not road.is_empty() and (distance < 15.0 or manual.is_empty() or distance < manual_gap):
+		if _prepare_world(_destination(road)) and (not _vista or _vista.action != road):
+			# 繞到崖壁後方或旁邊的可走地時，不能把另一區投影到玩家腳下。
+			var back := "go_" + def.id
+			var diff := at - def.exit_point(road)
+			var normal := def.exit_normal(road)
+			if _pending.world.def.walk_thresholds.has(back) and absf(diff.cross(normal)) > 7.5:
+				return
+			if def.walk_thresholds.has(road) and diff.dot(normal) > 0.8:
+				return
+			_drop_vista()
+			_show_vista(RouteVista.new(_pending.world, _pending.palette, def))
+	elif not manual.is_empty():
+		_prepare_world(manual)
 	elif _pending:
 		_pending.advance()
+	if _vista:
+		time_of_day.blend_neighbor(at.distance_to(_vista.gate))
+
+
+func _show_vista(view: RouteVista) -> void:
+	_vista = view
+	view.connect_home(world)
+	add_child(view)
+	time_of_day.set_neighbor(view.other, view.palette, view.angle)
+	time_of_day.blend_neighbor(Vector2(player.position.x, player.position.z).distance_to(view.gate))
+
+
+func _drop_vista() -> void:
+	if _vista:
+		_vista.restore()
+		_vista.free()
+		_vista = null
+		time_of_day.clear_neighbor()
 
 
 ## 每幀推進一次。轉向其他入口時，舊的背景工作收尾後才釋放它用到的資料。
@@ -335,7 +388,7 @@ func _prepare_world(target: String) -> bool:
 		_pending = null
 	if not _pending:
 		_pending = WorldPreparation.new(target, season, player.routes, _options["batching"], _previous_terrain)
-	_pending.advance()
+	_pending.advance(_gate_charging)
 	return _pending.finished()
 
 
@@ -355,6 +408,10 @@ func _nearest_interaction() -> String:
 		if world.shortcut and world.shortcut.opening and action == "go_" + world.def.shortcut_target:
 			continue
 		var distance := at.distance_squared_to(world.def.interactions[action])
+		if world.def.landing_heights.has(action):
+			# 從吧檯下方或樓梯半途不能隔著樓板進房，兩扇門之間也留出空隙。
+			if absf(player.position.y - world.def.landing_heights[action]) > 0.08 or distance > 0.91 * 0.91:
+				continue
 		if distance <= distance_limit:
 			nearest = action
 			distance_limit = distance
@@ -453,13 +510,66 @@ func interact() -> void:
 			spell_runtime.toggle_turret()
 
 
-## 一般出口、傳送門和機關共用同一條載入路徑。只有機關另有兩段實體升降。
+## 道路沒有遮幕、暫停或自動走到出生點。低速載入期間仍保留當前畫面及操作。
+func _walk_across(action: String, target: String) -> void:
+	var from := world.def
+	var edge := from.exit_point(action)
+	var out := from.exit_normal(action)
+	var held := player.raw_movement_input()
+	var pace := Vector2(player.velocity.x, player.velocity.z).length()
+	_gate_charging = true
+	# 在物理步結束後交換碰撞體。極短距離衝到尚未完成的門時可隨時回頭。
+	await get_tree().process_frame
+	while world.def == from and not _prepare_world(target):
+		var remaining := Vector2(player.position.x, player.position.z) - edge
+		if remaining.dot(out) < -0.03 or absf(remaining.cross(out)) > EXIT_HALF_WIDTH:
+			_gate_charging = false
+			return
+		await get_tree().process_frame
+	# 從路口附近才開始準備時，也先畫出接好的兩區，保留回頭的機會。
+	if world.def == from and (not _vista or _vista.action != action):
+		_drop_vista()
+		_show_vista(RouteVista.new(_pending.world, _pending.palette, from))
+		await get_tree().process_frame
+	var offset := Vector2(player.position.x, player.position.z) - edge
+	if world.def != from or player.combat_state.health <= 0.0 or offset.dot(out) < -0.03 or absf(offset.cross(out)) > EXIT_HALF_WIDTH:
+		_gate_charging = false
+		return
+	var dest := _pending.world.def
+	var back := "go_" + from.id
+	var inward := -dest.exit_normal(back)
+	var frame := RouteVista.placement(dest, from)
+	var at := frame * player.position
+	var camera_at := frame * rig.global_position
+	var aim := frame.basis * player.aim_dir
+	var finger: Dictionary = hud.held_move() if hud else {}
+	var input := player.move_input
+	_drop_vista()
+	var reverse := RouteVista.new(world, Mats.active, dest)
+	switch_scene(target, true)
+	player.position = at
+	player.aim_dir = aim
+	rig.rebase_road(camera_at, reverse.angle)
+	player.camera_yaw = rig.yaw()
+	if _focused and not _suspended:
+		player.move_input = input
+		if not finger.is_empty():
+			hud.resume_move(finger)
+		player.follow_entrance(held, out, inward, pace)
+	_show_vista(reverse)
+	_update_interaction()
+	_gate_charging = false
+
+
+## 需要主動操作的門、傳送及機關仍使用原演出。
 func _cross(action: String) -> void:
 	var target := _destination(action)
 	if _gate_charging or not Scenes.can_enter(target, player.physical_enabled):
 		return
 	var from := world.def.id
-	var outward := world.def.exit_normal(action) if world.def.is_walk_exit(action) else Vector2.ZERO
+	if world.def.is_walk_exit(action):
+		_walk_across(action, target)
+		return
 	var ride := target == world.def.shortcut_target
 	if ride and (not world.def.shortcut_open or world.shortcut.opening):
 		return
@@ -469,6 +579,9 @@ func _cross(action: String) -> void:
 		if not WorldRoutes.ARCHSTONES.has(arch) or not player.routes.is_open(arch):
 			return
 	var pulse := not arch.is_empty() or action in ["to_altar", "to_village"]
+	var door := from in SceneDef.SHOPS or target in SceneDef.SHOPS
+	var curtain := RouteCurtain.new(door)
+	add_child(curtain)
 	_gate_charging = true
 	_cancel_input()
 	if pulse:
@@ -478,28 +591,22 @@ func _cross(action: String) -> void:
 			_prepare_world(target)
 			await get_tree().process_frame
 
-	var curtain := CanvasLayer.new()
-	curtain.layer = 90
-	var shade := ColorRect.new()
-	shade.color = Color("#100f1c")
-	shade.modulate.a = 0
-	curtain.add_child(shade)
-	add_child(curtain)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().paused = true
 	var fade: Tween
 	if ride:
 		if hud:
 			hud.hide()
 		player.set_outline(false)
-		await world.shortcut.travel(player, rig, shade, true)
+		await world.shortcut.travel(player, rig, curtain.shade, true)
 	else:
-		fade = _fade(shade, 1.0, 0.14)
+		fade = curtain.depart(rig)
 	while not _prepare_world(target):
 		await get_tree().process_frame
 	if fade and fade.is_running():
 		await fade.finished
 	switch_scene(target)
+	var heading := Vector2.ZERO
+	var upstairs := false
 	if action == "to_altar":
 		_place_player(world.def.element_altars[Elements.Type.EARTH])
 	elif action == "to_village":
@@ -511,27 +618,23 @@ func _cross(action: String) -> void:
 	else:
 		_arrive_from(from)
 		var back := "go_" + from
-		if world.def.is_walk_exit(back) and world.def.exit_normal(back) == outward:
-			_return_exit = back
+		if door:
+			upstairs = world.def.landing_heights.has(back)
+			var gate: Vector2 = world.def.interactions[back]
+			heading = Vector2.DOWN if upstairs else gate.direction_to(Vector2(player.position.x, player.position.z))
 	_update_interaction()
 	if pulse:
 		get_tree().call_group("waygate_fx", "pulse")
 	if ride:
-		await world.shortcut.travel(player, rig, shade, false)
+		await world.shortcut.travel(player, rig, curtain.shade, false)
 		player.set_outline(true)
 		if hud:
 			hud.show()
 	else:
-		await _fade(shade, 0.0, 0.18).finished
+		await curtain.arrive(rig, player, heading, upstairs).finished
 	get_tree().paused = false
 	curtain.queue_free()
 	_gate_charging = false
-
-
-func _fade(shade: ColorRect, alpha: float, duration: float) -> Tween:
-	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_SINE)
-	tween.tween_property(shade, "modulate:a", alpha, duration)
-	return tween
 
 
 func _rest_at_sanctuary(message := "") -> void:
@@ -558,14 +661,13 @@ func _travel_to_scene(target: String) -> void:
 		_cross(action)
 
 
-## 把落點留在門內，避免跨區後立即折返。
+## 需互動的入口把落點留在門內。步行路口直接沿用跨線位置。
 func _arrive_from(from: String) -> void:
 	var back := "go_" + from
 	if world.def.interactions.has(back):
 		var gate: Vector2 = world.def.interactions[back]
-		if world.def.river_side != 0 and world.def.on_bridge(gate):
-			# 沿橋心走到岸上，斜向出生點會把玩家放進橋欄。
-			_place_player(Vector2(gate.x, world.def.river_center() - world.def.river_side * 5.2))
+		if world.def.landing_heights.has(back):
+			_place_player(gate, world.def.landing_heights[back])
 		else:
 			_place_at_interaction(back, INTERACTION_RADIUS + 0.8)
 	_update_interaction()
@@ -578,12 +680,14 @@ func _place_at_interaction(action: String, toward_spawn: float = 0.0) -> void:
 	_place_player(point + inward.normalized() * toward_spawn)
 
 
-func _place_player(point: Vector2) -> void:
-	player.position = Vector3(point.x, world.def.player_start.y, point.y)
-	rig.global_position = player.position + rig.look_offset
+func _place_player(point: Vector2, floor_height := 0.0) -> void:
+	rig.reset_road()
+	player.camera_yaw = rig.yaw()
+	player.position = Vector3(point.x, floor_height, point.y)
+	rig.global_position = rig.follow_point()
 
 
-func switch_scene(id: String) -> void:
+func switch_scene(id: String, walking := false) -> void:
 	if job_menu or not Scenes.can_enter(id, player.physical_enabled) or world.def.id == id:
 		return
 	if tactics.is_open():
@@ -599,15 +703,33 @@ func switch_scene(id: String) -> void:
 		hud.reset_scene_feedback()
 	for bolt in get_tree().get_nodes_in_group("spell_previews"):
 		bolt.free()
+	_drop_vista()
+	rig.reset_road()
 	_previous_terrain = world.terrain
-	_return_exit = ""
-	world.free()
+	if id == "tavern" or id in SceneDef.GUEST_ROOMS:
+		var state: Dictionary = spell_runtime.inn_state()
+		if not state.is_empty():
+			_inn_rooms[world.def.id] = state
+	else:
+		_inn_rooms.clear()
+	if walking:
+		# 立即移走舊碰撞、訊號和活動角色。保留一幀的離樹佈景，等下一幀再釋放。
+		if _retired:
+			_retired.free()
+		spell_runtime.free()
+		remove_child(world)
+		_retired = world
+		_swapped_frame = Engine.get_process_frames()
+	else:
+		world.free()
 	# 只在真正換區時套用新季節，不在原區重建敵人、碰撞及法術。
 	if time_of_day.cycle_active:
 		current_season = world_clock.season()
 	var prepared := _pending and _pending.finished() and _pending.matches(id, current_season, player.routes)
+	var effects: SpellFx
 	if prepared:
 		world = _pending.world
+		effects = _pending.effects
 		Mats.active = _pending.palette
 		_pending = null
 	else:
@@ -620,11 +742,14 @@ func switch_scene(id: String) -> void:
 		player.kit.refill()
 	player.position = def.player_start
 	player.velocity = Vector3.ZERO
-	rig.global_position = player.position + rig.look_offset
+	rig.follow_limit = def.camera_limit
+	rig.global_position = rig.follow_point()
 	time_of_day.apply_scene(def)
 	if time_of_day.cycle_active:
 		world.set_season_progress(world_clock.season_progress())
-	_setup_combat()
+	_setup_combat(effects)
+	if _inn_rooms.has(id):
+		spell_runtime.restore_inn_state(_inn_rooms[id])
 	_update_interaction()
 	_sync_hud_environment()
 	_update_window_title()
@@ -635,6 +760,7 @@ func set_season(season_name: String) -> void:
 		return
 	if time_of_day.cycle_active:
 		time_of_day.set_time(time_of_day.current, true)
+	_drop_vista()
 	current_season = season_name
 	if world.def.supports_seasons:
 		_cancel_input()
@@ -653,7 +779,7 @@ func set_season(season_name: String) -> void:
 		player.position = saved_pos
 		player.aim_dir = saved_aim
 		player.velocity = Vector3.ZERO
-		rig.global_position = player.position + rig.look_offset
+		rig.global_position = rig.follow_point()
 		time_of_day.apply_scene(def)
 		_update_interaction()
 	_sync_hud_environment()
@@ -671,7 +797,7 @@ func toggle_weather() -> void:
 
 
 func _sync_hud_environment() -> void:
-	if _dev_mode and hud != null:
+	if hud != null:
 		hud.call("set_environment_state", world.def.supports_seasons, current_season, world.def.outer_ground)
 
 
@@ -687,7 +813,7 @@ func _update_window_title() -> void:
 func _batch_world(prepared := false) -> void:
 	if not _options["batching"]:
 		return
-	if world.shortcut:
+	if world.shortcut and not prepared:
 		world.shortcut.batch_parts()
 	for rotor: Node3D in get_tree().get_nodes_in_group("mill_rotors"):
 		MeshBatcher.batch(rotor, 16.0, true)
@@ -789,7 +915,7 @@ func _on_spell_cast(spell: Dictionary, origin: Vector3, direction: Vector3) -> v
 	spell_runtime.cast_spell(spell, origin, direction)
 
 
-func _setup_combat() -> void:
+func _setup_combat(effects: SpellFx = null) -> void:
 	var training := not world.def.training_targets.is_empty() or not world.def.encounters.is_empty()
 	# 原型只有訓練與探索遭遇傷害；回到安全村莊時恢復，避免未定案死亡流程鎖住探索。
 	if player.training_mode and not training:
@@ -797,7 +923,7 @@ func _setup_combat() -> void:
 	player.training_mode = training
 	spell_runtime = preload("res://src/world/spell_runtime.gd").new()
 	world.add_child(spell_runtime)
-	spell_runtime.setup(player, time_of_day, player.knowledge)
+	spell_runtime.setup(player, time_of_day, player.knowledge, effects)
 	spell_runtime.rain_requested.connect(_cast_rain)
 	if hud:
 		hud.aim_points = spell_runtime.aim_points
@@ -875,6 +1001,7 @@ func _cancel_input() -> void:
 	player.cancel_physical()
 	_keyboard_holds.clear()
 	player.cancel_element_holds()
+	player.clear_entrance()
 	player.move_input = Vector2.ZERO
 	player.aim_input = Vector2.ZERO
 	player.cancel_cast_selection()

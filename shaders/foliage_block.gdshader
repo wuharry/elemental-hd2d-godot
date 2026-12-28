@@ -39,7 +39,12 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+#include "res://shaders/route_cut.gdshaderinc"
+
 void fragment() {
+	if (route_cut((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz)) {
+		discard;
+	}
 	if (foliage_should_discard(world_pos, FRAGCOORD.xy)) {
 		discard;
 	}

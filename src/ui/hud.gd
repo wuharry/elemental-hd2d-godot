@@ -77,6 +77,15 @@ const INTERACTION_LABELS := {
 	"to_altar": "進入祭壇",
 	"to_village": "返回村莊",
 	"go_village": "返回村莊",
+	"go_tavern": "爐火旅店",
+	"go_inn_west": "旅人單間",
+	"go_inn_middle": "雙床客房",
+	"go_inn_east": "商旅套房",
+	"go_tailor": "月梭裁縫",
+	"go_bakery": "石窯麵包",
+	"go_apothecary": "坩堝藥房",
+	"go_dyeworks": "水車染坊",
+	"go_clocktower": "鐘塔星室",
 	"go_sewer": "地下水道",
 	"go_market": "彩棚市集",
 	"go_dye_quay": "風染水巷",
@@ -114,7 +123,7 @@ const INTERACTION_LABELS := {
 	"go_shadow_court": "推開暗門",
 	"mage_workshop": "魔法工作台",
 	"shadow_court": "黑市商人",
-	"wardrobe": "服飾店",
+	"wardrobe": "照鏡試衣",
 	"rain_book": "研讀秘術書",
 	"training_turret": "試煉魔像",
 }
@@ -299,7 +308,7 @@ func set_environment_state(supports_seasons: bool, season_name: String, outdoor:
 	_supports_seasons = supports_seasons
 	_season = season_name
 	_outdoor = outdoor
-	if layout_changed:
+	if layout_changed and _dev_time != null:
 		_layout()
 	else:
 		_canvas.queue_redraw()
@@ -394,6 +403,7 @@ func _input(event: InputEvent) -> void:
 					widget["v"] = Vector2.ZERO
 					if widget["kind"] == "move":
 						_player.move_input = Vector2.ZERO
+						_player.clear_entrance()
 					else:
 						_player.aim_input = Vector2.ZERO
 						_player.cancel_cast_selection()
@@ -503,6 +513,7 @@ func _release(index: int, pos: Vector2) -> void:
 		"move":
 			w["v"] = Vector2.ZERO
 			_player.move_input = Vector2.ZERO
+			_player.clear_entrance()
 		"aim":
 			var v: Vector2 = w["v"]
 			w["v"] = Vector2.ZERO
@@ -626,6 +637,8 @@ func _draw_hud() -> void:
 				_draw_button(w, weather_color if rain_on else Color("#453d54"), _dev_time.weather_label(), 19, rain_on)
 			"interact":
 				var label: String = SHORTCUT_LABELS[_interaction] if _via_shortcut else INTERACTION_LABELS[_interaction]
+				if _interaction == "go_tavern" and not _outdoor:
+					label = "回到迴廊"
 				_draw_tablet(w, _interaction, "森林河谷" if _player.physical_enabled and _interaction == "to_altar" else label)
 	if _toast_time > 0.0:
 		_draw_toast(bottom)
@@ -1027,6 +1040,7 @@ func _draw_tablet(w: Dictionary, icon: String, label: String) -> void:
 	var down := _touches.values().has(w)
 	_draw_pixel_plaque(rect, REGION_PLAQUE_HI if down else REGION_PLAQUE_DARK, 2.0)
 	var show_e := _via_shortcut or icon in ["wardrobe", "shadow_court", "mage_workshop", "go_workshop", "go_shadow_court", "go_sewer", "rest_hearth"] \
+		or icon in ["go_village", "go_plaza", "go_dye_quay"] or icon.trim_prefix("go_") in SceneDef.SHOPS \
 		or icon.begins_with("unlock_") or icon.begins_with("warp_") or icon.begins_with("attune_") or icon.begins_with("inspect_")
 	if show_e and OS.has_feature("pc"):
 		var key := center + Vector2(72, 0)
@@ -1085,6 +1099,24 @@ func _draw_label(c: Vector2, label: String, font_size: int, color: Color = Color
 	var pos := (c + Vector2(-ts.x * 0.5, ts.y * 0.32)).round()
 	_canvas.draw_string_outline(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Color(0.07, 0.04, 0.12, 0.94))
 	_canvas.draw_string(_font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+func held_move() -> Dictionary:
+	for index: int in _touches:
+		var w: Dictionary = _touches[index]
+		if w.kind == "move":
+			return {"index": index, "pos": w.c + w.v * w.r, "t0": w.t0}
+	return {}
+
+
+func resume_move(finger: Dictionary) -> void:
+	for w: Dictionary in _widgets:
+		if w.kind == "move":
+			w.t0 = finger.t0
+			w.moved = true
+			_touches[finger.index] = w
+			_drag(finger.index, finger.pos)
+			return
 
 
 func cancel_input() -> void:

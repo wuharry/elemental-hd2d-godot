@@ -328,6 +328,15 @@ func _run() -> void:
 	_test_mirror_math()
 	var expected := {
 		"village": {"count": 1, "level": -0.32},
+		"tavern": {"count": 0, "level": 0.0},
+		"inn_west": {"count": 0, "level": 0.0},
+		"inn_middle": {"count": 0, "level": 0.0},
+		"inn_east": {"count": 0, "level": 0.0},
+		"tailor": {"count": 0, "level": 0.0},
+		"apothecary": {"count": 0, "level": 0.0},
+		"bakery": {"count": 0, "level": 0.0},
+		"dyeworks": {"count": 1, "level": -0.36},
+		"clocktower": {"count": 0, "level": 0.0},
 		"market": {"count": 1, "level": -0.32},
 		"plaza": {"count": 1, "level": -0.32},
 		"falls": {"count": 1, "level": -0.4},

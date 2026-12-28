@@ -99,7 +99,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.plank_bridge(7.6, 2.4, true), Vector2(14.6, -11.0))
 
 	# --- 西崖（x = -38 .. -12）：承接霜林秋葉、俯瞰銅羽風峽的旋轉藍帆風輪與直降絞盤吊籠（GORGE_WINCH） ---
-	w.place(SetPieces.corbel_arch(3.6, 3.8, true, Color("#989eb0")), PASS_GATE + Vector2(-0.6, 0.0), 90.0)
+	w.place(SetPieces.corbel_arch(3.6, 3.8, true, Color("#989eb0"), true), PASS_GATE + Vector2(-0.6, 0.0), 90.0)
 	var spire_pos := Vector2(-29.5, -14.8)
 	w.place(SetPieces.basalt_needle(31, 6.4, 4.4, true), spire_pos, 0.0, -1.8)
 	w.place(SetPieces.wind_tower(2.45), spire_pos, 14.0, 4.6)
@@ -131,7 +131,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.aqueduct(8, true), Vector2(5.4, -7.8))
 	w.place(SetPieces.aqueduct(6, true), Vector2(21.6, -13.4))
 	w.place(SetPieces.archstone(WorldRoutes.ARCH_BELFRY, archstones_open.get(WorldRoutes.ARCH_BELFRY, false)), archstones[WorldRoutes.ARCH_BELFRY], -8.0)
-	w.place(SetPieces.pass_arch(true), SNOW_GATE)
+	w.place(SetPieces.pass_arch(true, true), SNOW_GATE)
 	w.place(SetPieces.brazier(), SNOW_GATE + Vector2(-3.2, -2.6))
 	w.place(SetPieces.brazier(), SNOW_GATE + Vector2(-3.2, 2.6))
 	w.place(SetPieces.rock_cliff(18.0, 6.8, 71, Color("#8c96ae"), true), Vector2(31.5, -16.2))

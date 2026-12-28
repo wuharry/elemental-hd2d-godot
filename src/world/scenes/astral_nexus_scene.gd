@@ -129,7 +129,7 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.candles(903), Vector2(5.6, -8.4))
 
 	# --- 西側（x = -28 .. -12）：森林星門石橋入口 ＋ 雲海下遠眺青瓦鐘塔與雪峰（DS1 空間錨定，對照 nexus1 左景） ---
-	w.place(SetPieces.corbel_arch(3.8, 4.0, false, Color("#9ca0b0")), FOREST_GATE + Vector2(-0.6, 0.0), 90.0)
+	w.place(SetPieces.corbel_arch(3.8, 4.0, false, Color("#9ca0b0"), true), FOREST_GATE + Vector2(-0.6, 0.0), 90.0)
 	w.place(SetPieces.brazier(), Vector2(-18.6, -1.2))
 	w.place(SetPieces.brazier(), Vector2(-18.6, 5.8))
 	w.place(SetPieces.broken_pillar(411), Vector2(-16.2, -5.8), 35.0)

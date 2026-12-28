@@ -5,6 +5,7 @@ extends "res://src/world/seasonal_scene.gd"
 const RIVER := [Vector2(-10, -48), Vector2(-10, -22), Vector2(-6, -12), Vector2(-2, -6), Vector2(-2, 6), Vector2(2, 12), Vector2(6, 20), Vector2(6, 48)]
 const RIVER_HALF := 2.3
 const WATERFALL := Vector2(-10.0, -23.5)
+const RIVER_BEND := Vector2(-1.3, -15.7)
 const CAMP := Vector2(8.0, 5.5)
 const WEST_GLADE := Vector2(-26.0, -5.0)
 const SHRINE := Vector2(9.5, -10.6)
@@ -40,6 +41,7 @@ func _init() -> void:
 	}
 	entry_directions["go_workshop"] = Vector2(-1.45, 2.25)
 	entry_directions["go_astral_nexus"] = Vector2.DOWN
+	entry_directions["go_falls"] = Vector2.UP
 	training_targets = [Vector2(14, -5.5), Vector2(16, -5.5), Vector2(18, -5.5)]
 	training_turret = Vector2(18, -1.5)
 	env_props = [
@@ -68,6 +70,7 @@ func _init() -> void:
 		{"pts": [Vector2(-24, 1.4), WEST_GLADE, Vector2(-16, -12)], "width": 1.8},
 		{"pts": [Vector2(-14, 1.2), Vector2(-6, 14.0), Vector2(10, 14.0), Vector2(22, 6.0), Vector2(30, -2.6)], "width": 1.9},
 		{"pts": [aisle_right, Vector2(17.8, -12.6), NEXUS_EXIT, Vector2(19.5, -30.0)], "width": 2.3},
+		{"pts": [Vector2(1.2, -9.8), Vector2(-1.5, -12.0), RIVER_BEND, Vector2(-3.85, -19.1), Vector2(-4.0, -21.8), Vector2(-5.3, -22.8)], "width": 0.85},
 	]
 	dirt_spots = [
 		{"c": CAMP, "r": 2.6},
@@ -75,6 +78,8 @@ func _init() -> void:
 		{"c": WEST_GLADE, "r": 3.2},
 		{"c": Vector2(31.0, 5.5), "r": 2.4},
 		{"c": ARCH_POS, "r": 2.8},
+		{"c": RIVER_BEND, "r": 2.4},
+		{"c": RIVER_BEND + Vector2(1.35, -0.05), "r": 1.15},
 	]
 	for stand: Vector2 in element_altars.values():
 		dirt_spots.append({"c": stand - ALTAR_STAND_OFFSET, "r": 2.5})
@@ -111,7 +116,7 @@ func can_grow(p: Vector2) -> bool:
 
 
 func placement_steps() -> Array[Callable]:
-	return [populate, _river, _trees, _understory, _shrine]
+	return [populate, _river, _trees, _understory, _shrine, _river_bend]
 
 
 func populate(w: GameWorld) -> void:
@@ -152,7 +157,7 @@ func _river(w: GameWorld) -> void:
 	var snowy := season == "winter"
 	# --- 河道、雙橋與瀑布（維持既有河床矩形契約） ---
 	w.place(PropBuilder.lamp_post(false), Vector2(12, -5.7))
-	w.add_child(SetPieces.water_fill(Rect2(-16, -48, 28, 96), -0.4, Vector2(0.15, 0.9), Color("#123038"), Color("#2a5c60"), true))
+	w.add_child(SetPieces.water_fill(Rect2(-16, -48, 28, 96), -0.4, Vector2(0.15, 0.9), Color("#123038"), Color("#2a5c60"), true, true))
 	w.place(SetPieces.plank_bridge(6.4, 2.5, snowy), Vector2(-2.0, 0.0))
 	w.place(SetPieces.plank_bridge(6.8, 2.5, snowy), Vector2(3.2, 14.0))
 	w.place(PropBuilder.lamp_post(true), Vector2(-1.6, 15.8), 160.0)
@@ -160,6 +165,38 @@ func _river(w: GameWorld) -> void:
 	w.add_child(AmbientLife.splash(fall.position + (fall.get_meta("splash") as Vector3) + Vector3(0, -0.3, 0), 4.6))
 	for p in [Vector2(-2.6, -3.5), Vector2(-1.2, 4.0), Vector2(1.6, 11.0), Vector2(-9.4, -18.0), Vector2(-5.5, -10.5), Vector2(5.2, 18.5)]:
 		w.place(PropBuilder.rock(int(p.x * 7.0 + p.y * 13.0) + 99, 1.2), p, 0.0, -0.5)
+
+
+## 回村門背後沿河直達小瀑布，讓柵欄缺口對準上游的土徑。
+func _river_bend(w: GameWorld) -> void:
+	var snowy := season == "winter"
+	w.place(SetPieces.braced_fence(3.0, snowy), Vector2(-4.96, -17.67), -55)
+	w.place(SetPieces.braced_fence(4.5, snowy, ground), Vector2(0.05, -18.85), 4)
+	w.place(SetPieces.braced_fence(3.15, snowy, ground), Vector2(3.94, -18.65), -16)
+	w.place(SetPieces.braced_fence(1.72, snowy), Vector2(-3.61, -13.98), -62)
+	w.place(PropBuilder.lamp_post(false), Vector2(-4.35, -15.88), 155)
+	w.place(SetPieces.fallen_log(3.2, snowy), Vector2(-12.74, -18.5), -73)
+	season_tree(w, Vector2(-11.4, -13.8), 1.15, Color("#cfe8c0"))
+	w.conifer(Vector2(-2.5, -23.6), 1.06, Color("#a0c088"), snowy)
+	w.conifer(Vector2(-6.74, -25.2), 0.87, Color("#a0c088"), snowy, 3.65)
+	w.place(TownPieces.ivy(1.65, 2.85, 57), Vector2(-6.8, -23.23))
+	w.place(SetPieces.fallen_log(1.45, snowy), Vector2(2.97, -15.31), -23)
+	for point: Vector2 in [Vector2(-7.0, -22.6), Vector2(-5.56, -17.95), Vector2(0.3, -19.67),
+			Vector2(5.65, -17.85), Vector2(-10.55, -15.8), Vector2(-12.9, -22.7)]:
+		w.place(TreeBuilder.bush(hash(point), 0.96, TownPieces.leaf_tint, TownPieces.leaf_tex, snowy), point)
+	for point: Vector2 in [Vector2(-12.64, -22.4), Vector2(-7.62, -22.8), Vector2(-6.17, -23.1)]:
+		w.place(PropBuilder.rock(hash(point), 1.85), point, 0, -0.27)
+	if not snowy:
+		for bed: Vector2 in [Vector2(-4.05, -16.68), Vector2(-1.5, -18.1), Vector2(0.76, -17.76), Vector2(1.4, -14.99)]:
+			for i in 9:
+				var p := bed + Vector2.from_angle(2.4 * i) * (0.09 * i)
+				if can_grow(p):
+					w.flower_spots.append(w.v3(p))
+	for edge: Vector2 in [Vector2(-11.74, -21), Vector2(-7.31, -20.4), Vector2(-10.76, -17.85),
+			Vector2(-5.31, -16.1), Vector2(-4.32, -13.1), Vector2(-7.72, -11.5),
+			Vector2(-3.72, -2.65), Vector2(-0.34, 4.75), Vector2(3.68, 11.32), Vector2(7.66, 19.4)]:
+		w.place(SetPieces.reed_bed(hash(edge), grass_tints[1], snowy), edge, 0, -0.4)
+	butterfly_home(w, RIVER_BEND + Vector2(-2.6, -0.8), 0.0)
 
 
 func _trees(w: GameWorld) -> void:
@@ -195,15 +232,21 @@ func _understory(w: GameWorld) -> void:
 	var snowy := season == "winter"
 	# 保留整片森林的抽樣結果，把遮住古石環的針葉樹移到環後。
 	var by_arch: Array[Node3D] = []
+	var by_river: Array[Node3D] = []
 	w.scatter(22, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, p: Vector2) -> Node3D:
 		if absf(p.x) < 20.0 and p.y > -14.0 and p.y < 16.0:
 			return null
 		var pine := TreeBuilder.conifer(rng.randi(), rng.randf_range(1.1, 1.65), Color("#a0c088"), snowy)
 		if p.distance_to(WEST_GLADE + Vector2(0, -3.4)) < 3.5:
 			by_arch.append(pine)
+		if p.distance_to(RIVER_BEND + Vector2(0, -4.5)) < 2.4:
+			by_river.append(pine)
 		return pine)
 	for pine in by_arch:
 		pine.position.z -= 4.6
+	# 樹冠退到瀑布旁，留一條天光照到木柵缺口。
+	for pine in by_river:
+		pine.position.x -= 12.3
 	w.scatter(74, Rect2(-47, -27, 94, 54), func(rng: RandomNumberGenerator, _p: Vector2) -> Node3D:
 		# 各季使用相同次數的亂數，避免下一批石頭和樹幹跟著移位。
 		return TreeBuilder.bush(rng.randi(), rng.randf_range(0.8, 1.4),

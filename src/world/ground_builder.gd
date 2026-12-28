@@ -5,6 +5,7 @@ extends RefCounted
 
 const CELL := 1.0
 const THICKNESS := 8.0
+const Biome := preload("res://src/world/route_biome.gd")
 
 
 static func steps(root: Node3D, def: SceneDef, mat: ShaderMaterial) -> Array[Callable]:
@@ -77,6 +78,7 @@ static func material(def: SceneDef) -> ShaderMaterial:
 	mat.set_shader_parameter("texel_scale", Mats.TEXEL_SCALE)
 	mat.set_shader_parameter("path_roughness", g.get("path_roughness", 0.78))
 	mat.set_shader_parameter("base_roughness", g.get("base_roughness", 1.0))
+	Biome.configure(mat, def)
 	return mat
 
 
@@ -92,6 +94,8 @@ static func _slab(root: Node3D, key: String, z0: int, z1: int, mat: Material, po
 static func _box(root: Node3D, r: Rect2, mat: Material) -> void:
 	var c := r.get_center()
 	var mi := Build.box(root, Vector3(r.size.x, THICKNESS, r.size.y), Vector3(c.x, -THICKNESS * 0.5, c.y), mat)
+	# 鄰區會繞門口轉向。交給 shader 原區座標，遮罩與鋪磚才會一起轉。
+	mi.set_instance_shader_parameter("slab_center", c)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -116,14 +120,16 @@ static func _void_colliders(root: Node3D, def: SceneDef) -> void:
 				barrier.set_meta("spell_passthrough", true)
 
 
-## 路徑遮罩：R = 路面、G = 裸土、B = 踩踏程度。核心區擴大時同步拉高解析度，維持約 2.7–3.0 px／公尺。
+## R = 路面、G = 裸土與踩踏、B = 鄰區路肩的土層、A = 路口與交叉處強度（0 表示原地表）。
+## 踩踏只發生在路面以內，那裡裸土必為 1，所以 G 的下半段記裸土、上半段記踩踏，線性過濾也不會混淆。
 static func mask_image(def: SceneDef) -> Image:
 	var res := 384 if def.world_size > 100.0 else 256
-	var img := Image.create(res, res, false, Image.FORMAT_RGB8)
+	var img := Image.create(res, res, false, Image.FORMAT_RGBA8)
 	for y in res:
 		for x in res:
 			var p := Vector2((x + 0.5) / res - 0.5, (y + 0.5) / res - 0.5) * def.world_size
-			img.set_pixel(x, y, Color(def.path_at(p), def.dirt_at(p), def.wear_at(p)))
+			img.set_pixel(x, y, Color(def.path_at(p), (def.dirt_at(p) + def.wear_at(p)) * 0.5, 0.0, 0.0))
+	Biome.paint_mask(img, def)
 	return img
 
 

@@ -1,6 +1,6 @@
 extends SceneDef
 ## 霜林古道遺蹟（擴建版 92m × 48m，對照 ref1_frostwood_pass.jpg）：
-## 三段漸層古道——西段秋色闊葉林與木拱掛燈 → 中段積水破石板聖堂遺蹟、藤蔓雙柱列、營火濕地長倒影與青菇
+## 三段漸層古道——西段秋色闊葉林與木樁路燈 → 中段積水破石板聖堂遺蹟、藤蔓雙柱列、營火濕地長倒影與青菇
 ## → 東段覆雪石階台座夾道爬升、積雪針葉林與雙火盆山隘石門。
 
 const WEST := Vector2(-42.5, 2.2)
@@ -84,8 +84,8 @@ func grow_density(p: Vector2) -> float:
 
 
 func populate(w: GameWorld) -> void:
-	# --- 西段（x = -46 .. -14）：秋色闊葉林、木拱掛燈、覆苔倒木與前景焦外楓樹框景（ref1 左翼） ---
-	w.place(SetPieces.timber_arch(3.8), WEST, 90.0)
+	# --- 西段（x = -46 .. -14）：秋色闊葉林、木樁路燈、覆苔倒木與前景焦外楓樹框景（ref1 左翼） ---
+	w.place(SetPieces.timber_arch(3.8, false, false, true), WEST, 90.0)
 	w.place(PropBuilder.lamp_post(true), Vector2(-31.5, 3.6), 195.0)
 	w.place(PropBuilder.lamp_post(true), Vector2(-17.5, -1.6), 25.0)
 	var autumn := [Color("#ffdad0"), Color("#ffe6b8"), Color("#fff0aa"), Color("#f2be92")]
@@ -146,7 +146,7 @@ func populate(w: GameWorld) -> void:
 	w.place(PropBuilder.lamp_post(false), Vector2(11.5, 2.5), 160.0)
 
 	# --- 東段（x = +14 .. +46）：覆雪裝飾石階夾道、積雪針葉林、冰晶與雙火盆山隘石門（ref1 右翼） ---
-	w.place(SetPieces.pass_arch(true), EAST)
+	w.place(SetPieces.pass_arch(true, true), EAST)
 	w.place(SetPieces.brazier(), EAST + Vector2(-3.4, -2.6))
 	w.place(SetPieces.brazier(), EAST + Vector2(-3.4, 2.8))
 	# 路兩側裝飾性覆雪石階與雪崖台座，做出高山隘口的階梯層次感（不擋中央 2.9m 道路）
@@ -161,7 +161,7 @@ func populate(w: GameWorld) -> void:
 	var pines := [
 		Vector2(13.5, -9.5), Vector2(18.5, -8.0), Vector2(23.5, -11.5), Vector2(15.5, 8.2),
 		Vector2(21.0, 9.8), Vector2(27.5, 7.6), Vector2(31.5, 12.5), Vector2(33.0, -5.2),
-		Vector2(10.0, 13.5), Vector2(37.5, 14.5), Vector2(8.0, -14.5), Vector2(45.5, 5.5),
+		Vector2(10.0, 13.5), Vector2(37.5, 14.5), Vector2(8.0, -14.5), Vector2(41.65, 5.9),
 		Vector2(20.5, -16.5), Vector2(29.0, -15.5), Vector2(16.5, 16.0), Vector2(39.5, -15.0),
 		# 右下前景積雪松樹框景
 		Vector2(13.5, 8.8), Vector2(22.5, 13.8),

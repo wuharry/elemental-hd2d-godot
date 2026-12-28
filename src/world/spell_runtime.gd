@@ -81,16 +81,17 @@ var _body_spots := {}
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) -> void:
+func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge, effects: SpellFx = null) -> void:
 	_rng.seed = 0x5EED1234
 	player = owner_player
 	player.spell_rejection = _spell_rejection
+	player.on_ice = is_on_frozen_ice.bind(0.0)
 	time_of_day = lighting
 	knowledge = spells
 	name = "SpellRuntime"
 	add_to_group("spell_runtime")
 	bind_terrain(get_parent() as GameWorld)
-	fx = SpellFx.new()
+	fx = effects if effects else SpellFx.new()
 	add_child(fx)
 	add_child(sounds)
 	sounds.setup(player)
@@ -113,6 +114,35 @@ func setup(owner_player: Player, lighting: TimeOfDay, spells: SpellKnowledge) ->
 	_build_player_status_fx()
 
 
+## 旅店內各房只保留爐火與盆面。節點、施法效果和計時器仍隨原場景卸載。
+func inn_state() -> Dictionary:
+	if not _is_inn():
+		return {}
+	var state := {"scene": _def.id}
+	for obj: Dictionary in env_objects:
+		if obj.kind == "brazier" and obj.flame_root is Build.HearthGlow:
+			state.lit = obj.lit
+		elif obj.kind == "station" and obj.node.key == "washstand":
+			state.washstand = obj.node.state
+	return state
+
+
+func restore_inn_state(state: Dictionary) -> void:
+	if not _is_inn() or state.get("scene", "") != _def.id:
+		return
+	for obj: Dictionary in env_objects:
+		if obj.kind == "brazier" and obj.flame_root is Build.HearthGlow:
+			if state.get("lit") is bool:
+				_set_brazier_lit(obj, state.lit)
+		elif obj.kind == "station" and obj.node.key == "washstand":
+			if state.get("washstand") in ["water", "frozen"]:
+				(obj.node as ShopStation).show_state(state.washstand)
+
+
+func _is_inn() -> bool:
+	return _def != null and (_def.id == "tavern" or _def.id in SceneDef.GUEST_ROOMS)
+
+
 ## 換季後靜態碰撞體的 RID 已更新，角色和場上物件沿用原本的狀態。
 func bind_terrain(world: GameWorld) -> void:
 	_def = world.def
@@ -132,6 +162,18 @@ func _collect_passthrough(node: Node) -> void:
 
 
 func _setup_env_props() -> void:
+	# 構造和碰撞由場景零件提供，法術只控制火光。預載中的鄰區尚未進樹。
+	for station: ShopStation in get_tree().get_nodes_in_group("shop_stations"):
+		if get_parent().is_ancestor_of(station):
+			var source := station.to_global(station.source)
+			env_objects.append({"kind": "station", "node": station, "body": station.body,
+				"pos": Vector3(source.x, 0, source.z), "radius": station.radius, "source": source})
+	for glow: Build.HearthGlow in get_tree().get_nodes_in_group("interactive_hearths"):
+		if get_parent().is_ancestor_of(glow):
+			var source := glow.to_global(glow.source)
+			env_objects.append({"kind": "brazier", "node": glow.get_parent(), "body": glow.body,
+				"pos": Vector3(source.x, 0, source.z), "radius": glow.radius, "lit": true,
+				"flame_root": glow, "flames": glow.flames, "source": source})
 	for spec: Dictionary in _def.env_props:
 		var kind := str(spec.get("kind", "puddle"))
 		var pos2: Vector2 = spec.get("pos", Vector2.ZERO)
@@ -1140,6 +1182,10 @@ func _beam(context: Dictionary, origin: Vector3, dir: Vector3, distance: float, 
 	var hit := _trace(origin, origin + dir * distance, omit)
 	var end: Vector3 = hit.get("position", origin + dir * distance)
 	_spawn_beam_vfx(origin, end, e, _fx_power(spell))
+	if e == Elements.Type.LIGHT and not _def.outer_ground:
+		# 光束停在牆面前，保留映在附近地板及家具上的餘光，沿用特效燈池。
+		var glow: Dictionary = TimeOfDay.PRESETS.indoor_light
+		fx.flash(end - dir * 0.18, glow.color, glow.energy, glow.range, glow.seconds)
 	_environment_reactions(context, origin, end, 0.45)
 	if hit.is_empty():
 		return
@@ -1388,16 +1434,16 @@ func _push_actor(actor: Object, offset: Vector3) -> bool:
 	return false
 
 
-func is_on_frozen_ice(at: Vector3) -> bool:
+func is_on_frozen_ice(at: Vector3, margin := 0.25) -> bool:
 	for obj: Dictionary in env_objects:
 		if obj["kind"] == "puddle" and float(obj["frozen_remaining"]) > 0.0 \
-				and _within(obj["pos"], at, float(obj["radius"]) + 0.25):
+				and _within(obj["pos"], at, float(obj["radius"]) + margin):
 			return true
 	return false
 
 
 func _spawn_chill_patch(at: Vector3) -> void:
-	var p := Vector3(at.x, 0.03, at.z)
+	var p := _floor_point(at)
 	if _def.is_void(Vector2(p.x, p.z)) and not _def.on_bridge(Vector2(p.x, p.z)):
 		return
 	if _chill_patches.size() >= 6:
@@ -1472,13 +1518,22 @@ func _mine_positions(origin: Vector3, dir: Vector3, distance: float) -> PackedVe
 
 func _landing(origin: Vector3, dir: Vector3, distance: float) -> Vector3:
 	if distance <= 0.0:
-		return Vector3(origin.x, 0.03, origin.z)
+		return _floor_point(origin)
 	var hit := _trace(origin, origin + dir * distance, [player.get_rid()])
 	var p: Vector3 = hit.get("position", origin + dir * distance)
 	if not hit.is_empty():
 		p -= dir * minf(0.6, origin.distance_to(p))
-	p.y = 0.03
-	return p
+	return _floor_point(p)
+
+
+## 從實際命中高度往下找樓板。吧檯與走廊重疊，不能只看 XZ，也不能讓法術落在桌面上。
+func _floor_point(at: Vector3) -> Vector3:
+	var floor_pos := Vector3(at.x, 0.03, at.z)
+	if not _def.landing_heights.is_empty() and at.y > 0.03:
+		var hit := _trace(at + Vector3.UP * 0.02, floor_pos, [player.get_rid()])
+		if not hit.is_empty() and hit.collider.is_in_group("upper_floors"):
+			floor_pos.y = hit.position.y + 0.03
+	return floor_pos
 
 
 ## 乾煙與 F02 共用遮蔽體積和消散規則。只有法術霧會結算元素效果與熟練。
@@ -1871,8 +1926,8 @@ func _tick_env_objects(delta: float) -> void:
 				for actor in _combat_actors():
 					if _within(pos, actor.global_position, float(obj["radius"])):
 						_actor_state(actor).statuses["slow"] = 1.2
-				# 玩家踏上結冰水窪時獲得輕微冰面滑行慣性
-				if _within(pos, player.global_position, float(obj["radius"])) and player.velocity.length() > 0.5:
+				# 3D 由角色整合冰面速度，其他模式仍沿用原本的額外滑行。
+				if not player.motion_3d and _within(pos, player.global_position, float(obj["radius"])) and player.velocity.length() > 0.5:
 					var slide := Vector3(player.velocity.x, 0, player.velocity.z).normalized() * (1.25 * delta)
 					if not player.test_move(player.global_transform, slide):
 						player.global_position += slide
@@ -1885,8 +1940,9 @@ func _tick_env_objects(delta: float) -> void:
 		elif kind == "brazier" and bool(obj["lit"]):
 			for fl: MeshInstance3D in obj["flames"]:
 				fl.set_instance_shader_parameter("effect_time", _clock)
-			var l: OmniLight3D = obj["light"]
-			l.light_energy = 1.12 + sin(_clock * 9.5 + pos.x) * 0.14
+			if obj.has("light"):
+				var l: OmniLight3D = obj["light"]
+				l.light_energy = 1.12 + sin(_clock * 9.5 + pos.x) * 0.14
 		elif kind == "lava_vent":
 			if is_instance_valid(obj["pool"]):
 				(obj["pool"] as MeshInstance3D).set_instance_shader_parameter("effect_time", _clock)
@@ -1958,13 +2014,11 @@ func _hit_env_body(collider: Object, context: Dictionary, dir: Vector3 = Vector3
 			continue
 		var kind := str(obj["kind"])
 		var pos: Vector3 = obj["pos"]
+		if kind == "station":
+			_react_station(obj, context)
+			return true
 		if kind == "brazier":
-			if has_fire and not bool(obj["lit"]):
-				_set_brazier_lit(obj, true)
-				_credit(context)
-			elif has_water and bool(obj["lit"]):
-				_set_brazier_lit(obj, false)
-				_credit(context)
+			_react_brazier(obj, context, has_fire, has_water)
 			return true
 		if kind == "frost_crystal" and bool(obj.get("active", false)):
 			if has_fire or has_heavy:
@@ -2018,16 +2072,43 @@ func _electrify_mine_cart(obj: Dictionary, context: Dictionary) -> void:
 			_credit(context)
 
 
+func _react_station(obj: Dictionary, context: Dictionary) -> void:
+	var station: ShopStation = obj.node
+	var element := station.react(context.spell)
+	# 射線、扇面與直接碰撞可重疊，只有外觀真的變化才播放回饋。
+	if element < 0:
+		return
+	fx.impact(element, obj.source, 0.74)
+	sounds.contact(element, obj.source)
+	_credit(context)
+
+
+func _react_brazier(obj: Dictionary, context: Dictionary, has_fire: bool, has_water: bool) -> void:
+	# 同一次噴射可能同時命中碰撞體與反應範圍。水火混招只回應一次。
+	var lit := bool(obj.lit)
+	if not (has_fire and not lit or has_water and lit):
+		return
+	var touched: Dictionary = context.get_or_add("touched_braziers", {})
+	var id := (obj.body as Node).get_instance_id()
+	if touched.has(id):
+		return
+	touched[id] = true
+	lit = not lit
+	_set_brazier_lit(obj, lit)
+	var pos: Vector3 = obj["pos"]
+	sounds.contact(Elements.Type.FIRE, pos, false, "" if lit else "extinguished")
+	fx.impact(Elements.Type.FIRE if lit else Elements.Type.STEAM, obj.get("source", pos + Vector3.UP * 0.95), 0.75)
+	_credit(context)
+
+
 func _set_brazier_lit(obj: Dictionary, lit: bool) -> void:
 	obj["lit"] = lit
 	var flame_root: Node3D = obj["flame_root"]
-	var light: OmniLight3D = obj["light"]
 	flame_root.visible = lit
-	light.visible = lit
-	light.light_energy = 1.15 if lit else 0.0
-	var pos: Vector3 = obj["pos"]
-	sounds.contact(Elements.Type.FIRE, pos, false, "" if lit else "extinguished")
-	fx.impact(Elements.Type.FIRE if lit else Elements.Type.STEAM, pos + Vector3.UP * 0.95, 0.75)
+	if obj.has("light"):
+		var light: OmniLight3D = obj["light"]
+		light.visible = lit
+		light.light_energy = 1.15 if lit else 0.0
 
 
 func _intersects_environment(context: Dictionary, start: Vector3, end: Vector3, at: Vector3, radius: float) -> bool:
@@ -2108,13 +2189,10 @@ func _environment_reactions(context: Dictionary, start: Vector3, end: Vector3, w
 							cs.try_paralyze()
 						_chain(context, actor, actor.global_position)
 						_credit(context)
+		elif kind == "station":
+			_react_station(obj, context)
 		elif kind == "brazier":
-			if has_fire and not bool(obj["lit"]):
-				_set_brazier_lit(obj, true)
-				_credit(context)
-			elif has_water and bool(obj["lit"]):
-				_set_brazier_lit(obj, false)
-				_credit(context)
+			_react_brazier(obj, context, has_fire, has_water)
 		elif kind == "frost_crystal" and bool(obj.get("active", false)):
 			if has_fire or has_heavy:
 				sounds.contact(Elements.Type.ICE, pos)

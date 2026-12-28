@@ -30,7 +30,7 @@ class Terrain:
 
 	func sample(scene: SceneDef, spots: Array[Vector3]) -> void:
 		id = scene.id
-		season = scene.season
+		season = scene.world_season
 		mask = GroundBuilder.mask_image(scene)
 		tiles = FoliageField.sample(scene, spots)
 

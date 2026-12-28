@@ -23,7 +23,12 @@ void vertex() {
 	tint = COLOR.rgb;
 }
 
+#include "res://shaders/route_cut.gdshaderinc"
+
 void fragment() {
+	if (route_cut((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz)) {
+		discard;
+	}
 	vec4 c = texture(atlas, UV);
 	if (c.a < 0.5) {
 		discard;

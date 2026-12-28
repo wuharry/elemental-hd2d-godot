@@ -14,6 +14,7 @@ uniform vec3 deep : source_color = vec3(0.05, 0.16, 0.22);
 uniform vec3 shallow : source_color = vec3(0.14, 0.36, 0.40);
 // 水流方向與速度（公尺／秒，世界 XZ）。池塘是 0，河流才有。
 uniform vec2 flow = vec2(0.0, 0.0);
+uniform bool sun_glints = false;
 uniform float has_reflection = 0.0;
 // 天空倒影的處理：亮度落在這個範圍以上視為天空；染水色的倍率與保底、天空與物體倒影各自的佔比。
 uniform vec2 sky_luma_range = vec2(0.30, 0.58);
@@ -58,7 +59,12 @@ void vertex() {
 	top_face = NORMAL.y;
 }
 
+#include "res://shaders/route_cut.gdshaderinc"
+
 void fragment() {
+	if (route_cut((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz)) {
+		discard;
+	}
 	// 方塊只呈現液面；相鄰水片的垂直側面不能重複混色形成暗接縫。
 	if (top_face < 0.5) {
 		discard;
@@ -168,5 +174,12 @@ void fragment() {
 	ROUGHNESS = 0.05;
 	METALLIC = 0.0;
 	SPECULAR = 0.6;
+	if (sun_glints) {
+		// 急流的小波面傾角較大。只改法線和反射瓣，讓引擎的即時日照與樹蔭決定亮點。
+		float clear = smoothstep(0.04, 0.23, under_luma) * (1.0 - rain_intensity);
+		NORMAL_MAP_DEPTH += clear * 1.35;
+		ROUGHNESS += clear * 0.24;
+		SPECULAR += clear * 0.4;
+	}
 	ALPHA = 1.0;
 }

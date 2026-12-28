@@ -211,3 +211,129 @@ static func pond(rects: Array) -> Node3D:
 		if i % 3 == 0:
 			Build.box(root, Vector3(0.12, 0.1, 0.12), Vector3(p.x, 0.15, p.y), Mats.flat(Color("#f6d9e6")))
 	return root
+
+
+## 雪線的索塔與斜拉索。沿用 SetPieces.rope_bridge 的橋面、燈具與通道。
+static func alpine_rigging(length: float, width: float) -> Node3D:
+	var root := Node3D.new()
+	var stone := Mats.tri("brick", Color("#838593"), 0.87, 1.4)
+	var wood := Mats.tri("planks", Color("#5e4129"))
+	var iron := Mats.metal(Color("#546078"))
+	var bronze := Mats.metal(Color("#d1935a"))
+	var snow := Mats.tri("snow")
+	var cord := Mats.tri("bark", Color("#8d715c"))
+	var anchor := length * 0.5 + 0.2
+	for side: float in [-1, 1]:
+		var z := side * (width * 0.5 - 0.05)
+		for end: float in [-1, 1]:
+			var x := end * anchor
+			Build.box(root, Vector3(0.58, 0.33, 0.58), Vector3(x, 0.16, z), stone)
+			Build.box(root, Vector3(0.39, 1.65, 0.39), Vector3(x, 0.85, z), stone)
+			for y: float in [0.37, 1.26, 1.64]:
+				Build.box(root, Vector3(0.47, 0.12, 0.47), Vector3(x, y, z), iron)
+			Build.box(root, Vector3(0.43, 0.06, 0.43), Vector3(x, 1.52, z), bronze)
+			# 近側保留燈罩，遠側放較高的鐵冠，讓橋面在俯角下清楚可見。
+			var top := 2.15 if side > 0 else 2.48
+			if side < 0:
+				Build.box(root, Vector3(0.31, 0.7, 0.31), Vector3(x, 2.08, z), iron)
+			for dx: float in [-0.16, 0.16]:
+				for dz: float in [-0.16, 0.16]:
+					Build.box(root, Vector3(0.06, 0.53, 0.06), Vector3(x + dx, top - 0.18, z + dz), iron)
+			Build.box(root, Vector3(0.54, 0.1, 0.54), Vector3(x, top, z), iron)
+			Build.box(root, Vector3(0.49, 0.08, 0.47), Vector3(x - 0.03, top + 0.09, z), snow)
+			# 斜拉索在橋板旁成對交會，透過橋底的橫木承重。
+			for bay in 3:
+				var t := 1.0 - bay / 3.0
+				var high := Vector3(x * t, 0.68 + t * t * (top - 0.82), z)
+				var next := 1.0 - (bay + 1) / 3.0
+				var low := Vector3(x * next, 0.68 + next * next * (top - 0.82), z)
+				_rope(root, high, low, cord, 0.078)
+				var foot := Vector3((high.x + low.x) * 0.5, 0.05, z)
+				if side > 0:
+					Build.box(root, Vector3(0.15, 0.14, width + 0.12), Vector3(foot.x, -0.09, 0), wood)
+				Build.box(root, Vector3(0.17, 0.23, 0.16), Vector3(foot.x, -0.05, z), iron)
+				_rope(root, high, foot, cord, 0.045)
+				_rope(root, foot, low, cord, 0.045)
+	return root
+
+
+## 崖沿用雙股下垂索，碰撞和一般柵欄相同。
+static func alpine_rail(length: float) -> Node3D:
+	var root := Node3D.new()
+	var wood := Mats.tri("planks", Color("#674d43"))
+	var cord := Mats.tri("bark", Color("#8d715c"))
+	var iron := Mats.metal(Color("#546078"))
+	var count := maxi(1, roundi(length / 1.6))
+	var span := length / count
+	for i in count + 1:
+		var x := -length * 0.5 + i * span
+		Build.box(root, Vector3(0.15, 0.99, 0.15), Vector3(x, 0.245, 0), wood)
+		Build.box(root, Vector3(0.2, 0.14, 0.2), Vector3(x, 0.7, 0), iron)
+		Build.prism(root, Vector3(0.16, 0.25, 0.16), Vector3(x, 0.88, 0), wood)
+		if i == count:
+			continue
+		for y: float in [0.52, 0.68]:
+			var dip := Vector3(x + span * 0.5, y - 0.16, 0)
+			_rope(root, Vector3(x, y, 0), dip, cord, 0.056)
+			_rope(root, dip, Vector3(x + span, y, 0), cord, 0.056)
+	Build.collider(root, Vector3(length, 1.2, 0.2), Vector3(0, 0.6, 0))
+	return root
+
+
+static func _rope(root: Node3D, a: Vector3, b: Vector3, mat: Material, width: float) -> void:
+	var d := b - a
+	Build.box(root, Vector3(d.length() + 0.02, width, width), (a + b) * 0.5, mat,
+		Vector3(0, 0, rad_to_deg(atan2(d.y, d.x))))
+
+
+## 冰崖以頂面為原點，覆雪懸簷下露出縱向冰縫與長短不一的倒掛冰錐。
+static func ice_shelf(size: Vector3, key: int) -> Node3D:
+	var root := Node3D.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = key * 9173
+	var snow := Mats.tri("snow", Color("#dceaff"))
+	var ice := Mats.tri("ice", Color("#bed9f3"), 0.24, 1.1)
+	var blue := Mats.tri("ice", Color("#6b8bbe"), 0.34, 1.3)
+	Build.box(root, size, Vector3.DOWN * (size.y * 0.5 + 0.1), blue)
+	Build.box(root, Vector3(size.x + 0.05, 0.19, size.z + 0.15), Vector3.DOWN * 0.095, snow)
+	var count := ceili(size.x / 0.47)
+	var step := size.x / count
+	for i in count:
+		var x := -size.x * 0.5 + (i + 0.5) * step
+		var h := minf(size.y, rng.randf_range(0.6, 2.5))
+		var thick := rng.randf_range(0.12, 0.4)
+		var edge := size.z * 0.5
+		Build.box(root, Vector3(step * 0.92, h, thick), Vector3(x, -0.1 - h * 0.5, edge), ice if i % 3 else blue)
+		var fringe := rng.randf_range(0.14, 0.36)
+		Build.box(root, Vector3(step, fringe, thick + 0.13), Vector3(x, -fringe * 0.5 - 0.025, edge), snow)
+		if rng.randf() < 0.68:
+			var tip := rng.randf_range(0.28, 1.4)
+			Build.prism(root, Vector3(step * 0.54, tip, 0.12), Vector3(x, -0.16 - tip * 0.5, edge + thick * 0.5),
+				ice, Vector3(0, rng.randf_range(-27, 27), 180))
+	return root
+
+
+## 谷口的覆雪山脊。兩道山肩錯開，前緣錯落的小岩柱打斷雪線。
+static func snow_peak(height: float, width: float) -> Node3D:
+	var root := Node3D.new()
+	var rock := Mats.tri("stone_wall", Color("#7c93b8"), 0.88, 1.4)
+	var ice := Mats.tri("ice", Color("#6b8bbe"), 0.34, 1.3)
+	var snow := Mats.tri("snow", Color("#ccddf7"))
+	for flank: Vector3 in [Vector3(-0.33, 0.63, -24), Vector3(0.28, 0.74, 24), Vector3(0, 1, -10)]:
+		var h := height * flank.y
+		var w := width * flank.y * 0.84
+		var p := Vector3(width * flank.x, 0, width * flank.x * 0.16)
+		var rot := Vector3(0, flank.z, 0)
+		Build.prism(root, Vector3(w, h, w * 0.29), p + Vector3.UP * (h * 0.5), rock, rot)
+		Build.prism(root, Vector3(w * 0.38, h * 0.37, w * 0.31), p + Vector3.UP * (h * 0.83), snow, rot)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = roundi(height * 100.0)
+	for i in 11:
+		var x := (i - 5) * 0.085
+		var h := height * (0.86 - absf(x * 1.1)) * rng.randf_range(0.66, 1.05)
+		var w := width * rng.randf_range(0.11, 0.18)
+		var p := Vector3(x, 0, rng.randf_range(0.1, 0.19)) * width
+		var rot := Vector3(0, rng.randf_range(-32, 32), 0)
+		Build.box(root, Vector3(w, h, w), p + Vector3.UP * (h * 0.5), rock if i % 3 else ice, rot)
+		Build.box(root, Vector3(w + 0.06, 0.18, w + 0.06), p + Vector3.UP * h, snow, rot)
+	return root

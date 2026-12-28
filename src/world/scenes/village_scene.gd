@@ -3,7 +3,10 @@ extends "res://src/world/seasonal_scene.gd"
 
 ## 西出口的路面節點、門柱與互動共用中心。西側碰撞邊界在 x = -38。
 const WEST_GATE := Vector2(-36.0, 2.2)
+const Inn := preload("res://src/world/tavern_pieces.gd")
+const FruitRoute := preload("res://src/world/market_route.gd")
 const TAILOR_HOUSE := 1
+const SHOPS_BY_HOUSE := {0: "go_bakery", TAILOR_HOUSE: "go_tailor", 2: "go_apothecary", 4: "go_tavern"}
 const WELL := Vector2(-8, 3.2)
 const FOUNTAIN := Vector2(-3.2, 1.9)
 
@@ -46,7 +49,7 @@ var trees := [
 	{"p": Vector2(-31.0, 14.5), "s": 1.25, "tint": Color("#e8f0b0")},
 	{"p": Vector2(-23.0, -15.5), "s": 1.15, "tint": Color("#ffffff")},
 	{"p": Vector2(31.5, -14.5), "s": 1.2, "tint": Color("#f0e090")},
-	{"p": Vector2(36.0, 7.8), "s": 1.3, "tint": Color("#ffffff")},
+	{"p": Vector2(35.9, 8.8), "s": 0.75, "tint": Color("#ffffff")},
 	{"p": Vector2(-4.5, 20.5), "s": 1.15, "tint": Color("#e2f0a8")},
 	{"p": Vector2(22.5, 19.5), "s": 1.2, "tint": Color("#ffd98a")},
 ]
@@ -119,7 +122,10 @@ func _init() -> void:
 	for i: int in TIMBER_HOUSES:
 		houses[i]["plaster"] = TIMBER_HOUSES[i][0]
 		houses[i]["roof_tint"] = TIMBER_HOUSES[i][1]
-	interactions["wardrobe"] = _front(houses[TAILOR_HOUSE], 0.0, 0.65)
+	for i: int in SHOPS_BY_HOUSE:
+		var action: String = SHOPS_BY_HOUSE[i]
+		interactions[action] = _front(houses[i], 0.0, 0.86)
+		entry_directions[action] = Vector2.DOWN.rotated(-deg_to_rad(houses[i]["rot"]))
 
 
 func placement_steps() -> Array[Callable]:
@@ -128,7 +134,7 @@ func placement_steps() -> Array[Callable]:
 
 func populate(w: GameWorld) -> void:
 	super.populate(w)
-	TownPieces.street_gate(w, "go_market", 90.0)
+	TownPieces.street_gate(w, "go_market", 90.0, Color("#d55738"), true)
 	w.place(SetPieces.waygate(), interactions["to_altar"], 62.0)
 	TownPieces.waygate_shrubs(w, WEST_GATE, Vector2.DOWN.rotated(-deg_to_rad(62.0)))
 	for i in trees.size():
@@ -258,13 +264,17 @@ func _street(w: GameWorld) -> void:
 	# 節慶柱與三角旗：沿主街北側一線、噴泉廣場北緣一線，再拉兩條跨街的
 	var poles := [Vector2(-6.6, -4.6), Vector2(0.9, -4.9), Vector2(8.2, -4.8), Vector2(-6.1, -1.0), Vector2(-0.9, -0.6)]
 	for i in poles.size():
-		_put(w, TownPieces.festival_pole(3.3, i), poles[i])
-	# 服飾店門楣留空，避免斜俯視時三角旗遮住短袍招牌。
+		_put(w, TownPieces.festival_pole(4.2 if i in [1, 2] else 3.3, i), poles[i])
+	# 服飾店門楣留空，藥店的旗繩連兩端旗柱一起升高，讓出藥瓶招牌。
 	var lines := [[1, 2], [3, 4], [3, 0], [4, 1]]
 	for i in lines.size():
-		_span(w, poles[lines[i][0]], poles[lines[i][1]], 3.2, (i + 1) * 3)
+		_span(w, poles[lines[i][0]], poles[lines[i][1]], 4.1 if i == 0 else 3.2, (i + 1) * 3)
 	# 前排房屋：店招、遮陽棚、盆栽、花槽、樹籬
-	var signs := {0: "bakery", 2: "potion", 3: "smith", 4: "inn", 5: "item"}
+	for i: int in SHOPS_BY_HOUSE:
+		var mat: Vector2 = interactions[SHOPS_BY_HOUSE[i]]
+		_put(w, TownPieces.inn_mat(), mat, houses[i]["rot"])
+		_paved.append(Rect2(mat - Vector2(1.0, 0.8), Vector2(2.0, 1.6)))
+	var signs := {0: "bakery", 2: "potion", 3: "smith", 5: "item"}
 	for i in 6:
 		var h: Dictionary = houses[i]
 		var rot: float = h["rot"]
@@ -275,6 +285,9 @@ func _street(w: GameWorld) -> void:
 		elif i == TAILOR_HOUSE:
 			_put(w, TownPieces.awning(2.0, Color("#864576"), TownPieces.CREAM), _front(h, 0.0, 0.24), rot, 2.05)
 			_put(w, TownPieces.tailor_sign(), _front(h, 0.0, 0.29), rot, 2.67)
+		elif i == 4:
+			_put(w, Inn.street_sign(), _front(h, -0.22, 0.66), rot, 2.63)
+			_put(w, TownPieces.awning(1.87, Color("#ae4437"), Color("#edb965"), 0.56), _front(h, 0, 0.15), rot, 2.02)
 		_put(w, TownPieces.planter(0.9, 10 + i), _front(h, hw * 0.3, 0.32), rot)
 		if i == TAILOR_HOUSE:
 			_put(w, TownPieces.dress_form(), _front(h, -1.37, 0.57), rot + 15.0)
@@ -334,13 +347,20 @@ func _outskirts_dressing(w: GameWorld) -> void:
 	# 東翼工匠小廣場
 	_paved.append(Rect2(25.2, 1.8, 6.2, 4.2))
 	_put(w, TownPieces.paving(Vector2(6.0, 4.0), 4, Color("#e4d0b8")), Vector2(28.3, 3.9))
-	_put(w, TownPieces.market_stall(Color("#d86048"), TownPieces.CREAM, 3), Vector2(26.8, -2.6), -8.0)
+	var gate: Vector2 = interactions["go_market"]
+	FruitRoute.opposite_shop(w, gate, false)
+	_put(w, FruitRoute.fruit_stall(true), gate + FruitRoute.VILLAGE_STALL, -8)
+	_put(w, FruitRoute.fruit_stall(false, true), gate + FruitRoute.MARKET_STALL, 188)
+	_put(w, TownPieces.hanging_banner(FruitRoute.JADE, 0.82, 0.53), _front(houses[12], -1.21, 0.17), houses[12]["rot"], 1.81)
 	_put(w, TownPieces.cart(1), Vector2(31.2, 3.6), 155.0)
 	_put(w, TownPieces.bench(), Vector2(28.2, 5.6), 180.0)
 	_put(w, TownPieces.lantern_post(2.9), Vector2(25.6, 2.2))
 	_put(w, TownPieces.planter(1.2, 61, true), Vector2(30.8, 2.2), 90.0)
-	_put(w, PropBuilder.crate(0.75), Vector2(33.6, -2.8), 18.0)
-	_put(w, PropBuilder.barrel(), Vector2(34.5, -2.4))
+	# 水果送到果商旗下的木箱，右側放貨桶，讓開門階。
+	var delivery := _front(houses[12], -1.31, 0.84)
+	_put(w, PropBuilder.crate(0.75), delivery, houses[12]["rot"])
+	_put(w, FruitRoute.fruit_tray(), delivery, houses[12]["rot"], 0.75)
+	_put(w, PropBuilder.barrel(), _front(houses[12], 1.49, 0.8))
 	_put(w, PropBuilder.fence(6.5), Vector2(34.0, 11.5), -26.0)
 	# 南側花草步道與休憩長椅
 	_put(w, TownPieces.bench(), Vector2(-1.6, 14.8), 8.0)

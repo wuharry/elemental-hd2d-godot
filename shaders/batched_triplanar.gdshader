@@ -39,7 +39,19 @@ vec3 sample_local(sampler2D tex) {
 		+ texture(tex, vec2(-source_pos.z, source_pos.y)).rgb * source_weights.x;
 }
 
+#include "res://shaders/route_cut.gdshaderinc"
+#include "res://shaders/foliage_reveal.gdshaderinc"
+
 void fragment() {
+	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (route_cut(world.xz)) {
+		discard;
+	}
+	// 半圈轉鏡時，讓擋住角色的門柱與高牆像樹冠一樣讓出視線。地面、陰影和水中倒影保留。
+	if (world_y > 0.10 && dot(route_plane.xy, route_plane.xy) > 0.0 &&
+			INV_VIEW_MATRIX[3].y > 0.0 && foliage_should_discard(world, FRAGCOORD.xy)) {
+		discard;
+	}
 	if (INV_VIEW_MATRIX[3].y < water_reflection_y && world_y < water_reflection_y - 0.02) {
 		discard;
 	}

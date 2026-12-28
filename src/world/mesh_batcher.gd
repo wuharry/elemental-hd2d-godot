@@ -9,6 +9,7 @@ const CUSTOM_FORMAT := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM
 var _root: Node3D
 var _cell_size: float
 var _grid_offset: Vector2
+var _edges: Array[Vector3] = []
 var _nodes: Array[Node3D] = []
 var _transforms: Array[Transform3D] = []
 var _groups := {}
@@ -22,6 +23,12 @@ var _unit_quad: Array
 func _init(root: Node3D, cell_size: float, centered: bool) -> void:
 	assert(cell_size > 0.0)
 	_root = root
+	# 窗、燈罩等共用標準材質，依它們落在分界哪一側分批，才能單獨藏起門外的舊佈景。
+	if root is GameWorld:
+		for action: String in root.def.interactions:
+			if root.def.is_walk_exit(action):
+				var n: Vector2 = root.def.exit_normal(action)
+				_edges.append(Vector3(n.x, n.y, n.dot(root.def.exit_point(action))))
 	_cell_size = cell_size
 	_grid_offset = Vector2.ONE * cell_size * 0.5 if centered else Vector2.ZERO
 	_nodes.append(root)
@@ -118,6 +125,12 @@ func _collect_mesh(node: MeshInstance3D, transform: Transform3D, groups: Diction
 		return
 	var cell := Vector2i(floori((transform.origin.x + grid_offset.x) / cell_size), floori((transform.origin.z + grid_offset.y) / cell_size))
 	var key := "%d:%s:%d:%d:%d" % [material.get_instance_id(), cell, node.layers, node.cast_shadow, node.gi_mode]
+	if kind == "plain" and not _edges.is_empty():
+		var side := 0
+		for edge in _edges:
+			var depth := edge.x * transform.origin.x + edge.y * transform.origin.z
+			side = side * 2 + int(depth > edge.z)
+		key += ":%d" % side
 	if not groups.has(key):
 		groups[key] = {"material": material, "kind": kind, "sources": [], "origin": Vector3(cell.x * cell_size - grid_offset.x, 0.0, cell.y * cell_size - grid_offset.y)}
 	var color := Color.WHITE

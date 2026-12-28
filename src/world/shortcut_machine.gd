@@ -11,6 +11,7 @@ var bars := Node3D.new()
 var cage := Node3D.new()
 var chains := Node3D.new()
 var stream := Node3D.new()
+var stream_offset := 0.0
 var signal_lamp := Node3D.new()
 var lock_body: StaticBody3D
 var wheel: Node3D
@@ -48,7 +49,7 @@ func _opened() -> void:
 	bars.hide()
 	signal_lamp.show()
 	cage.position.y = 0
-	stream.position.x = -3.0
+	stream.position.x = stream_offset
 	wheel.set("speed", 0.32 if _lift else -0.16)
 	opening = false
 
@@ -59,7 +60,7 @@ func activate() -> void:
 	wheel.set("speed", 4.2)
 	var t := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	t.tween_property(bars, "position:y", 2.7, 0.64)
-	t.parallel().tween_property(stream, "position:x", -3.0, 0.64)
+	t.parallel().tween_property(stream, "position:x", stream_offset, 0.64)
 	t.parallel().tween_callback(_sound.bind(CLANK, -16, 0.73)).set_delay(0.16)
 	t.tween_callback(_opened)
 	t.tween_callback(_sound.bind(CLICK, -10, 1.05))

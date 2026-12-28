@@ -1,6 +1,6 @@
 extends SceneTree
 ## 冒險主線路線測試：載入真正的 main 場景，走過路口與橋面，特殊入口仍按互動。
-## 每一站檢查：真的換到目標場景、落點不在空洞裡、落點沒有卡在碰撞體中（至少三個方向走得動）、
+## 每一站檢查：真的換到目標場景、落點在地面或橋面、落點沒有卡在碰撞體中（至少三個方向走得動）、
 ## 抵達後不在任何互動範圍內（不會原地連環觸發），而且從落點走得回那扇門。
 ## 用法：godot --headless --path . --script res://tests/adventure_route_test.gd
 
@@ -9,6 +9,7 @@ const TRANSITION_TIMEOUT_MS := 30_000
 
 var _failed := 0
 var _passed := 0
+var _crossed := {}
 
 
 func _init() -> void:
@@ -96,6 +97,16 @@ static func cross_exit(main: Node, action: String) -> String:
 			return "特殊入口沒有互動提示"
 		main.interact()
 	await wait_for_transition(main)
+	if origin.is_walk_exit(action):
+		if tree.paused or main.get_children().any(func(node: Node) -> bool: return node.get_script() == main.RouteCurtain):
+			return "步行跨線不應暫停或遮幕"
+		if not main._vista or main._vista.other != origin or not main._vista.is_visible_in_tree():
+			return "跨線後看不到原區"
+		var back := "go_" + origin.id
+		var dest: SceneDef = main.world.def
+		var delta := Vector2(player.position.x, player.position.z) - dest.exit_point(back)
+		if absf(delta.dot(dest.exit_normal(back))) > 0.5:
+			return "落點偏離對面同一條分界 %s" % delta
 	for i in 3:
 		await tree.physics_frame
 	if main._gate_charging or main.world.def == origin:
@@ -105,7 +116,10 @@ static func cross_exit(main: Node, action: String) -> String:
 
 func _use(main: Node, action: String) -> void:
 	var origin: String = main.world.def.id
+	var walk: bool = main.world.def.is_walk_exit(action)
 	var error := await cross_exit(main, action)
+	if walk and error.is_empty():
+		_crossed[origin + "/" + action] = true
 	_check(error.is_empty(), "%s %s %s" % [origin, action, error])
 	if not error.is_empty():
 		quit(1)
@@ -117,7 +131,7 @@ func _arrival_checks(main: Node, expected: String, back_action: String) -> void:
 	if def.id != expected:
 		return
 	var at := Vector2(main.player.position.x, main.player.position.z)
-	_check(not def.is_void(at), "%s 落點不在空洞裡 %s" % [expected, at])
+	_check(not def.is_void(at) or def.on_bridge(at), "%s 落點在地面或橋面 %s" % [expected, at])
 	_check(absf(at.x) < def.play_half.x and absf(at.y) < def.play_half.y, "%s 落點在活動範圍內 %s" % [expected, at])
 	_check(_free_directions(main.player) >= 3, "%s 落點沒有卡在碰撞體裡 %s" % [expected, at])
 	# 村莊的傳送門是既有設計：回村落在門前 1.3 公尺，仍在互動範圍內，但要再按一次才會傳送。
@@ -182,6 +196,13 @@ func _run() -> void:
 	])
 	main.player.set_physical_enabled(true)
 	await _walk_loop(main, ["village", "sewer", "root_hollow", "wind_gorge", "dye_quay", "market", "plaza", "falls", "forest", "astral_nexus", "forest", "falls", "plaza", "village"])
+	for id: String in Scenes.LIST:
+		var scene := Scenes.make(id)
+		for action: String in scene.interactions:
+			if scene.is_walk_exit(action):
+				var key := id + "/" + action
+				_check(_crossed.has(key), "已實走 " + key)
+	print("walk directions: ", _crossed.size())
 	print("adventure route: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

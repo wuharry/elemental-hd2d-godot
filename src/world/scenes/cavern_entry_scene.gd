@@ -100,22 +100,21 @@ func populate(w: GameWorld) -> void:
 	w.place(SetPieces.ice_spikes(51, 1.15), Vector2(-11.8, 6.4))
 	w.place(SetPieces.ice_spikes(52, 0.9), Vector2(4.2, 5.2))
 	w.place(SetPieces.ice_spikes(53, 1.25), Vector2(-15.5, -4.8))
-	# 紫晶裂隙洞：冷色魔法光對撞右側神殿暖火
-	w.place(SetPieces.fissure(4.6), Vector2(5.5, CLIFF_Z + 0.8))
-	w.place(SetPieces.crystals(91, Color("#b48cff"), 1.35), Vector2(4.2, CLIFF_Z + 2.0))
-	w.place(SetPieces.crystals(92, Color("#c8a0ff"), 1.05), Vector2(6.9, CLIFF_Z + 2.2))
+	# 沿兩側晶脈走進真正的晶窟，留出從水閘前轉向北方的空間。
+	w.place(SetPieces.crystals(91, Color("#b48cff"), 1.35), FISSURE + Vector2(-1.94, -0.62))
+	w.place(SetPieces.crystals(92, Color("#c8a0ff"), 1.05), FISSURE + Vector2(1.67, -0.91))
 
 	w.place(SetPieces.puddle(Vector2(2.4, 1.2)), threshold + Vector2(0, 1.6), -8)
-	w.place(SetPieces.aqueduct(4, false), threshold + Vector2(-5.45, 0.28))
+	w.place(SetPieces.aqueduct(4, false), threshold + Vector2(3.0, 2.46), 90.0)
 	# --- 東段：地底神殿磚石浮雕正門、雙火盆濕地長反光、探險營地與前景垂鏈（ref2 右翼） ---
-	w.place(SetPieces.temple_facade(12.6, 7.2), Vector2(GATE.x, CLIFF_Z + 0.35))
-	w.place(SetPieces.portcullis_gate(3.4, 3.6), Vector2(GATE.x, CLIFF_Z + 0.55))
-	w.place(SetPieces.brazier(), Vector2(GATE.x - 3.4, -9.8))
-	w.place(SetPieces.brazier(), Vector2(GATE.x + 3.4, -9.8))
-	w.place(SetPieces.banner(Color("#8a2a38"), 3.0), Vector2(GATE.x - 4.6, CLIFF_Z + 1.1), 0.0, 6.4)
-	w.place(SetPieces.banner(Color("#8a2a38"), 3.0), Vector2(GATE.x + 4.6, CLIFF_Z + 1.1), 0.0, 6.4)
-	for x in [16.5, 25.0, 41.5]:
-		w.place(SetPieces.wall_torch(), Vector2(x, CLIFF_Z + 0.85), 0.0, 3.0)
+	# 門楣高過兩側鏡頭看向路面的視線，柵欄全升起，門內保留水道廳的視野。
+	var lintel := GATE + Vector2(0, -1.74)
+	w.place(SetPieces.temple_facade(10.6, 7.2), lintel)
+	w.place(SetPieces.portcullis_gate(4.25, 6.3, true), lintel + Vector2(0, 0.57))
+	for side: float in [-1, 1]:
+		w.place(SetPieces.brazier(), GATE + Vector2(side * 3.4, 0.4))
+		w.place(SetPieces.banner(Color("#8a2a38"), 3.25), lintel + Vector2(side * 3.75, 0.9), 0.0, 5.52)
+		w.place(SetPieces.wall_torch(), lintel + Vector2(side * 4.8, 1.24), 0.0, 2.3)
 	# 火盆正前方的濕石板水窪，拉出長條橘金火焰倒影
 	var puddles := [
 		[Vector2(GATE.x - 2.6, -7.2), Vector2(2.2, 1.3)],
@@ -137,11 +136,11 @@ func populate(w: GameWorld) -> void:
 	w.place(PropBuilder.crate(0.75), Vector2(39.4, -8.2), 28.0)
 	w.place(PropBuilder.log_pile(), Vector2(20.5, 11.2), 80.0)
 	w.place(SetPieces.vine_colonnade(221, 4.2, 4.4), Vector2(18.5, -8.8), 4.0)
-	w.place(SetPieces.broken_pillar(21), Vector2(13.5, -8.4), 40.0)
+	w.place(SetPieces.broken_pillar(21), Vector2(14.5, -8.4), 40.0)
 	w.place(SetPieces.broken_pillar(22), Vector2(25.5, -1.6), 200.0)
 	w.place(SetPieces.broken_pillar(23), Vector2(37.0, 5.2), 115.0)
 	w.place(SetPieces.crystals(93, Color("#b48cff"), 0.95), Vector2(39.5, 8.5))
-	var shrooms := [Vector2(11.9, -9.6), Vector2(23.5, 4.8), Vector2(38.0, -5.5), Vector2(21.5, 12.2), Vector2(32.5, 11.5)]
+	var shrooms := [Vector2(13.5, -6.9), Vector2(23.5, 4.8), Vector2(38.0, -5.5), Vector2(21.5, 12.2), Vector2(32.5, 11.5)]
 	for i in shrooms.size():
 		w.place(SetPieces.mushrooms(720 + i, true), shrooms[i])
 	for i in 24:
@@ -150,15 +149,15 @@ func populate(w: GameWorld) -> void:
 			continue
 		w.place(PropBuilder.rock(900 + i, w.rng.randf_range(0.6, 1.4)), p, w.rng.randf() * 360.0)
 	# 右上前景焦外垂掛鐵鏈（對應 ref2 右上散景鐵鏈）
-	for c in [Vector3(16.0, 5.2, 6.5), Vector3(24.5, 5.6, 8.0), Vector3(33.5, 4.8, 5.5), Vector3(38.0, 5.4, -2.5)]:
+	for c in [Vector3(16.0, 5.2, 6.5), Vector3(24.5, 5.6, 8.0), Vector3(33.5, 4.8, 5.5), Vector3(41.6, 5.4, -3.5)]:
 		w.place(SetPieces.chain(c.y), Vector2(c.x, c.z), w.rng.randf() * 90.0, 10.8)
 	w.add_child(AmbientLife.drips(Vector3(25.0, 8.5, -1.0), Vector3(16.0, 0.2, 12.0)))
 
 	# --- 西段露天雪谷：積雪針葉林、高大青冰錐、雪丘、路燈與疊石（ref2 左翼） ---
 	var pines := [
-		Vector2(-44, -6), Vector2(-37, 7.5), Vector2(-33, -9.5), Vector2(-26, 10.5),
+		Vector2(-40.8, -6), Vector2(-34, 8.5), Vector2(-33, -9.5), Vector2(-26, 10.5),
 		Vector2(-22, -7.5), Vector2(-15, 12.5), Vector2(-39, 14.5), Vector2(-28, -13.5),
-		Vector2(-12, -11.5), Vector2(-46, 3.5), Vector2(-19, 16.5), Vector2(-32, 17.0),
+		Vector2(-12, -11.5), Vector2(-40.6, 11.5), Vector2(-19, 16.5), Vector2(-32, 17.0),
 		# 左下前景覆雪松樹框景
 		Vector2(-8.5, 12.5),
 	]

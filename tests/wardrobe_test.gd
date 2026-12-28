@@ -114,7 +114,23 @@ func _run() -> void:
 	var player: Player = main.player
 	await _key(KEY_E)
 	_check(not shop.is_open() and main.hud._interact_widget.is_empty(), "出生點不開店或額外顯示衣櫃按鈕")
-	var door: Vector2 = main.world.def.interactions.wardrobe
+	var door: Vector2 = main.world.def.interactions.go_tailor
+	await _walk_to(door)
+	_check(main._nearby_action == "go_tailor" and not main.hud._interact_widget.is_empty(),
+		"從出生點直走到門前不受碰撞阻擋")
+	await _key(KEY_E)
+	await preload("res://tests/adventure_route_test.gd").wait_for_transition(main)
+	_check(main.world.def.id == "tailor" and not shop.is_open(), "進裁縫坊後能自由行動")
+	if main.world.def.id != "tailor":
+		quit(1)
+		return
+	await _walk_to(main.world.def.interactions.wardrobe)
+	_check(main._nearby_action == "wardrobe" and not main.hud._interact_widget.is_empty(), "走到銅鏡前才可試衣")
+	await _try_wardrobe(player)
+
+
+func _walk_to(door: Vector2) -> void:
+	var player: Player = main.player
 	for i in 140:
 		var dir := Vector3(door.x, 0, door.y) - player.position
 		if dir.length() < 0.25:
@@ -124,8 +140,9 @@ func _run() -> void:
 		await physics_frame
 	player.move_input = Vector2.ZERO
 	await _frames()
-	_check(main._nearby_action == "wardrobe" and not main.hud._interact_widget.is_empty(),
-		"從出生點直走到門前不受碰撞阻擋")
+
+
+func _try_wardrobe(player: Player) -> void:
 	player.shield_hold_seconds = 2.2
 	player.knowledge.unlock_named("rain")
 	for i in SpellKnowledge.PROTOTYPE_MASTERY_USES:

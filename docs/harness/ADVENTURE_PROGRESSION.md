@@ -22,7 +22,7 @@
 5. **《Minecraft Dungeons II》×《楓之谷》的獨立盒庭與視覺漸層預告（Biome Graduation）**
    - 一般道路和跨區橋面延伸到地圖外緣，入口兩側用木拱、燈旗或山壁標示方向。中央不放橫木，鐵柵收在門楣下。角色朝外走過分界就自動換區，原地停留或從旁經過不觸發。魔法傳送門、黑曜符文門、職業據點、村井、石碑和機關仍按 `E` 或點互動鍵。
    - [SceneDef.exit_point()](../../src/world/scene_def.gd) 把分界設在 `play_half` 外緣往內 0.65 m，留出角色碰撞半徑和移動餘量。分界外保留防越界碰撞。三處北向岩壁門用 `walk_thresholds` 指定實際門檻，XZ 座標分別是雪原東岸石門 `(40.5, -6.3)`、寒崖前庭神殿門 `(33.5, -11.95)`、前庭紫晶裂隙 `(5.5, -11.95)`。
-   - 落點以對面入口的 `interactions` 座標為基準，沿 `entry_directions` 或朝出生點往內退 2.65 m。保留走回出口的空間，避開門柱、牆腳與空洞。
+   - 步行路口沿用兩側的 `exit_point()` 與 `exit_normal()`。用同一個座標變換接上地面、橋面、鏡頭與腳步，保留橫向位置。跨線前先看到鄰區，過線後仍看得到來路。門柱和崖壁都要讓開行走與轉鏡的視線，不加遮幕。需操作的門才依 `entry_directions` 設置落點。
    - **交界材質預告**：在出口前 `8–14m` 提前滲入下一張地圖的地表材質、植被與色溫（如森林東口轉秋黃並見初雪堆、雪原東岸鑿出火把石門、地下城北門嵌上咬合銅齒輪），消除切圖割裂感。
 
 ---
@@ -129,11 +129,11 @@ photorealistic, smooth high-poly curves, cylinders, spheres, rounded arches, rou
 | 螢光瀑谷 `falls` | 50 × 34 m | 東口鋪磚、木橋、吊橋、通往森林的北口 |
 | 森林河谷 `forest` | 88 × 50 m | 東岸南行至螢菇、青旗和側邊掛燈的木門 |
 
-沿跨區橋面向前走過橋心 0.35 m 即自動換區。落點沿橋中心線放在對岸往內 1.2 m 處，避免斜向落進橋欄。
+沿跨區橋面向前走過橋心 0.35 m 即自動換區。兩側以同一條分界對準橋板接縫與扶手，角色繼續走完後半座橋。
 
 森林與村莊、河岸三區共用四季。兩端傳送門的花叢隨季節開花、轉紅或積雪。瀑谷北口與森林南口沿土路排入約 10 m 的螢光菇和低灌木，門楣中央留空，側邊掛燈，讓鏡頭看得到落點。森林東端延續霜林古道的秋葉和初雪，冬季再由積雪覆蓋整片森林。
 
-從森林進瀑谷時，`entry_directions["go_forest"]` 讓角色沿北口土路往南 2.65 m，避開瀑布西崖的視線死角。入口對照用 `bash tools/capture.sh --scene=forest --season=winter --pos=12.92,21.18 --shots=day,dusk --tag=forest_gate_in --nohud`，再換成 `--scene=falls --pos=-13,-12.95 --tag=falls_gate_center`。回村門的春景用 `--scene=forest --pos=7,-8.5 --season=spring` 對照 `--scene=village --pos=-34.7,2.1 --season=spring`。執行 `tests/river_seasons_test.gd` 確認往返時延續天氣與季節、原地換季時保留訓練進度。
+從森林進瀑谷時，南口土路要對上瀑谷的北口，過線後不跳步，從側邊走也不能撞進瀑布西崖。入口對照用 `bash tools/capture.sh --scene=forest --season=winter --pos=14,20.95 --shots=day,dusk --tag=forest_gate_in --nohud`，再換成 `--scene=falls --pos=-13,-12.95 --tag=falls_gate_center`。回村門的春景用 `--scene=forest --pos=7,-8.5 --season=spring` 對照 `--scene=village --pos=-34.7,2.1 --season=spring`。執行 `tests/river_seasons_test.gd` 確認往返時延續天氣與季節、原地換季時保留訓練進度。
 
 ### 染坊環線
 

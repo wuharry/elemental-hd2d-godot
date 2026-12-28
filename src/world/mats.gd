@@ -41,6 +41,14 @@ static func normal_or_flat(name: String) -> Texture2D:
 	return _cache["flat_normal"]
 
 
+static func route_roof() -> ShaderMaterial:
+	if not _cache.has("route_roof"):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/route_roof.gdshader")
+		_cache.route_roof = mat
+	return _cache.route_roof
+
+
 ## 金屬零件（齒輪、火盆）：同一套 triplanar 像素貼圖，只是帶金屬反光。
 static func metal(tint: Color) -> StandardMaterial3D:
 	var key := "metal:%s" % tint.to_html()
@@ -83,6 +91,15 @@ static func flat(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	m.albedo_color = color
 	m.roughness = roughness
 	_cache[key] = m
+	return m
+
+
+## 剖面屋外的暗底，避免日照、窗影與霧落在屋外的虛空。
+static func cutaway_backdrop() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_fog = true
+	m.albedo_color = Color("#090919")
 	return m
 
 

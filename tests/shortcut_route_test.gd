@@ -55,7 +55,7 @@ func _graph(mask: int) -> void:
 				links.append("forest" if action == "to_altar" else "village")
 		graph[id] = links
 		edges += links.size()
-	_check(edges == 52 + open_bits * 2, "路網 %d 連接數 (%d)" % [mask, edges])
+	_check(edges == 70 + open_bits * 2, "路網 %d 連接數 (%d)" % [mask, edges])
 	var queue := ["plaza"]
 	var distance := {"plaza": 0}
 	while not queue.is_empty():
@@ -65,7 +65,7 @@ func _graph(mask: int) -> void:
 			if not distance.has(next):
 				distance[next] = distance[id] + 1
 				queue.append(next)
-	_check(distance.size() == Scenes.LIST.size(), "路網 %d 全部二十二區可達（含主殿與雙職業據點）" % mask)
+	_check(distance.size() == Scenes.LIST.size(), "路網 %d 全部 %d 區可達（含主殿與雙職業據點）" % [mask, Scenes.LIST.size()])
 	if mask < 4:
 		_check(distance.get("dungeon") == [6, 3, 1, 1][mask], "路網 %d 廣場至地下城最少過圖次數" % mask)
 	# 終局升降梯（ABYSS_LIFT）打通後，星環主殿與灰燼熔爐形成 1 步直達垂直大回環。
@@ -199,6 +199,9 @@ func _cross(target: String, touch: bool) -> void:
 	_check(free >= 3 and not def.is_void(p) and absf(player.position.y) < 0.04, target + " 落點可通行 " + str(p))
 	_check(main.world.shortcut.signal_lamp.visible and not main.world.shortcut.bars.visible
 		and main.world.shortcut.lock_body.collision_layer == 0, target + " 開通後外觀與碰撞一致")
+	if def.shortcut_id in [WorldRoutes.SLUICE, WorldRoutes.CRYPT_GRATE]:
+		var expected_stream := 3.0 if target == "cavern_entry" else -3.0
+		_check(is_equal_approx(main.world.shortcut.stream.position.x, expected_stream), target + " 再進場水幕仍在側槽")
 	if def.supports_seasons:
 		var pos := player.position
 		main.set_season("winter" if main.current_season != "winter" else "spring")
@@ -231,7 +234,7 @@ func _round_trip(key: String, deep: String, near: String, start: Vector2) -> voi
 		and not def.interactions.has(action), deep + " 按完開關不自動過圖")
 	_check(not player.routes.unlock(key, deep), deep + " 不能重複領取進度")
 	if key == "sluice":
-		_check(main.world.shortcut.stream.position.x < -2.9 and not player.routes.is_open("lift"), "水改走側槽，不連動吊籠")
+		_check(is_equal_approx(main.world.shortcut.stream.position.x, 3.0) and not player.routes.is_open("lift"), "寒崖水幕改走右槽，留出左側晶窟步道，不連動吊籠")
 	await _cross(near, not touch)
 	await _cross(deep, touch)
 

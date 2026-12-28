@@ -6,6 +6,7 @@ extends RefCounted
 const AREA := Rect2(-36.0, -22.0, 72.0, 48.0)
 const TILE_SIZE := 12.0
 const CARD_MARGIN := 0.6
+const RouteFlora := preload("res://src/world/route_flora.gd")
 
 
 static func build(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Node3D:
@@ -45,7 +46,11 @@ static func sample(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Array:
 		c = c.lerp(tints[2], _patch(p, 0.05, 9.7) * 0.3)
 		grass_col.append(c * rng.randf_range(0.88, 1.06))
 		grass_var.append(float(rng.randi() % 2))
-	var grass := _tiles(grass_xf, grass_col, grass_var)
+	var verges: Array[RouteFlora] = []
+	if GRASS_COUNT > 0 or FLOWER_COUNT > 0:
+		for edge: Dictionary in RouteFlora.Biome.routes(def):
+			verges.append(RouteFlora.new(def, edge))
+	var grass := _tiles(grass_xf, grass_col, grass_var, verges, def.grass_atlas, false, grass_xf.size())
 
 	# --- 花：成片出現，而不是平均撒 ---
 	var flower_xf: Array[Transform3D] = []
@@ -68,18 +73,19 @@ static func sample(def: SceneDef, extra_flower_spots: Array[Vector3]) -> Array:
 		flower_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(p.x, 0.0, p.y)))
 		flower_col.append(Color.WHITE * rng.randf_range(0.92, 1.05))
 		flower_var.append(float(kind))
+	var wildflowers := flower_xf.size()
 	for spot in extra_flower_spots:
 		flower_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), spot))
 		flower_col.append(Color.WHITE)
 		flower_var.append(float(rng.randi() % 4))
-	return [grass, _tiles(flower_xf, flower_col, flower_var)]
+	return [grass, _tiles(flower_xf, flower_col, flower_var, verges, def.flower_atlas, true, wildflowers)]
 
 
-static func instantiate_tiles(def: SceneDef, tiles: Array) -> Node3D:
+static func instantiate_tiles(_def: SceneDef, tiles: Array) -> Node3D:
 	var root := Node3D.new()
 	var mesh := _cross_mesh(0.5, 0.5)
-	_add_tiles(root, mesh, def.grass_atlas, 2.0, tiles[0], 0.11)
-	_add_tiles(root, mesh, def.flower_atlas, 4.0, tiles[1], 0.08)
+	_add_tiles(root, mesh, 2.0, tiles[0], 0.11)
+	_add_tiles(root, mesh, 4.0, tiles[1], 0.08)
 	return root
 
 
@@ -96,7 +102,8 @@ static func _patch(p: Vector2, freq: float, offset: float) -> float:
 	return clampf(v / 3.8 + 0.5, 0.0, 1.0)
 
 
-static func _tiles(xfs: Array[Transform3D], colors: Array[Color], variants: Array[float]) -> Array:
+static func _tiles(xfs: Array[Transform3D], colors: Array[Color], variants: Array[float],
+		verges: Array[RouteFlora], atlas: String, flower: bool, wild_count: int) -> Array:
 	var tiles := {}
 	for i in xfs.size():
 		var at := xfs[i].origin
@@ -105,30 +112,65 @@ static func _tiles(xfs: Array[Transform3D], colors: Array[Color], variants: Arra
 			tiles[cell] = []
 		tiles[cell].append(i)
 
-	# MultiMesh 每筆為 3 × 4 列優先矩陣、RGBA 和四個自訂欄位，整塊一次上傳。
+	# 只有路口所在的區塊需要逐株判斷。花槽不參與變化，抽掉幾株也不影響全區亂數。
 	var result := []
-	for indices: Array in tiles.values():
-		var bounds := AABB(xfs[indices[0]].origin, Vector3.ZERO)
-		var buffer := PackedFloat32Array()
+	for cell: Vector2i in tiles:
+		var rect := Rect2(Vector2(cell) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
+		var nearby: Array[RouteFlora] = []
+		for verge in verges:
+			if verge.bounds.intersects(rect):
+				nearby.append(verge)
+		var indices: Array = tiles[cell]
+		if nearby.is_empty():
+			result.append(_tile(indices, xfs, colors, variants, atlas))
+			continue
+		var groups := {}
 		for i: int in indices:
-			var xf := xfs[i]
-			var p := xf.origin
-			var c := colors[i]
-			bounds = bounds.expand(p)
-			buffer.append_array(PackedFloat32Array([
-				xf.basis.x.x, 0, xf.basis.z.x, p.x, 0, 1, 0, p.y, xf.basis.x.z, 0, xf.basis.z.z, p.z,
-				c.r, c.g, c.b, c.a, variants[i], 0, 0, 0]))
-		result.append([bounds.grow(CARD_MARGIN), buffer])
+			var species := atlas
+			if i < wild_count:
+				var pos := xfs[i].origin
+				var p := Vector2(pos.x, pos.z)
+				for verge in nearby:
+					if verge.bounds.has_point(p):
+						species = verge.species(p, i, colors, variants, flower)
+						break
+			if species.is_empty():
+				continue
+			if not groups.has(species):
+				groups[species] = []
+			groups[species].append(i)
+		for species: String in groups:
+			result.append(_tile(groups[species], xfs, colors, variants, species))
 	return result
 
 
-static func _add_tiles(parent: Node3D, mesh: Mesh, atlas: String, cols: float, tiles: Array, wind: float) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/foliage_card.gdshader")
-	mat.set_shader_parameter("atlas", Mats.tex(atlas))
-	mat.set_shader_parameter("cols", cols)
-	mat.set_shader_parameter("wind", wind)
+## MultiMesh 每筆為 3 × 4 列優先矩陣、RGBA 和四個自訂欄位，整塊一次上傳。
+static func _tile(indices: Array, xfs: Array[Transform3D], colors: Array[Color], variants: Array[float],
+		atlas: String) -> Array:
+	var bounds := AABB(xfs[indices[0]].origin, Vector3.ZERO)
+	var buffer := PackedFloat32Array()
+	for i: int in indices:
+		var xf := xfs[i]
+		var p := xf.origin
+		var c := colors[i]
+		bounds = bounds.expand(p)
+		buffer.append_array(PackedFloat32Array([
+			xf.basis.x.x, 0, xf.basis.z.x, p.x, 0, 1, 0, p.y, xf.basis.x.z, 0, xf.basis.z.z, p.z,
+			c.r, c.g, c.b, c.a, variants[i], 0, 0, 0]))
+	return [bounds.grow(CARD_MARGIN), buffer, atlas]
+
+
+static func _add_tiles(parent: Node3D, mesh: Mesh, cols: float, tiles: Array, wind: float) -> void:
+	var materials: Dictionary[String, ShaderMaterial] = {}
 	for tile: Array in tiles:
+		var species: String = tile[2]
+		if not materials.has(species):
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://shaders/foliage_card.gdshader")
+			mat.set_shader_parameter("atlas", Mats.tex(species))
+			mat.set_shader_parameter("cols", cols)
+			mat.set_shader_parameter("wind", wind)
+			materials[species] = mat
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -142,7 +184,7 @@ static func _add_tiles(parent: Node3D, mesh: Mesh, atlas: String, cols: float, t
 
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = mm
-		instance.material_override = mat
+		instance.material_override = materials[species]
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		AmbientLife.tag(instance, "wind")
 		parent.add_child(instance)
