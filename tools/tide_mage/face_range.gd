@@ -1,17 +1,17 @@
 extends SceneTree
-## 獨立造型檢查。讀取實際生成的網格與傳給材質的五官參數，不影響遊戲或模型載入。
+## 雙人轉台的臉型檢查。讀取實際生成的網格與傳給材質的五官參數，不影響遊戲或模型載入。
+## 小法師的臉在 tools/anime_mage/anime_face.gd，比例由 proportions.gd 檢查。
 const Face := preload("res://tools/tide_mage/features.gd")
-const NAMES := ["Mage","Candace","Yelan"]
-# 除了共同範圍，也要能辨識兩位人物的不同鼻唇輪廓，順序與 NAMES 一致。
+const NAMES := {1:"Candace",2:"Yelan"} # features.gd 的人物編號
+# 除了共同範圍，也要能辨識兩位人物的不同鼻唇輪廓。
 # 坎蒂絲從下唇往後斜收，夜蘭則接近直立。側面量法見 FACE_GUIDE.md。
-const NOSE_LIP := [Vector2(15.,22.),Vector2(25.,29.),Vector2(12.,16.)]
-const LIP_CHIN := [Vector2(8.,15.),Vector2(10.,13.),Vector2(3.,7.)]
+const NOSE_LIP := {1:Vector2(25.,29.),2:Vector2(12.,16.)}
+const LIP_CHIN := {1:Vector2(10.,13.),2:Vector2(3.,7.)}
 var failed := false
 
 
 func _init() -> void:
-	for person in NAMES.size():
-		_measure(person)
+	for person: int in NAMES: _measure(person)
 	print("Face proportions: ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)
 
@@ -79,44 +79,42 @@ func _measure(person: int) -> void:
 	_band("Jaw / temples", 100.*jaw.y/temple.y,61.,68.)
 	_band("Chin / temples", 100.*chin.y/temple.y,32.,39.)
 	# 同一截面轉 30°。斜側看到的寬度也包含頦後緣，正面半寬無法反映這段變化。
-	if person!=0:
-		var oblique := Transform3D(Basis(Vector3.UP,deg_to_rad(-30.)),Vector3.ZERO)*points
-		var oblique_chin := _section(oblique,.061)
-		var target := 71. if person==1 else 65.
-		_band("Oblique chin width", (oblique_chin.x+oblique_chin.y)*unit,target-2.5,target+2.5)
+	var oblique := Transform3D(Basis(Vector3.UP,deg_to_rad(-30.)),Vector3.ZERO)*points
+	var oblique_chin := _section(oblique,.061)
+	var target := 71. if person==1 else 65.
+	_band("Oblique chin width", (oblique_chin.x+oblique_chin.y)*unit,target-2.5,target+2.5)
 	_band("Left-right difference", maxf(absf(chin.x-chin.y),absf(jaw.x-jaw.y))*unit,0.,.1)
 	_band("Nose to lip depth", (nose-lip)*unit,NOSE_LIP[person].x,NOSE_LIP[person].y)
 	_band("Lip to chin depth", (lip-tip)*unit,LIP_CHIN[person].x,LIP_CHIN[person].y)
 	# 比較局部轉折。只比兩個端點會漏掉唇縫被磨平、頦前過圓的情形。
-	if person!=0:
-		var crest := _section(points,.049).z
-		var fold := _section(points,.066).z
-		if person==1:
-			_band("Chin setback below fold", (fold-crest)*unit,2.5,5.)
-			_band("Lip seam ahead of chin", (lip-crest)*unit,8.,11.)
-		else:
-			_band("Chin projection past fold", (crest-fold)*unit,.6,2.5)
-			_band("Lip seam ahead of chin", (lip-crest)*unit,1.5,5.5)
-		_band("Chin rounding", (crest-tip)*unit,.5,2.5)
-		# 下顎底沿高度向後移，檢查整段是否有尖角或反摺。
-		var rear := {}
-		for vertex in points:
-			if vertex.y<=.071:
-				rear[vertex.y] = minf(rear.get(vertex.y, INF), vertex.z)
-		var heights := rear.keys()
-		heights.sort()
-		for i in range(1,heights.size()):
-			if rear[heights[i]] >= rear[heights[i-1]]:
-				push_error(NAMES[person] + " underside reversed at y=" + str(heights[i]))
-				failed = true
-				break
-		_jaw_angle(rear,heights,person)
+	var crest := _section(points,.049).z
+	var fold := _section(points,.066).z
+	if person==1:
+		_band("Chin setback below fold", (fold-crest)*unit,2.5,5.)
+		_band("Lip seam ahead of chin", (lip-crest)*unit,8.,11.)
+	else:
+		_band("Chin projection past fold", (crest-fold)*unit,.6,2.5)
+		_band("Lip seam ahead of chin", (lip-crest)*unit,1.5,5.5)
+	_band("Chin rounding", (crest-tip)*unit,.5,2.5)
+	# 下顎底沿高度向後移，檢查整段是否有尖角或反摺。
+	var rear := {}
+	for vertex in points:
+		if vertex.y<=.071:
+			rear[vertex.y] = minf(rear.get(vertex.y, INF), vertex.z)
+	var heights := rear.keys()
+	heights.sort()
+	for i in range(1,heights.size()):
+		if rear[heights[i]] >= rear[heights[i-1]]:
+			push_error(NAMES[person] + " underside reversed at y=" + str(heights[i]))
+			failed = true
+			break
+	_jaw_angle(rear,heights,person)
 	if person==1:
 		var upper := _section(points,mouth+.012).z
 		var lower := _section(points,mouth-.004).z
 		_band("Upper lip to seam", (upper-lip)*unit,4.,6.)
 		_band("Lower lip to seam", (lower-lip)*unit,.1,1.8)
-	elif person==2:
+	else:
 		var front := _section(points,.057).z
 		_band("Chin front slope", (front-tip)*unit,.1,1.7)
 	# 取三個不同高度檢查下顎持續收窄，並且頦底向後捲。

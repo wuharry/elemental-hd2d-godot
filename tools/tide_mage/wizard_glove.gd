@@ -1,6 +1,7 @@
 extends RefCounted
 ## 左手的握持與鬆手共用一個連續變形的網格。手心朝 -X、指尖朝 -Y、拇指在 +Z 側。
 const Geo := preload("res://tools/tide_mage/mesh.gd")
+const Items := preload("res://tools/tide_mage/wizard_items.gd")
 const Item := FieldKit.Item
 const OPEN_PINCH := 4
 const OPEN_PALM := 5
@@ -60,7 +61,7 @@ func grip_item(socket: Node3D, item: int, carry: float, toss: float) -> void:
 		_part.set_blend_shape_value(OPEN_PINCH,ready-hold if pinch else 0.)
 		_part.set_blend_shape_value(OPEN_PALM,ready-hold if not pinch else 0.)
 	if item==FieldKit.NONE: return
-	# 物件以實際大小飛出。將模型上的接觸點貼到手套上，消去全身與手套的縮放差。
+	# 物件以實際大小飛出。將模型上的接觸點貼到手套上，消去道具、全身與手套的縮放差。
 	var turn := PALM_UP
 	var contact := Vector3.ZERO
 	var anchor := Vector3.ZERO
@@ -82,7 +83,7 @@ func grip_item(socket: Node3D, item: int, carry: float, toss: float) -> void:
 			turn = Basis(Vector3.BACK,.34)*PALM_UP
 			contact = Vector3(-.057,-.068,.033)
 	var size := _slot.get_parent_node_3d().global_basis.get_scale().x
-	socket.transform = Transform3D(turn,_slot.transform*contact-turn*anchor/size)
+	socket.transform = Transform3D(turn,_slot.transform*contact-turn*anchor*Items.SCALE/size)
 
 
 # 指節控制點用毫米記錄。指腹逐段變細，指尖收圓，縫線和色帶隨指節一起走。

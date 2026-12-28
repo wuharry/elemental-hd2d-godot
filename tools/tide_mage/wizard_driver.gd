@@ -2,9 +2,18 @@ extends Node
 ## 視覺層跟著實際 Player，切回紙片時還原原本的陰影和發光點。
 const Wizard := preload("res://tools/tide_mage/wizard.gd")
 const Prop := preload("res://tools/tide_mage/wizard_prop.gd")
-const SIZE := .90
-const FACE_LABEL := ["","斜收","柔弧","圓頦"]
+const Trail := preload("res://tools/tide_mage/wizard_trail.gd")
+const Contacts := preload("res://tools/tide_mage/wizard_contacts.gd")
+const SIZE := Wizard.SIZE
 const ROLL_SECONDS := .74
+const STEPS := [preload("res://assets/audio/footstep01.ogg"),preload("res://assets/audio/footstep04.ogg")]
+var _trail: Trail
+var _contacts_patch: Contacts
+var _step_lead := 0.
+var _step: AudioStreamPlayer
+var _landing: AudioStreamPlayer
+var _dip := 0.
+var _foot := 0
 var player: Player
 var rig: CameraRig
 var wizard: Wizard
@@ -24,6 +33,7 @@ var _held: Prop
 var _aim_return := 0.
 var _turn := 0.
 var _last := Vector3.ZERO
+var _delivery := preload("res://tools/tide_mage/wizard_delivery.gd").new()
 var _release_from := 0.
 var _release_time := 0.
 
@@ -37,22 +47,44 @@ func _init(game: Node) -> void:
 
 
 func _ready() -> void:
-	_normal = {"distance":rig.distance,"pitch":rig.pitch_deg,"offset":rig.look_offset,"near":rig.camera.near}
+	_normal = {"distance":rig.distance,"pitch":rig.pitch_deg,"offset":rig.look_offset,
+			"near":rig.camera.near,"vertical":rig.camera.v_offset}
 	for sprite: Sprite3D in [player.sprite,player.hand_sprite,player.weapon.sprite]:
 		_layers[sprite] = [sprite.layers,sprite.cast_shadow]
 	wizard = Wizard.new()
 	wizard.name = "BlackHairedWizard"
 	wizard.scale = Vector3.ONE*SIZE
 	player.add_child(wizard)
+	_trail = Trail.new()
+	player.add_child(_trail)
+	_contacts_patch = Contacts.new()
+	player.add_child(_contacts_patch)
 	_sync_job()
 	_last = player.global_position
 	wizard.rotation.y = atan2(player.aim_dir.x,player.aim_dir.z)
-	player.spell_cast.connect(_release.unbind(3))
+	player.spell_cast.connect(_release.unbind(2))
+	if DisplayServer.get_name()!="headless":
+		_step = AudioStreamPlayer.new()
+		add_child(_step)
+		_landing = AudioStreamPlayer.new()
+		_landing.stream = STEPS[1]
+		_landing.pitch_scale = .78
+		_landing.volume_db = -16.
+		add_child(_landing)
 	show_model(true)
+
+
+func _exit_tree() -> void:
+	_delivery.reset()
+	if is_instance_valid(rig) and is_instance_valid(rig.camera): rig.camera.v_offset = _normal.vertical
+	if is_instance_valid(_trail): _trail.queue_free()
+	if is_instance_valid(_contacts_patch): _contacts_patch.queue_free()
 
 
 func _sync_job() -> void:
 	if player.physical_enabled != (wizard.costume>=Wizard.Look.MOON):
+		_delivery.reset()
+		_trail.reset()
 		wizard.change_costume(Wizard.Look.MOON if player.physical_enabled else Wizard.Look.VIOLET)
 		wizard.reset_motion()
 		_roll = 0.
@@ -61,13 +93,31 @@ func _sync_job() -> void:
 
 
 func show_model(active: bool) -> void:
+	_trail.reset()
 	wizard.visible = active
+	_contacts_patch.visible = active
+	_dip = 0.
+	rig.camera.v_offset = _normal.vertical
+	if player.motion_3d!=active:
+		player.motion_3d = active
+		_last = player.global_position
+		_sample_frame = -1
+		_motion = 0.
+		_cast = 0.
+		_releasing = false
+		wizard.feet.reset()
+		_aim_return = 0.
+	player.item_socket = wizard.palm if active else null
+	player.gadget_model = _launch if active else Callable()
 	wizard.reset_motion()
 	if not active and mode==2: change_view(0)
 	for sprite: Sprite3D in _layers:
 		sprite.layers = 0 if active else _layers[sprite][0]
 		sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if active else _layers[sprite][1]
 	if not active:
+		if _step: _step.stop()
+		if _landing: _landing.stop()
+		_delivery.reset()
 		_clear_hand()
 		wizard.idle.reset()
 		_roll = 0.
@@ -95,19 +145,38 @@ func _carry() -> void:
 	_held.carry(wizard.palm,wizard.rotation.y,wizard.hands.lag.x)
 
 
+func _launch(item: int) -> Node3D:
+	# 同一物理幀內點放也能出手，尚未繪製時直接建模。
+	if _held==null or _held.item!=item:
+		_clear_hand()
+		wizard.grip_item(item)
+		_held = Prop.make(item)
+		wizard.add_child(_held)
+		_held.carry(wizard.palm,wizard.rotation.y,0.)
+	var model := _held
+	_delivery.throw_from(model)
+	wizard.hands.start_throw(item)
+	wizard.remove_child(model)
+	_held = null
+	return model
+
+
 func change_view(index: int) -> void:
+	_trail.reset()
 	# 特寫從鏡頭正面開始。退出時直接接回玩家方向，避免施法朝著預覽角度起手。
 	if index==2:
 		wizard.rotation.y = rig.yaw()
 	elif mode==2:
-		var aim := player.aim_dir
+		var aim := player.look_direction()
 		if aim.length_squared()>.001: wizard.rotation.y = atan2(aim.x,aim.z)
 	mode = index
 	_turn = 0.
+	_dip = 0.
+	rig.camera.v_offset = _normal.vertical
 	if mode==2: show_model(true)
-	rig.distance = [_normal.distance,6.45,1.64][mode]
+	rig.distance = [_normal.distance,5.,1.15][mode]
 	rig.pitch_deg = [_normal.pitch,14.,1.5][mode]
-	rig.look_offset = [_normal.offset,Vector3.UP*1.06,Vector3.UP*1.67][mode]
+	rig.look_offset = [_normal.offset,Vector3.UP*.82,Vector3.UP*1.29][mode]
 	rig.camera.near = _normal.near if mode==0 else .10
 	rig.global_position = player.global_position+rig.look_offset
 	rig._update_offsets()
@@ -128,8 +197,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			player.notice.emit("試穿　"+Wizard.LOOKS[wizard.costume])
 		KEY_B:
 			show_model(true)
-			wizard.set_face_shape(wizard.face_shape%3+1)
-			player.notice.emit("臉型　"+FACE_LABEL[wizard.face_shape])
+			wizard.set_face_shape((wizard.face_shape+1)%Wizard.Face.FORMS.size())
+			player.notice.emit("臉型　"+wizard.face_name())
 		KEY_P: show_model(not wizard.visible)
 		KEY_LEFT, KEY_RIGHT:
 			if mode!=2: return
@@ -137,7 +206,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_K:
 			# 僅播放收身動作，沿用玩家的移動，不新增閃避位移、無敵幀或冷卻。
 			if _roll==0. and _cast==0. and not _releasing and wizard.visible and player.physical.action==PhysicalCombat.IDLE \
-					and player.kit.selected==FieldKit.NONE:
+					and player.kit.selected==FieldKit.NONE and player.throw_left<=0.:
 				if mode==2: change_view(1)
 				_finishing = false
 				_roll = .001
@@ -145,8 +214,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _release() -> void:
+func _release(spell: Dictionary={}) -> void:
 	if not wizard.visible: return
+	if not spell.is_empty(): _delivery.cast_from(_game.spell_runtime,spell)
 	_finishing = _roll>0.
 	if mode==2 and wizard.visible: change_view(1)
 	# 短按縮小預備動作。蓄滿時從已抬起的手接續，連發沿用當前姿勢。
@@ -201,14 +271,17 @@ func _walk(delta: float) -> void:
 	var d := travel.length()
 	var speed_limit := 23. if player.physical.action in [Player.Action.RUSH,Player.Action.ROLL] else Player.SPEED*2.
 	if d>maxf(.7,elapsed*speed_limit):
+		_delivery.reset()
+		if _trail: _trail.reset()
 		wizard.idle.reset()
 		wizard.feet.reset()
 		wizard.reset_motion()
+		_dip = 0.
 		_motion = 0.
 		_roll = 0.
 		return
 	if d>.001 and mode==2: change_view(1)
-	if player.physical.action in [Player.Action.ROLL,Player.Action.RUSH]:
+	if player.gliding or player.physical.action in [Player.Action.ROLL,Player.Action.RUSH]:
 		# 翻滾與突進位移由出招控制，不能當成超速跑步。
 		wizard.feet.reset()
 		_motion *= exp(-elapsed*20.)
@@ -219,7 +292,16 @@ func _walk(delta: float) -> void:
 		wizard.travel_direction = wizard.travel_direction.lerp(direction,blend)
 	wizard.feet.follow_floor(player.get_floor_normal() if player.is_on_floor() else Vector3.UP,elapsed)
 	var advance := wizard.feet.advance(travel,elapsed)
+	# 腳跟著地時發聲，支撐期中點才發聲會晚約半個腳掌。變速時保持聲音相位單向前進。
+	var lead := TAU*lerpf(.214,.085,wizard.feet.run)
+	if _motion<.01: _step_lead = lead
+	var old := _step_lead
+	_step_lead = move_toward(old,lead,.64*advance)
+	var contacts := _contacts(_stride+old,advance+_step_lead-old)
 	_stride = fposmod(_stride+advance,TAU)
+	if contacts>0 and wizard.visible and _roll==0. and player.is_on_floor() \
+			and player.is_physics_processing() and player.physical.action==PhysicalCombat.IDLE:
+		_play_step(d/elapsed)
 	var moving := smoothstep(.055,.44,d/elapsed)
 	_motion = lerpf(_motion,moving,1.-exp(-elapsed*22.))
 	if player.kit.selected!=FieldKit.NONE and not player.kit.aim.is_zero_approx():
@@ -232,13 +314,49 @@ func _walk(delta: float) -> void:
 	wizard.feet.pivot(wizard.rotation.y,elapsed,pivot)
 
 
+## 在取模前比較，跨過整圈時沒有第三次著地。
+static func _contacts(phase: float, advance: float) -> int:
+	return floori((phase+advance+PI*.5)/PI)-floori((phase+PI*.5)/PI)
+
+
+func _play_step(speed: float) -> void:
+	if not _step: return
+	var effort := clampf(speed/Player.SPEED,0.,1.)
+	var pos := Vector2(player.position.x,player.position.z)
+	var boards: bool = _game.world.def.on_bridge(pos)
+	var damp: bool = _game.world.def.outer_ground and _game.time_of_day.weather=="rain" and not boards
+	_foot = (_foot+1)%8
+	_step.stream = STEPS[_foot%2]
+	var level := -30. if player.physical.sneaking else lerpf(-25.,-17.,effort)
+	_step.volume_db = level+(.8 if boards else (-1.6 if damp else 0.))
+	var pitch := lerpf(.94,1.07,effort)+.022*sin(_foot*2.36)
+	_step.pitch_scale = pitch*(1.12 if boards else (.91 if damp else 1.))
+	_step.play()
+
+
+func _follow(delta: float) -> void:
+	if mode==2:
+		rig.global_position = wizard.j.head.to_global(Vector3(0,.210,.008))
+		return
+	if wizard.presence.landed and player.is_on_floor() and not player.gliding:
+		_dip = .17
+		if _landing: _landing.play()
+	_dip = maxf(0.,_dip-delta)
+	if mode!=1: return
+	# 全身鏡頭的取景較窄。只補足跟隨速度差，保留原有震動和鏡頭邊界。
+	var extra := maxf(0.,13.-rig.follow_speed)
+	rig.global_position = rig.global_position.lerp(rig.follow_point(),1.-exp(-extra*delta))
+	var u := _dip/.17
+	rig.camera.v_offset = _normal.vertical-.033*sin(u*PI)*u
+
+
 func _process(delta: float) -> void:
 	if not wizard.visible: return
 	_sync_job()
-	var aim := player.aim_dir
+	var aim := player.look_direction()
 	var was := wizard.rotation.y
 	var action := player.physical.action
-	var using_item := player.kit.selected!=FieldKit.NONE
+	var using_item := player.kit.selected!=FieldKit.NONE or player.throw_left>0.
 	var blocked := player.combat_state.health<=0. or player.combat_state.is_immobilized()
 	if action==Player.Action.ROLL:
 		_roll = 0.
@@ -275,11 +393,13 @@ func _process(delta: float) -> void:
 	wizard.cloth.advance(player.global_position,player.velocity,wizard.rotation.y,turn,
 			_time,delta,_game.world.def.outer_ground,_game.time_of_day.weather=="rain")
 	wizard.pose(_time,_stride,_motion,cast,roll)
+	_contacts_patch.advance(wizard,player,roll)
 	_carry()
+	_delivery.advance(_game.spell_runtime,wizard.palm,cast,delta)
 	wizard.wand.visible = wizard.wand.visible and mode!=2 and player.equipped_weapon!=null
+	_trail.advance(wizard,player,delta)
 	player.staff_light.global_position = wizard.wand.tip()
 	# 收杖時一起收光，避免空手撐地時地面突然被照亮。
 	if player.equipped_weapon:
 		player.staff_light.omni_range = maxf(.01,player.equipped_weapon.light_range*wizard.wand.scale.x)
-	if mode==2:
-		rig.global_position = wizard.j.head.to_global(Vector3(0,.210,.008))
+	_follow(delta)

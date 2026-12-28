@@ -82,7 +82,7 @@ func _sample(glove: MeshInstance3D, prop: Prop, carry: float, toss: float) -> Ar
 
 
 func _run() -> void:
-	wizard.scale = Vector3.ONE*.9
+	wizard.scale = Vector3.ONE*Wizard.SIZE
 	root.add_child(wizard)
 	for costume in [Wizard.Look.MOON,Wizard.Look.FEATHER]:
 		wizard.change_costume(costume)

@@ -4,6 +4,7 @@ var exertion := 0.
 var breath := 0.
 var exhale := 0.
 var inspect := 0.
+var inspect_turn := 0.
 var horizon := 0.
 var attention := Vector3.ZERO
 var lead := 0.
@@ -38,7 +39,10 @@ func advance(dt: float, speed: float, turn: float, holding: bool, roll: float, c
 	exhale = (.5+.5*cos(_phase-PI))*exertion*free
 	# 只在剛拿起時瞄一眼掌心。視線比手腕先回到目標，不打斷投擲。
 	_held = _held+dt if holding else 0.
-	inspect = smoothstep(0.,.075,_held)*(1.-smoothstep(.15,.32,_held))
+	inspect = smoothstep(0.,.075,_held)*(1.-smoothstep(.21,.39,_held))
+	# 視線先移到左手，頸部晚一拍再跟上。快速取消時保留短暫回正時間。
+	var turn_weight := smoothstep(.047,.196,_held)*(1.-smoothstep(.25,.46,_held))
+	inspect_turn = move_toward(inspect_turn,turn_weight,dt*11.)
 	var follow := clampf(turn/maxf(.001,dt)*.018,-.16,.16)
 	lead = lerpf(lead,follow,1.-exp(-dt*32.))*free
 

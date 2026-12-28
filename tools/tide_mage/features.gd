@@ -11,6 +11,8 @@ const EYES := [
 	Vector4(.087,.210,.037,.031)
 ]
 const MOUTH := [.096,.0895,.0895]
+# 斜收、柔弧、圓頦三條曲線的唇縫。側轉張口時的投影也以這裡為基準。
+const SEAMS := [Vector2(MOUTH[0],0.),Vector2(MOUTH[1],.1955),Vector2(MOUTH[2],.214),Vector2(.0905,.21055)]
 const Profile := [
 	# 下巴前緣循弧線向後收，底面從尖端往頸部斜上，避免轉側時出現平底。
 	Vector4(.026,.002,.165,.161), Vector4(.0275,.010,.175,.154),
@@ -33,7 +35,7 @@ const SUN_ARC := [
 	Vector2(.026,.159), Vector2(.0275,.166), Vector2(.0315,.171),
 	Vector2(.039,.175), Vector2(.049,.1785), Vector2(.056,.181),
 	Vector2(.065,.185), Vector2(.070,.189), Vector2(.076,.1945),
-	Vector2(.082,.197), Vector2(.085,.197), Vector2(.0895,.1955),
+	Vector2(.082,.197), Vector2(.085,.197), SEAMS[1],
 	Vector2(.098,.203), Vector2(.103,.205), Vector2(.116,.209),
 	Vector2(.122,.215), Vector2(.131,.233), Vector2(.138,.244),
 	Vector2(.144,.246), Vector2(.164,.234), Vector2(.194,.227),
@@ -43,28 +45,53 @@ const MOON_ARC := [
 	Vector2(.026,.187), Vector2(.0275,.197), Vector2(.0315,.203),
 	Vector2(.039,.206), Vector2(.049,.2075), Vector2(.056,.2075),
 	Vector2(.066,.206), Vector2(.071,.2065), Vector2(.077,.2105),
-	Vector2(.083,.2145), Vector2(.0895,.214), Vector2(.097,.2208),
+	Vector2(.083,.2145), SEAMS[2], Vector2(.097,.2208),
 	Vector2(.103,.2212), Vector2(.114,.2198), Vector2(.122,.222),
 	Vector2(.132,.234), Vector2(.140,.2425), Vector2(.144,.242),
 	Vector2(.166,.231), Vector2(.194,.227), Vector2(.213,.227), Vector2(.245,.234)
 ]
 
 
-# 黑短髮巫師。以鼻尖到頦底的高度為一單位，參考提供的頭部正中切面。
-# 嘴縫高約 .55、頦前點高約 .25，頦前比鼻尖退 .45。保留原本的眼線及額頭。
+# 森林圓頦。鼻尖前緣略高於鼻翼，唇峰與下唇之間留一段短而圓的收口。
+# 鼻樑落在眼窩的過渡帶，上半段的最終深度要扣掉 _orbit 的後移量。
 const ROUND := 3
-const ROUND_MOUTH := .0905
+const ROUND_MOUTH := SEAMS[ROUND].x
+# 森林角色以眼線到頦底為 100。每列依序為虹膜中心距、眼孔寬、眼孔中央高、眼線到唇縫。
+# 下顎與眼尾弧線各自保留，試衣間仍採原本的 EYES 和 SEAMS。
+const FIELD_UNIT := (.210-.026)/100.
+const FIELD_FACE := [
+	Vector4.ZERO, Vector4(91.5,40.4,19.2,63.6),
+	Vector4(92.,40.6,18.7,64.1), Vector4(91.6,40.8,18.8,63.5)
+]
+# 正視時的虹膜直徑。單獨指定，眼皮收合時不縮小虹膜。
+const FIELD_IRIS := [Vector2.ZERO,Vector2(24.8,28.6),Vector2(24.4,27.5),Vector2(24.5,27.8)]
+const FIELD_NOSE_LIFT := [0.,.010,.012,.0048]
+
+
+static func field_seam(shape: int) -> float:
+	return .210-FIELD_FACE[shape].w*FIELD_UNIT
+
+
+# 只移動前臉中段的浮雕。水平截面仍在原高度，避免眼窩、下頦或脖子跟著上移。
+static func _sample_height(y: float, shape: int) -> float:
+	var lip: float = field_seam(shape)-SEAMS[shape].x
+	var nose: float = FIELD_NOSE_LIFT[shape]
+	var delta := lerpf(lip,nose,smoothstep(.110,.143,y))
+	return y-delta*smoothstep(.058,.082,y)*(1.-smoothstep(.160,.193,y))
+
+
 const ROUND_ARC := [
-	Vector2(.026,.181),Vector2(.0268,.1847),Vector2(.029,.1876),
-	Vector2(.033,.1901),Vector2(.039,.1925),Vector2(.046,.1946),
-	Vector2(.054,.1955),Vector2(.061,.1953),Vector2(.067,.197),
-	Vector2(.073,.2016),Vector2(.078,.2090),Vector2(.083,.2125),
-	Vector2(.086,.2124),Vector2(.088,.2117),Vector2(ROUND_MOUTH,.2098),
-	Vector2(.092,.2115),Vector2(.095,.2165),Vector2(.100,.2221),
-	Vector2(.106,.22545),Vector2(.114,.2244),Vector2(.120,.2256),
-	Vector2(.125,.2278),Vector2(.130,.2316),Vector2(.135,.2370),
-	Vector2(.140,.2449),Vector2(.144,.248),Vector2(.148,.2468),
-	Vector2(.155,.2416),Vector2(.169,.2326),Vector2(.185,.227),Vector2(.202,.226),
+	Vector2(.026,.181),Vector2(.0268,.1846),Vector2(.029,.1879),
+	Vector2(.033,.1901),Vector2(.039,.1919),Vector2(.046,.1937),
+	Vector2(.054,.1955),Vector2(.061,.1973),Vector2(.067,.1999),
+	Vector2(.073,.2038),Vector2(.078,.2085),Vector2(.082,.2120),
+	Vector2(.085,.21285),Vector2(.088,.21215),SEAMS[ROUND],
+	Vector2(.092,.2130),Vector2(.095,.2190),Vector2(.100,.2235),
+	Vector2(.106,.2253),Vector2(.114,.2246),Vector2(.121,.2260),
+	Vector2(.127,.2290),Vector2(.133,.2342),Vector2(.139,.2420),
+	Vector2(.144,.24812),Vector2(.149,.25000),Vector2(.153,.24925),
+	Vector2(.157,.2471),Vector2(.168,.2405),Vector2(.181,.2334),Vector2(.194,.2278),
+	Vector2(.202,.226),
 	Vector2(.218,.228),Vector2(.245,.234)
 ]
 
@@ -92,7 +119,7 @@ static func _under_jaw(r: float, person: int) -> float:
 	if person==ROUND:
 		# 頦底前半近水平，接近喉嚨時逐漸立起來，避免形成方形切角。
 		var h := minf(r,.018)
-		var z: float = _chin_base(r)-.386*sqrt(h)-1.74*h
+		var z: float = _chin_base(r)-.294*sqrt(h)-2.42*h
 		if r<=.018: return z
 		return bezier_interpolate(z,z-.041,.029,.001,clampf((r-.018)/.039,0.,1.))
 	if person==1:
@@ -141,6 +168,8 @@ static func _jaw_depth(x: float, y: float, a: float, axis: float, back: float) -
 	relief -= .0030*_relief((x-.063)/.039,(y-.116)/.018)*smoothstep(.015,.041,x)
 	# 鼻底外側和下唇兩端朝頰面展開，斜看時不讓臉頰越過唇緣。
 	var side := .0031*_relief((x-.019)/.009,(y-.119)/.012)
+	# 鼻柱和唇峰之間留一道斜面，側轉時不讓遠側面頰從中間突出。
+	side += .0016*_relief((x-.016)/.009,(y-.123)/.005)
 	side += .0041*_relief((x-.020)/.009,(y-.085)/.012)
 	relief += side*smoothstep(.009,.018,x)
 	return z+relief*smoothstep(.10,.55,a)
@@ -151,15 +180,15 @@ static func _lips(x: float, y: float, axis: float, base: float) -> float:
 	var peak := _relief((x-.012)/.0075,0.)+_relief((x+.012)/.0075,0.)
 	var seam: float = ROUND_MOUTH+.0022*peak
 	var z := (axis-base)*_relief(x/.028,0.)
-	z += .0026*peak*_relief(0.,(y-.103)/.006)
+	z += .00235*peak*_relief(0.,(y-.103)/.0065)
 	# 人中兩側銜接唇峰，上唇與鼻底之間留一段微凹的轉面。
 	z -= .0012*_relief(x/.006,(y-.102)/.0055)
 	z += .0010*_relief((x-.008)/.0055,(y-.113)/.009)
 	z -= .0023*_relief(x/.033,(y-seam)/.0026)*smoothstep(.001,.010,x)
-	z -= .0054*_relief((x-.034)/.008,(y-ROUND_MOUTH)/.0035)
+	z -= .0031*_relief((x-.034)/.010,(y-ROUND_MOUTH)/.0042)
 	# 唇峰外逐漸收回頰面，斜側仍看得到上唇的前緣和嘴角的小凹口。
 	z += .0014*_relief((x-.054)/.028,(y-.084)/.017)*smoothstep(.024,.052,x)
-	z -= .0060*_relief((x-.057)/.025,(y-.0905)/.0046)*smoothstep(.022,.043,x)
+	z -= .0044*_relief((x-.057)/.025,(y-ROUND_MOUTH)/.0058)*smoothstep(.022,.043,x)
 	z += .0014*_relief((x-.014)/.011,(y-.085)/.005)
 	# 下唇下緣往唇頦溝緩收，嘴角不跟著往前推。
 	z += .0009*_relief(x/.016,(y-.081)/.0055)
@@ -169,16 +198,16 @@ static func _lips(x: float, y: float, axis: float, base: float) -> float:
 
 # 鼻尖下方收窄成鼻小柱，兩側先凹再抬升到鼻翼，逐步融入頰面。
 static func _nose(x: float, y: float, axis: float, base: float) -> float:
-	var tip := smoothstep(.129,.144,y)
-	var radius := lerpf(.017,.0095,smoothstep(.117,.133,y))+.0077*tip
+	var tip := smoothstep(.129,.148,y)
+	var radius := lerpf(.017,.0095,smoothstep(.117,.133,y))+.0098*tip
 	var bridge := .010*_relief(x/.021,0.)
 	var z := bridge+(axis-base-.010)*_relief(x/radius,0.)
-	z += .0014*_relief((x-.008)/.006,(y-.141)/.007)*smoothstep(0.,.006,x)
+	z += .0012*_relief((x-.008)/.006,(y-.145)/.007)*smoothstep(0.,.006,x)
 	# 鼻翼向外略抬，外緣緩緩收回頰面。
-	var wing := .135+.003*smoothstep(.011,.021,x)
+	var wing := .1365+.003*smoothstep(.011,.021,x)
 	z += .0083*_relief((x-.015)/.0059,(y-wing)/.0065)
 	z += .003*_relief((x-.005)/.004,(y-.134)/.006)*smoothstep(0.,.003,x)
-	z -= .0053*_relief((x-.010)/.0044,(y-.132)/.0032)
+	z -= .0046*_relief((x-.010)/.0048,(y-.132)/.0037)
 	z -= .0088*_relief((x-.025)/.0115,(y-.143)/.010)
 	return z
 
@@ -287,12 +316,13 @@ static func _orbit(point: Vector3, facing: float) -> float:
 	return inset*band*(1.-smoothstep(.128,.19,x))*smoothstep(0.,.48,facing)
 
 
-# 森林近拍的下顎半寬。用一條連續曲線銜接下巴與面頰，避免嘴角外側的折角。
+# 森林圓頦的半寬。頦尖到太陽穴共用一條曲線，避免顴骨外側有第二個轉折。
 const FIELD_JAW := [
-	Vector2(.026,.0017),Vector2(.0275,.0102),Vector2(.029,.0148),
-	Vector2(.033,.0228),Vector2(.039,.0319),Vector2(.049,.0461),
-	Vector2(.061,.0623),Vector2(.083,.0872),Vector2(.106,.1108),
-	Vector2(.136,.1344),Vector2(.16,.152),Vector2(.18,.167),Vector2(.20,.179)
+	Vector2(.026,.0017),Vector2(.0275,.013),Vector2(.029,.018),
+	Vector2(.033,.0257),Vector2(.039,.034),Vector2(.049,.0476),
+	Vector2(.063,.0679),Vector2(.083,.0927),Vector2(.106,.1147),
+	Vector2(.136,.1323),Vector2(.164,.145),Vector2(.18,.1514),
+	Vector2(.210,.1605),Vector2(.245,.168),Vector2(.284,.175)
 ]
 
 
@@ -302,7 +332,7 @@ static func sculpt(person: int, forest := false) -> ArrayMesh:
 	assert(person==ROUND or (person>=0 and person<EYES.size()))
 	var arc := _arc(SUN_ARC if person==1 else MOON_ARC) if person!=0 else null
 	if person==ROUND: arc = _arc(ROUND_ARC)
-	var jaw_line := _arc(FIELD_JAW) if forest and person==ROUND else null
+	var jaw_line := _arc(FIELD_JAW) if forest and person!=0 else null
 	var rows := []
 	var last := Profile.size()-1
 	for i in last:
@@ -313,6 +343,10 @@ static func sculpt(person: int, forest := false) -> ArrayMesh:
 		var count := 10 if b.x>=.039 and b.x<=.248 else 5
 		if arc and b.x<.148:
 			count = 24
+		# 從頦底的密集截面挪到跨過鼻尖的區段，保留整張臉的頂點總數。
+		if person==ROUND:
+			if i==1: count = 10
+			if i==9: count = 24
 		for n in count:
 			var row := []
 			var section := b.cubic_interpolate(c,a,d,float(n)/count)
@@ -320,28 +354,49 @@ static func sculpt(person: int, forest := false) -> ArrayMesh:
 			if arc and section.x<.245:
 				var depth := arc.sample(section.x)
 				offset = (depth-_point(section,0.,person).z)*(1.-smoothstep(.218,.245,section.x))
+			var sample := section
+			if forest and person!=0:
+				sample.x = _sample_height(section.x,person)
+			var relief_offset := 0.
+			if sample.x!=section.x:
+				relief_offset = arc.sample(sample.x)-_point(sample,0.,person).z
 			# 在鼻翼與唇峰附近集中頂點，保持環的頂點總數和下巴拓撲。
 			var detail := 0.
 			if person==ROUND:
 				detail = smoothstep(.075,.091,section.x)*(1.-smoothstep(.157,.192,section.x))
 			var widen := 0.
-			if jaw_line and section.x<.18:
+			if jaw_line and section.x<.284:
 				var width := _point(section,PI*.5,person,offset).x
-				widen = (jaw_line.sample(section.x)-width)*(1.-smoothstep(.154,.18,section.x))
-				var chin := smoothstep(.026,.036,section.x)*(1.-smoothstep(.036,.061,section.x))
-				var cheek := smoothstep(.061,.102,section.x)*(1.-smoothstep(.102,.136,section.x))
-				widen += .0024*chin+.0020*cheek
+				var target := jaw_line.sample(section.x)
+				if person!=ROUND:
+					# 兩張替換臉保留原來的下顎和頰面弧度，從嘴角高度逐漸收向眼線。
+					var contour := .002 if person==1 else -.002
+					target = lerpf(width,target+contour,smoothstep(.068,.128,section.x))
+				widen = (target-width)*(1.-smoothstep(.237,.284,section.x))
 			for k in 161:
 				var angle := TAU*k/160.
 				if detail>0.:
 					var arc_angle := angle if angle<=PI else angle-TAU
 					angle -= .78*detail*arc_angle*_relief(arc_angle/.52,0.)
 				var point := _point(section,angle,person,offset)
+				if sample.x!=section.x and point.z>.12 and absf(point.x)<.074:
+					var weight := (1.-smoothstep(.031,.074,absf(point.x)))*smoothstep(.12,.17,point.z)
+					point.z = lerpf(point.z,_point(sample,angle,person,relief_offset).z,weight)
 				if person==ROUND:
 					point.z -= _orbit(point,cos(angle))
+					if forest and point.z>.14:
+						# 嘴角外側略向內，斜看仍能讀出下唇和唇縫的前後差。
+						point.z -= .0022*_relief((absf(point.x)-.065)/.024,(point.y-.094)/.015)
+						# 頦前端往唇下緩緩展開。底部逐圈轉圓，保留最低點和眼窩的相對位置。
+						var chin := .0019*_relief(point.x/.034,(point.y-.067)/.010)
+						var tip := .0024*_relief(point.x/.032,(point.y-.034)/.008)
+						point.z += (chin-tip*smoothstep(.026,.033,point.y))*smoothstep(.14,.172,point.z)
 				if widen!=0.:
 					# 嘴角外側略有頰肉，中央的鼻翼和唇峰不移動。
 					var side := smoothstep(.012,.067,absf(point.x))
+					# 收上半臉時保留眼窩與鼻樑的曲面，只在眼尾外側接回鬢角。
+					var temple := smoothstep(.111,.177,absf(point.x))
+					side = lerpf(side,temple,smoothstep(.132,.185,point.y))
 					point.x += sin(angle)*widen*lerpf(1.,side,smoothstep(.048,.08,point.y))
 				row.append(point)
 			rows.append(row)
@@ -371,9 +426,12 @@ static func sculpt(person: int, forest := false) -> ArrayMesh:
 
 static func apply_shape(face: ShaderMaterial, shape_id: int) -> void:
 	face.set_shader_parameter("face_shape",shape_id)
+	var seam: Vector2 = SEAMS[shape_id]
+	face.set_shader_parameter("mouth_y",seam.x)
+	face.set_shader_parameter("mouth_z",seam.y)
 	if face.next_pass is ShaderMaterial:
 		face.next_pass.set_shader_parameter("soften_features",shape_id==ROUND)
-	face.set_shader_parameter("mouth_y",ROUND_MOUTH if shape_id==ROUND else MOUTH[shape_id])
+		face.next_pass.set_shader_parameter("mouth_y",seam.x)
 
 
 static func attach(head: Node3D, person := 0, shape_id := -1, forest := false) -> ShaderMaterial:

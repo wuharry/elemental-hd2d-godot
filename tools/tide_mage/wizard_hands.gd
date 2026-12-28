@@ -49,7 +49,17 @@ func advance(player: Player, facing: float, turn: float, delta: float, cast: flo
 	if holding:
 		item = player.kit.selected
 		high = item>=FieldKit.Item.STAR
+	elif player.throw_left>0.:
+		item = player.thrown_item
+		high = item>=FieldKit.Item.STAR
 	carry = move_toward(carry,1. if holding else 0.,delta*(7.5 if holding else 6.))
+	if player.throw_left>0.:
+		_elapsed = maxf(_elapsed+delta,Player.THROW_RECOVERY-player.throw_left)
+		var drive := .057 if high else .076
+		toss = smoothstep(0.,drive,_elapsed)*(1.-smoothstep(.094,Player.THROW_RECOVERY,_elapsed))
+	else:
+		_elapsed = 0.
+		toss = move_toward(toss,0.,delta*10.)
 
 
 func grip() -> float:

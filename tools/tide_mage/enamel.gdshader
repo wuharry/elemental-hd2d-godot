@@ -4,6 +4,8 @@ uniform int kind = 0;
 uniform int hair_tone = 0;
 uniform bool leather = false;
 instance uniform bool outdoors_model = false;
+instance uniform bool under_chin = false;
+instance uniform bool woven = false;
 // 分別控制織物、臉、髮、鎏金、水晶、自發光、眼線與虹膜。
 void fragment() {
 	vec3 paint = pow(max(COLOR.rgb,vec3(0.001)),vec3(2.2));
@@ -22,7 +24,8 @@ void fragment() {
 		paint = pow(max(tone,vec3(.001)),vec3(2.2));
 	}
 	vec3 n = normalize(NORMAL);
-	if(dot(n,VIEW)<0.0) n *= -1.0;
+	// 頦下法線刻意朝下。視線越過切面時仍保留暗面，避免轉頭時亮出三角形。
+	if(!under_chin && dot(n,VIEW)<0.0) n *= -1.0;
 	NORMAL = n;
 	float edge = 1.0 - max(0.0,dot(n,VIEW));
 	float outline = smoothstep(0.69,0.94,edge);
@@ -50,6 +53,10 @@ void fragment() {
 			float bounce = smoothstep(-.85,.48,upper);
 			lift = paint*mix(vec3(.215,.197,.308),vec3(.39,.368,.46),bounce);
 			lift += mix(vec3(.004,.003,.008),vec3(.010,.006,.012),bounce);
+			if (woven) lift *= vec3(.89,.94,1.03);
+		} else if(kind==1 && under_chin) {
+			// 森林角色的頸部單獨接續頦底暗面，避免月光下脖子比臉亮。
+			lift = paint*vec3(.242,.218,.250)*mix(.79,1.,smoothstep(-.75,.0,upper));
 		} else if(kind==3) {
 			lift = mix(lift,paint*vec3(.42,.36,.36),.68);
 		}
@@ -68,6 +75,11 @@ void light() {
 	float strength = kind>=5 ? .1 : (kind==1 ? .58 : (kind==2 ? .47 : .726));
 	vec3 shadow_col = kind==1 ? vec3(.64,.49,.54) : vec3(.178,.153,.305);
 	vec3 tint = mix(shadow_col,vec3(1.0), lit*.82+curved*.18);
+	if (woven) {
+		// 寬褶的中間色較長，摺底保留藍紫陰影。避開窄而亮的塑膠高光。
+		float fold = .48*smoothstep(-.19,.09,angle)+.52*smoothstep(.16,.86,angle);
+		tint = mix(vec3(.22,.20,.40),vec3(.97,.93,.98),fold);
+	}
 	DIFFUSE_LIGHT += lights * strength * tint;
 	float metal = (kind==3||kind==4) ? 1.0 : 0.0;
 	float fresnel = (1.0-smoothstep(.10,.33,facing))*lit;
@@ -77,6 +89,10 @@ void light() {
 		// 絨布只有柔和的逆光輪廓，皮革多一層寬而低的亮面。
 		fresnel *= leather ? .48 : .21;
 		flash = leather ? .112*smoothstep(.83,.995,gloss)*lit : 0.;
+		if (woven) {
+			fresnel = .34*smoothstep(.40,.93,1.-facing)*lit;
+			flash = .026*smoothstep(.64,.98,gloss)*lit;
+		}
 	}
 	if(outdoors_model && kind==3) {
 		flash = .24*smoothstep(.855,.984,gloss)+.96*smoothstep(.978,.999,gloss);

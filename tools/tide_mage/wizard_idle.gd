@@ -169,6 +169,8 @@ func _sample(t: float, amount: float) -> void:
 			shoulders.y += .17*act
 			left = Vector3(.485+.097*sin(9.*t),.438,.268)
 			wave = act
+			# 招呼時短暫笑瞇眼。收手或被移動打斷時，跟著動作權重退回。
+			squint = amount*_pulse(t,2.64,2.79,2.97,3.19)
 			accent = .55*look
 		Scene.RAIN,Scene.FOREST:
 			# 伸手接雨，或仰望樹梢，目光回到掌心。

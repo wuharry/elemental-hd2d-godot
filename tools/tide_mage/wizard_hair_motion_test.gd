@@ -4,7 +4,7 @@ const Wizard := preload("res://tools/tide_mage/wizard.gd")
 const LOCKS := [&"hair_fringe", &"hair_right", &"hair_left", &"hair_motion", &"hair_tips"]
 const SHOULDERS := [&"hair_shoulder_r", &"hair_shoulder_l"]
 var mage := Wizard.new()
-var bob := mage.hair as Wizard.Bob
+var bob: Wizard.Hair = mage.hair
 var failures := 0
 
 
@@ -20,6 +20,19 @@ func _check(ok: bool, label: String) -> void:
 
 func _param(key: StringName) -> Vector4:
 	return bob.hair_material.get_shader_parameter(key)
+
+
+# 束寬和相位經過網格的 8 位元量化後仍要留著，擺動的快慢才會有差別。內層不能染到髮尾色。
+func _strand_data() -> void:
+	var geo := Wizard.Hair.Geo.new(null,"hair")
+	var path := [Vector3(.04,.52,.06),Vector3(-.03,.42,.21),Vector3(-.16,.31,.17),Vector3(-.18,.19,.07)]
+	bob._strand(geo,path,[.004,.042,.030,.0001],Vector3(.2,.1,1.),.3,true)
+	bob._strand(geo,path,[.004,.021,.015,.0001],Vector3(.2,.1,1.),.3,false)
+	var colors: PackedColorArray = geo.bake().surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var wide := colors[0]
+	var thin := colors[-1]
+	_check(absf(wide.b-.6)<.005 and absf(thin.b-.3)<.005,"束寬保留到網格")
+	_check(wide.r==1. and thin.r==0. and wide.a==thin.a,"內外層分色，相位相同")
 
 
 # 固定頭部，取兩種相反風向的差去掉呼吸造成的擺動。
@@ -63,6 +76,7 @@ func _pose(look: int) -> void:
 	mage.pose(0.,0.,0.,0.,0.)
 	mage.rotation.y += .12
 	mage.pose(.03,.4,1.,.5,0.)
+	_check(bob.face.get_shader_parameter("fringe_motion")==_param(&"hair_fringe"),"前額投影跟隨瀏海")
 	for key in LOCKS:
 		_check(_param(key).length()>0., "%s 有轉身反應" % key)
 	for key in LOCKS+SHOULDERS:
@@ -86,15 +100,20 @@ func _pose(look: int) -> void:
 		_check(_param(key).is_finite(), "%s 翻滾數值穩定" % key)
 	mage.position.x += 4.
 	mage.pose(.10,0.,0.,0.,0.)
+	_check(bob.face.get_shader_parameter("fringe_motion")==Vector4.ZERO,"跳轉後清掉額前偏移")
 	for key in LOCKS:
 		_check(_param(key)==Vector4.ZERO, "%s 跳轉清除彈簧" % key)
 
 
 func _run() -> void:
 	root.add_child(mage)
+	_strand_data()
+	var shade: Texture2D = bob.face.get_shader_parameter("bangs_map")
+	_check(shade!=null and shade.get_width()==Wizard.Hair.MASK.x and shade.get_height()==Wizard.Hair.MASK.y,"額前遮擋取樣")
 	_wind()
 	for look in [Wizard.Look.VIOLET,Wizard.Look.MOON,Wizard.Look.FEATHER]:
 		_pose(look)
+		_check(bob.face.get_shader_parameter("bangs_map")==shade,"換裝共用短髮投影")
 	mage.free()
 	print("Wizard hair motion: ", "PASS" if failures==0 else "FAIL "+str(failures))
 	quit(int(failures!=0))

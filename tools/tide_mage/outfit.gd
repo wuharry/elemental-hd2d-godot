@@ -75,7 +75,7 @@ func sway(t: float, stride: float, motion: float, cast: float, roll: float) -> v
 			sign_x * (0.08 * motion + 0.09 * flare) + 0.045 * sin(t * 2.0 + i))
 	_scarf.rotation = Vector3(0.035 + 0.089 * cos(t * 3.4) + 0.405 * motion + 0.31 * flare,
 			0.09 * sin(t * 2.44), 0.087 * sin(t * 3.24) - 0.16 * flare)
-	_scarf.scale = Vector3.ONE.lerp(Vector3(0.40, 0.27, 0.4), tuck)
+	_scarf.scale = Vector3.ONE.lerp(Vector3(0.36, 0.45, 0.10), tuck) # 貼著背壓平
 
 
 # 截面由下而上，依序是高度、橫向半徑、深度半徑、前後中心。
@@ -211,6 +211,7 @@ func _neckwear(root: Node3D) -> void:
 			m.ellipsoid(p,Vector3.ONE*.0055,GLINT,6,5)
 	m.tube(braid,.0033,GOLD)
 	_scarf = Node3D.new()
+	_scarf.name = "Tail"
 	root.add_child(_scarf)
 	_scarf.position = Vector3(-.055,.346,-.091)
 	var scarf := Geo.new(_scarf)

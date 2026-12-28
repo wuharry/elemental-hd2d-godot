@@ -12,6 +12,8 @@ const EDGE := Color("f3faff")
 const DART_TINT := [Color("b9ff7e"), Color("63c5ff"), Color("b992fc")]
 const DART_BASE := [Color("268562"), Color("245994"), Color("673a9a")]
 
+# 網格照 .90 倍的角色做。人物縮小後道具用同樣比例跟著縮，手指才貼得住外殼。
+const SCALE := preload("res://tools/tide_mage/hero.gd").SIZE/.90
 static var _meshes: Dictionary[int, ArrayMesh] = {}
 
 
@@ -21,12 +23,13 @@ static func make(item: int) -> Node3D:
 	var part := MeshInstance3D.new()
 	part.mesh = _mesh(item)
 	part.layers = 2
+	part.scale = Vector3.ONE*SCALE
 	root.add_child(part)
 	return root
 
 
 static func clearance(item: int) -> float:
-	return -_mesh(item).get_aabb().position.y
+	return -_mesh(item).get_aabb().position.y*SCALE
 
 
 # 只保留六件道具的資源，每件一個表面，沿用衣裝的琺瑯著色與細描邊。

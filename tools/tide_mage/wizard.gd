@@ -1,11 +1,10 @@
 extends "res://tools/tide_mage/hero.gd"
-## 森林實機試穿。沿用試衣間的臉與關節，另做握杖、踏步和翻滾。
+## 森林實機試穿。沿用試衣間的臉、身形與關節，另做握杖、踏步和翻滾。
 const Idle := preload("res://tools/tide_mage/wizard_idle.gd")
 const Steps := preload("res://tools/tide_mage/wizard_steps.gd")
 const Hat := preload("res://tools/tide_mage/wizard_hat.gd")
 const Robe := preload("res://tools/tide_mage/wizard_robe.gd")
 const Amber := preload("res://tools/tide_mage/amber_wand.gd")
-const Bob := preload("res://tools/tide_mage/wizard_hair.gd")
 const TravelHat := preload("res://tools/tide_mage/travel_hat.gd")
 const Autumn := preload("res://tools/tide_mage/autumn_robe.gd")
 const Tide := preload("res://tools/tide_mage/tide_robe.gd")
@@ -14,7 +13,6 @@ const Armor := preload("res://tools/tide_mage/shadow_robe.gd")
 const Blade := preload("res://tools/tide_mage/shadow_blade.gd")
 enum Look { VIOLET, FOREST, TIDE, MOON, FEATHER }
 const LOOKS := ["紫菱法袍","楓林旅裝","雲汐禮裙","月牙夜行","赤翎"]
-const ROUND := Hair.Features.ROUND
 var idle := Idle.new()
 var cloth := preload("res://tools/tide_mage/wizard_cloth.gd").new()
 const Presence := preload("res://tools/tide_mage/wizard_presence.gd")
@@ -33,18 +31,17 @@ var _slots: Array
 var _closet := {}
 var _staff: Node3D
 var _blade: Node3D
+var _legs := {}
 
 
 func _init() -> void:
-	hair = Bob.new()
+	hair = Hair.new()
+	feet.stand_width = .098
 
 
 func _build_look(torso: Array, legs: Array) -> void:
-	face_shape = ROUND
-	hair.build(j.head,face_shape)
-	hair.face.set_shader_parameter("forest_wizard",true)
-	for index in ROUND+1:
-		necks.append(_neck(index))
+	hair.build(j.head)
+	neck = _neck()
 	_slots = torso+legs
 	_dress()
 	_equip_wand(Amber.new())
@@ -52,15 +49,18 @@ func _build_look(torso: Array, legs: Array) -> void:
 	palm.name = "GadgetGrip"
 	j.hand_l.add_child(palm)
 	idle.build(self)
-	_field_materials()
+	_paint()
 
 
-func _field_materials() -> void:
-	for mesh: MeshInstance3D in find_children("*","MeshInstance3D",true,false):
-		mesh.layers = 2
-		var surface := mesh.material_override as ShaderMaterial
-		if surface and surface.shader==Geo.Toon:
-			mesh.set_instance_shader_parameter("outdoors_model",true)
+func _paint() -> void:
+	super()
+	for mesh: MeshInstance3D in find_children("*","MeshInstance3D",true,false): mesh.layers = 2
+
+
+# 長襪和靴子帶一道寬反光，和霧面的袍子分開。
+func _finish_of(mesh: MeshInstance3D, surface: ShaderMaterial) -> String:
+	var finish := super(mesh,surface)
+	return "leather" if finish=="cloth" and _legs.has(mesh.get_parent()) else finish
 
 
 func reset_motion() -> void:
@@ -82,6 +82,24 @@ func _dress() -> void:
 	hat.build()
 	parts.append(hat)
 	_closet[costume] = {"hat":hat,"robe":robe,"parts":parts}
+	for i in _slots.size(): _restyle(_slots[i],parts[i])
+	_restyle("hat",hat)
+	# 尖帽往後推一點，遊戲鏡頭俯視時帽簷不會蓋住眼睛。
+	if costume<=Look.TIDE: hat.rotation.x = -.09
+
+
+# 換上這套服裝的動漫色票，順便沿骨頭收窄四肢。
+func _restyle(slot: String, root: Node3D) -> void:
+	var key := slot.get_slice("_",0)
+	if key in ["thigh","shin","foot"]: _legs[root] = true
+	for part: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+		var recolor := Callable()
+		if costume==Look.VIOLET and slot=="skirt": recolor = Dress.pleat
+		elif costume<=Look.TIDE and part.get_parent().name=="Fold": recolor = Dress.crown.bind(costume)
+		Dress.rework(part,costume,key,_tints,_limb_fit(key),recolor)
+		# 裙襬和披肩落在腿上、手臂上的影子。
+		if key=="thigh": part.set_instance_shader_parameter("cast_line",Vector4(1.,-.235,.012,3.))
+		elif key=="arm" and costume==Look.VIOLET: part.set_instance_shader_parameter("cast_line",Vector4(1.,-.135,.010,2.))
 
 
 # 同一組關節只增掛服裝。頭、臉、髮材質及頸部都保留，換回舊衣也不用重做網格。
@@ -114,19 +132,25 @@ func change_costume(index: int) -> void:
 			hat = travel
 			robe = Tide.new() if travel.ocean else Autumn.new()
 		_dress()
-		set_proportions(fitted)
-		_field_materials()
+		fit_body()
+		_paint()
+	# 羽飾蓋不住頭頂，不畫帽簷的落影。
+	hair.hair_material.set_shader_parameter("brim",9. if index==Look.FEATHER else .368)
 	idle.reset()
 
 
-func set_proportions(use_fitted: bool) -> void:
-	super.set_proportions(use_fitted)
-	head_size = Vector3.ONE*.64
+func fit_body() -> void:
+	super()
+	feet.leg = thigh_length+shin_length
+	# 手套的抓握是貼著道具外殼量的，影武者的手掌維持原尺寸，手指才不會陷進道具。
+	for look: int in _closet:
+		if look<Look.MOON: continue
+		for slot in ["hand_r","hand_l"]: _closet[look].parts[_slots.find(slot)].scale = Vector3(.88,.90,.88)
 
 
 func pose(t: float, stride: float, motion: float, cast: float, roll: float) -> void:
-	(hair as Bob).travel = travel_direction
-	(hair as Bob).wind = cloth.wind
+	hair.travel = travel_direction
+	hair.wind = cloth.wind
 	var watching := maxf(maxf(hands.carry,hands.toss),minf(1.,idle.gaze.length()*10.+idle.reach))
 	presence.look_after(t,(1.-watching)*(1.-smoothstep(.0,.12,roll)))
 	var curl := smoothstep(0.,.192,roll)*(1.-smoothstep(.818,1.,roll))
@@ -203,10 +227,18 @@ func _pose_body(wave: float, stride: float, motion: float, cast: float, weight: 
 		_blade_grip(cast,motion,swing,tuck,brace)
 	else:
 		_hold_staff(grip,shaft,tuck,reach_out,brace)
-	var nod := .061*presence.inspect+.036*presence.settle-.011*presence.breath
+	var nod := .036*presence.settle-.011*presence.breath
 	nod -= presence.horizon*(1.-maxf(load,shoot))*(1.-.52*motion)*(1.-hands.carry)*(1.-idle.reach)*(1.-tuck)
+	var inspect := presence.inspect_turn*smoothstep(0.,.76,hands.carry)*(1.-maxf(tuck,maxf(load,shoot)))
+	var turn := Vector3.ZERO
+	if inspect>0.:
+		# 在軀幹扭轉前的座標系看向握點。只由頸部分擔一部分偏角，餘下交給眼睛。
+		var hand: Vector3 = j.pivot.global_basis.inverse()*(palm.global_position-j.head.global_position)
+		hand.y -= .21*head_size.y
+		turn.x = clampf(-.40*atan2(hand.y,Vector2(hand.x,hand.z).length()),-.08,.214)
+		turn.y = clampf(.43*atan2(hand.x,maxf(.04,hand.z)),-.397,.397)
 	return Basis.from_euler(Vector3(-.018+.006*wave+.027*motion-.034*load+.049*shoot+nod,
-			-.016*step+.054*load-.047*shoot+hands.glance+.046*presence.inspect,.023*load)+idle.head+presence.attention*weight)
+			-.016*step+.054*load-.047*shoot+hands.glance,.023*load)+idle.head+presence.attention*weight+turn*inspect)
 
 
 # 影武者握點和法杖相同。出刀時將掌心帶出身側，再以腕部引導刀尖劃過前方。
@@ -253,14 +285,29 @@ func _hold_staff(grip: Vector3, shaft: Basis, tuck: float, reach_out: float, bra
 		pole += hand.y*reach_out*.85
 	_arm(-1.,wrist/torso_size,pole)
 	j.hand_r.basis = (j.arm_r.basis*j.fore_r.basis).inverse()*hand
-	# 橫斬先轉肘，腕部過了 40° 再逐漸減小彎折，握點仍在掌心。
-	if costume>=Look.MOON:
-		var axis: Vector3 = j.hand_r.basis.y
-		var excess := axis.angle_to(Vector3.UP)-deg_to_rad(40.)
-		if excess>0.:
-			var correction := excess-.105*(1.-exp(-excess/.105))
-			j.hand_r.basis = Basis(axis.cross(Vector3.UP).normalized(),correction)*j.hand_r.basis
+	# 出手先轉肘，腕部過了 40° 再逐漸減小彎折，握點仍在掌心。
+	var axis: Vector3 = j.hand_r.basis.y
+	var excess := axis.angle_to(Vector3.UP)-deg_to_rad(40.)
+	if excess>0.:
+		var correction := excess-.105*(1.-exp(-excess/.105))
+		j.hand_r.basis = Basis(axis.cross(Vector3.UP).normalized(),correction)*j.hand_r.basis
 	j.hand_r.position = Vector3.DOWN*PALM*reach-j.hand_r.basis.y*WRIST
+
+
+# 在兩次張望之間短促移焦，停穩一段時間再回正，避免眼睛沿著正弦曲線來回飄。
+func _fixation(cycle: float) -> Vector2:
+	var first := smoothstep(.68,.735,cycle)*(1.-smoothstep(1.06,1.13,cycle))
+	var next := smoothstep(3.74,3.81,cycle)*(1.-smoothstep(4.49,4.56,cycle))
+	return Vector2(.033,-.014)*first+Vector2(-.022,.019)*next
+
+
+# 手臂與頭已完成本幀擺姿。用兩眼中點到握點的方向，分開求水平與垂直偏角。
+func _palm_gaze() -> Vector2:
+	var target: Vector3 = j.head.to_local(palm.global_position)-Vector3(0.,.210,.17)
+	var forward := maxf(.04,target.z)
+	var yaw := atan2(target.x,forward)
+	var pitch := atan2(target.y,Vector2(target.x,forward).length())
+	return Vector2(clampf(.37*yaw,-.34,.34),clampf(.46*pitch,-.23,.128))
 
 
 # 視線先到，眉梢與上瞼稍後跟上。朝下看時收瞼，抬眼時略提眉，施法或翻滾中止側看。
@@ -270,36 +317,58 @@ func _pose_expression(t: float, weight: float, cast: float, roll: float) -> void
 	var right := smoothstep(5.25,5.36,cycle)*(1.-smoothstep(5.96,6.09,cycle))
 	var settle := smoothstep(1.78,1.88,cycle)
 	var gaze := Vector2(-.157+.034*settle,-.062+.023*settle)*left+Vector2(.119,.045)*right
+	gaze += _fixation(cycle)
 	var soften := smoothstep(1.60,1.81,cycle)*(1.-smoothstep(2.48,2.82,cycle))
 	var perk := smoothstep(5.33,5.52,cycle)*(1.-smoothstep(6.01,6.35,cycle))
-	var feeling := Vector2(perk-.60*soften,.057*perk-.046*soften)*weight
+	var intent := maxf(hands.carry,hands.toss)
+	var feeling := Vector2(perk-.60*soften,.057*perk-.046*soften)*weight*(1.-intent)
 	var focus := smoothstep(.06,.32,cast)*(1.-smoothstep(.63,.94,cast))
 	var release := smoothstep(.43,.55,cast)*(1.-smoothstep(.59,.78,cast))
 	var blink := maxf(_blink(cycle-1.43),_blink(cycle-5.10))
 	if floori(t/8.3)%4==2: blink = maxf(blink,.86*_blink(cycle-1.69))
 	var tuck := smoothstep(.02,.23,roll)*(1.-smoothstep(.73,.96,roll))
 	# 起手時先定睛，頭偏轉時眼睛反向補償。放出法術時短暫睜大再放鬆。
-	feeling.y += .088*release+.053*idle.accent
-	feeling.x += .28*idle.accent
+	var wonder := idle.accent*weight*(1.-maxf(intent,tuck))*(1.-idle.wave)*(1.-focus)
+	# 忽然抬眼時保留眉毛的上揚，送杖則先放開蓄力時壓低的上瞼。
+	feeling.y += .32*release+.336*wonder
+	feeling.x += .14*wonder
 	gaze = gaze*(1.-minf(1.,idle.gaze.length()*10.+idle.reach))+idle.gaze
-	var intent := maxf(hands.carry,hands.toss)
 	gaze = gaze*weight*(1.-intent)*(1.-smoothstep(.035,.14,absf(presence.lead)))
-	gaze += Vector2(presence.lead,0.)+Vector2(.116,-.115)*presence.inspect
-	feeling.y -= .035*presence.inspect
+	gaze.x += presence.lead
+	var inspect := presence.inspect*smoothstep(0.,.51,hands.carry)*(1.-hands.toss)*(1.-tuck)*(1.-focus)
+	if inspect>0.:
+		gaze = gaze.lerp(_palm_gaze(),inspect)
+		feeling.y -= .028*inspect
+	if focus>0.:
+		var ahead: Vector3 = j.head.global_basis.orthonormalized().transposed()*global_basis.z.normalized()
+		gaze = gaze.lerp(Vector2(clampf(ahead.x*1.31,-.19,.19),clampf(ahead.y,-.084,.108)),focus)
 	focus = maxf(focus,.52*intent)
 	# 先看見、再有反應。收唇與眉眼的時序分開，專注和喘氣時讓出嘴角。
 	var engaged := smoothstep(1.72,2.06,cycle)*(1.-smoothstep(2.51,2.94,cycle))
-	var calm := .46 if costume<Look.MOON else .19
-	var smile := (calm+.15*engaged+.37*perk+.38*idle.accent+.62*idle.wave)*weight
+	var calm := .32 if costume<Look.MOON else .15
+	var smile := (calm+.18*engaged+.37*perk+.76*idle.wave)*weight
+	smile *= 1.-.85*wonder
 	smile *= (1.-maxf(focus,intent))*(1.-presence.exhale)*(1.-tuck)
+	smile = clampf(smile,0.,1.)
 	# 平視時嘴角與眼瞼等高，只有轉移視線的表情帶出兩側差異。
 	var tilt := (engaged*.63-.41*perk)*smile
-	hair.face.set_shader_parameter("response",Vector2(minf(1.,smile),tilt))
+	hair.face.set_shader_parameter("response",Vector2(smile,tilt))
 	hair.face.set_shader_parameter("feeling",feeling)
-	hair.face.set_shader_parameter("glance",gaze+Vector2(-.072*focus+.137*release,.016*focus+.032*release))
+	hair.face.set_shader_parameter("glance",gaze)
+	hair.face.set_shader_parameter("near_focus",inspect)
 	hair.face.set_shader_parameter("blink",maxf(maxf(blink,idle.squint)*(1.-focus),tuck))
 	hair.face.set_shader_parameter("focus",focus)
-	hair.face.set_shader_parameter("release",maxf(release,.28*presence.exhale))
+	# 吐氣收圓，送杖時張開發聲。嘴角、唇寬和下顎在臉面與輪廓共用同一組權重。
+	var purse := clampf(presence.exhale,0.,1.)*(1.-maxf(focus,tuck))*(1.-release)
+	var opening := maxf(release,maxf(.26*purse,.23*wonder))*(1.-tuck)
+	# 微笑先抬嘴角，再往兩邊展開。驚訝時唇部放鬆，蓄力時嘴角收緊。
+	var spread := smoothstep(.30,.97,smile)
+	var half_width := lerpf(15.8+4.12*spread-1.05*focus,15.15,opening)
+	half_width = lerpf(half_width,10.8,wonder)
+	var lips := Vector4(lerpf(half_width,7.55,purse),4.53*smile-1.06*focus,1.34*tilt,purse)
+	for surface: ShaderMaterial in [hair.face,hair.face.next_pass]:
+		surface.set_shader_parameter("lip_shape",lips)
+		surface.set_shader_parameter("release",opening)
 
 
 # 合眼比睜眼快，最低點停留約兩幀。
@@ -339,33 +408,25 @@ func _fold_blade(roll: float) -> void:
 
 
 # 五套服裝分別量帽簷、肩披、袖口、靴底的接地高度，按 Look 排列。
-# 值為模型空間的旋轉中心高度。換裝後用 wizard_ground_test 再量一次。
+# 值為模型空間的旋轉中心高度。身形或服裝改動後，用 wizard_ground_test 再量一次。
 const ROLL_HEIGHT := [
-	[.680,.686,.685,.666,.646,.649,.651,.622,.575,.586,.578,.495,.425,.408,.371,.294,.242,.345,.423,
-		.480,.582,.660,.703,.710,.691,.687,.758,.805,.790,.747,.692,.652,.650,.672,.688,.680,.680],
-	[.680,.686,.685,.666,.646,.650,.650,.623,.579,.529,.529,.461,.421,.397,.351,.269,.280,.342,.418,
-		.492,.549,.570,.623,.681,.692,.686,.758,.805,.790,.747,.692,.652,.650,.672,.688,.680,.680],
-	[.680,.686,.684,.660,.635,.630,.619,.603,.583,.585,.579,.496,.420,.402,.369,.295,.232,.335,.411,
-		.472,.584,.676,.730,.748,.714,.679,.737,.784,.769,.728,.675,.640,.642,.668,.687,.680,.680],
-	[.680,.686,.685,.666,.646,.650,.649,.625,.590,.466,.485,.461,.394,.351,.334,.319,.319,.410,.468,
-		.490,.508,.555,.627,.680,.692,.687,.758,.805,.790,.747,.692,.652,.650,.672,.688,.680,.680],
-	[.680,.686,.685,.666,.646,.650,.650,.617,.613,.411,.335,.358,.320,.289,.265,.226,.246,.332,.414,
-		.478,.513,.554,.627,.680,.692,.687,.758,.805,.790,.747,.692,.652,.650,.672,.688,.680,.680],
+	[.680,.686,.683,.661,.625,.607,.568,.556,.581,.596,.583,.509,.409,.386,.351,.285,.226,.273,.339,
+		.422,.526,.597,.643,.653,.664,.671,.659,.685,.692,.668,.639,.626,.640,.669,.684,.684,.680],
+	[.680,.686,.683,.661,.625,.608,.566,.559,.579,.535,.536,.464,.399,.377,.336,.256,.245,.302,.359,
+		.448,.484,.525,.600,.651,.666,.670,.659,.685,.692,.668,.639,.626,.640,.669,.684,.684,.680],
+	[.680,.686,.683,.656,.616,.594,.543,.553,.584,.596,.583,.510,.406,.379,.346,.292,.204,.244,.329,
+		.434,.552,.634,.692,.706,.673,.668,.660,.667,.677,.653,.627,.616,.633,.666,.684,.684,.680],
+	[.680,.686,.683,.661,.625,.608,.565,.571,.580,.457,.475,.439,.365,.317,.297,.285,.288,.379,.436,
+		.471,.463,.518,.604,.651,.667,.664,.687,.702,.687,.670,.638,.626,.640,.669,.684,.684,.680],
+	[.680,.686,.683,.661,.625,.607,.567,.564,.598,.409,.281,.292,.262,.233,.225,.181,.227,.302,.334,
+		.395,.455,.522,.603,.651,.667,.664,.687,.702,.687,.670,.638,.626,.640,.669,.684,.684,.680],
 ]
 
 
-# 三次 B 樣條在交接時平順過渡，不會在最低點從帽簷換到肩膀時整個人彈起。
-func _ground(_tuck: float, roll: float) -> void:
-	var heights: Array = ROLL_HEIGHT[costume]
-	var p := roll*(heights.size()-1)
-	var i := mini(floori(p),heights.size()-2)
-	var u := p-i
-	var v := 1.-u
-	var y: float = heights[maxi(i-1,0)]*v*v*v + heights[i]*(4.-6.*u*u+3.*u*u*u)
-	y += heights[i+1]*(4.-6.*v*v+3.*v*v*v) + heights[mini(i+2,heights.size()-1)]*u*u*u
+func _ground(roll: float) -> void:
 	# 右拳撐地時護手比手套厚，提前抬高肩膀給刀柄留空。
 	var guard := 0.
 	if costume>=Look.MOON:
 		guard = .024*(1.-smoothstep(.008,.056,absf(roll-.222)))
 		guard += .016*(1.-smoothstep(.043,.092,absf(roll-.65)))
-	j.pivot.position.y = y/6.+guard
+	j.pivot.position.y = _roll_height(ROLL_HEIGHT[costume],roll)+guard

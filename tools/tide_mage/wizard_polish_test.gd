@@ -92,6 +92,102 @@ func _face(mage: Wizard) -> void:
 	mage.change_costume(Wizard.Look.VIOLET)
 
 
+func _gaze(mage: Wizard) -> void:
+	var face := mage.hair.face
+	mage.pose(.78,0.,0.,0.,0.)
+	var resting: Vector2 = face.get_shader_parameter("glance")
+	mage.pose(.98,0.,0.,0.,0.)
+	_check(resting.length()>.01 and resting.length()<.05 and resting==face.get_shader_parameter("glance"),
+			"small refocus holds still between saccades")
+	mage.pose(.98,0.,1.,0.,0.)
+	_check(face.get_shader_parameter("glance")==Vector2.ZERO,"run interrupts resting fixation")
+	mage.change_costume(Wizard.Look.FEATHER)
+	mage.hands.item = FieldKit.Item.MOUSE
+	mage.hands.carry = 1.
+	for i in 5: mage.presence.advance(1./60.,0.,0.,true,0.,0.)
+	mage.pose(.37,0.,0.,0.,0.)
+	var start: Vector3 = mage.j.head.global_basis.z.normalized()
+	_check(mage.presence.inspect>.99 and start.x<.12,"eyes lead neck on pickup")
+	for i in 7: mage.presence.advance(1./60.,0.,0.,true,0.,0.)
+	mage.pose(.37,0.,0.,0.,0.)
+	var low: Vector2 = face.get_shader_parameter("glance")
+	var lowered: Vector3 = mage.j.head.global_basis.z.normalized()
+	mage.hands.item = FieldKit.Item.STAR
+	mage.hands.high = true
+	mage.pose(.37,0.,0.,0.,0.)
+	var high: Vector2 = face.get_shader_parameter("glance")
+	var raised: Vector3 = mage.j.head.global_basis.z.normalized()
+	_check(lowered.x>.27 and raised.y>lowered.y+.02,"neck follows grip height after gaze")
+	_check(low.x>0. and high.x>0. and low.y+.025<high.y and high.y<0.,"eyes follow different palm heights")
+	_check(face.get_shader_parameter("near_focus")==1.,"convergence on pickup")
+	mage.hands.toss = 1.
+	mage.presence.advance(1./60.,0.,0.,false,0.,0.)
+	mage.pose(.37,0.,0.,0.,0.)
+	_check(face.get_shader_parameter("glance")==Vector2.ZERO and face.get_shader_parameter("near_focus")==0.,
+			"throw releases near focus")
+	_check(mage.presence.inspect_turn>0.,"neck eases out on early release")
+	for i in 7: mage.presence.advance(1./60.,0.,0.,false,0.,0.)
+	_check(mage.presence.inspect_turn==0.,"neck back to neutral")
+	mage.reset_motion()
+	mage.change_costume(Wizard.Look.VIOLET)
+	mage.pose(.37,0.,0.,.34,0.)
+	var load: Vector2 = face.get_shader_parameter("glance")
+	mage.pose(.37,0.,0.,.56,0.)
+	var shoot: Vector2 = face.get_shader_parameter("glance")
+	_check(load.x<-.04 and shoot.x>.04,"eyes counter head turn from windup to release")
+
+
+func _mantle(mage: Wizard) -> void:
+	mage.reset_motion()
+	mage.pose(.37,.6,0.,0.,0.)
+	var waist := mage.robe._hem.transform
+	var cape := mage.robe._cape
+	_check(cape.size()>=2,"violet mantle has fabric and trim")
+	if cape.size()<2: return
+	var rest := cape[0].get_blend_shape_value(0)
+	mage.pose(.37,.6,0.,.58,0.)
+	_check(cape[0].get_blend_shape_value(0)>rest+.4,"casting arm lifts the mantle")
+	for part in cape:
+		var vertices: PackedVector3Array = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for side in 2:
+			var weight := part.get_blend_shape_value(side)
+			_check(is_equal_approx(weight,cape[0].get_blend_shape_value(side)),"trim follows fabric")
+			var delta: PackedVector3Array = part.mesh.surface_get_blend_shape_arrays(0)[side][Mesh.ARRAY_VERTEX]
+			var fixed := true
+			var base := Vector2(INF,-INF)
+			var raised := Vector2(INF,-INF)
+			for i in vertices.size():
+				var p := vertices[i]
+				var x := p.x*(2*side-1)
+				if x<.08 and not delta[i].is_zero_approx(): fixed = false
+				if x<.31: continue
+				var y := p.y+delta[i].y
+				base = Vector2(minf(base.x,p.y),maxf(base.y,p.y))
+				raised = Vector2(minf(raised.x,y),maxf(raised.y,y))
+			_check(fixed,"neck and opposite shoulder stay anchored")
+			_check(base.y>base.x and raised.x>base.x and raised.y-raised.x>.38*(base.y-base.x),
+					"raised mantle keeps its curved profile")
+	mage.pose(.37,.6,0.,0.,.42)
+	mage.pose(.37,.6,0.,0.,0.)
+	_check(waist.is_equal_approx(mage.robe._hem.transform),"skirt returns to belt after tuck")
+
+
+func _buckle(mage: Wizard) -> void:
+	# 對照腰釦下尖的空間，含抬膝後的布片和金線。
+	for stride in [.47,3.38]:
+		mage.pose(.37,stride,1.,0.,0.)
+		var front := -INF
+		for part in mage.robe._skirt_panels:
+			var vertices: PackedVector3Array = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var delta: PackedVector3Array = part.mesh.surface_get_blend_shape_arrays(0)[0][Mesh.ARRAY_VERTEX]
+			var weight := part.get_blend_shape_value(0)
+			var rel: Transform3D = mage.j.body.global_transform.affine_inverse()*part.global_transform
+			for i in vertices.size():
+				var p := rel*(vertices[i]+weight*delta[i])
+				if absf(p.x)<.048 and p.y>.070: front = maxf(front,p.z)
+		_check(front>0. and front<.138,"raised skirt clears the belt buckle at stride %s"%stride)
+
+
 func _run() -> void:
 	var reference := _wind(60)
 	for hz in [30,60,120]:
@@ -100,6 +196,9 @@ func _run() -> void:
 	var mage := Wizard.new()
 	root.add_child(mage)
 	_face(mage)
+	_gaze(mage)
+	_mantle(mage)
+	_buckle(mage)
 	mage.pose(1.43,0.,0.,0.,0.)
 	var face := mage.hair.face
 	_check(face.get_shader_parameter("blink")>.99,"first blink")

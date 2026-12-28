@@ -2,8 +2,9 @@ extends SceneTree
 ## godot --headless --path . --script res://tools/tide_mage/wizard_steps_test.gd
 const Driver := preload("res://tools/tide_mage/wizard_driver.gd")
 const Steps := Driver.Wizard.Steps
-const HEEL := Vector3(0,-Steps.SOLE,-.079)
-const TOE := Vector3(0,-Steps.SOLE,.176)
+const HEEL := Vector3(0,-Steps.SOLE,Steps.HEEL)
+const TOE := Vector3(0,-Steps.SOLE,Steps.TOE)
+const SPAN := (Steps.TOE-Steps.HEEL)*Driver.SIZE # 鞋底長度，抬腳高度照它算
 var failures := 0
 
 
@@ -151,12 +152,12 @@ func _rocker(driver: Driver) -> void:
 	hero.feet.advance(Vector3.BACK*.95/60.,1./60.)
 	hero.pose(0.,TAU*.02,1.,0.,0.)
 	var toe_up := boot.to_global(TOE).y
-	_check(absf(boot.to_global(HEEL).y)<.002 and toe_up>.030,"heel leads on contact")
+	_check(absf(boot.to_global(HEEL).y)<.002 and toe_up>.13*SPAN,"heel leads on contact")
 	hero.pose(.2,TAU*.25,1.,0.,0.)
 	_check(absf(boot.to_global(HEEL).y)+absf(boot.to_global(TOE).y)<.002,"load on whole sole")
 	hero.pose(.4,TAU*.48,1.,0.,0.)
 	var heel_up := boot.to_global(HEEL).y
-	_check(absf(boot.to_global(TOE).y)<.002 and heel_up>.050,"push through forefoot")
+	_check(absf(boot.to_global(TOE).y)<.002 and heel_up>.22*SPAN,"push through forefoot")
 	print("Walk toe clearance %.1f mm, heel clearance %.1f mm"%[toe_up*1000.,heel_up*1000.])
 
 
@@ -235,6 +236,48 @@ func _strike(hero: Driver.Wizard) -> void:
 	hero.change_costume(Driver.Wizard.Look.VIOLET)
 
 
+func _stairs(driver: Driver) -> void:
+	const Tavern := preload("res://src/world/tavern_pieces.gd")
+	var stairs := Tavern.stairs()
+	root.add_child(stairs)
+	var p := driver.player
+	p.motion_3d = true
+	p.accept_keyboard = false
+	p.position = Vector3(0,Tavern.GALLERY_HEIGHT*.5+.17,Tavern.STAIR_RUN*.5)
+	p.velocity = Vector3.ZERO
+	driver._last = p.position
+	driver._motion = 0.
+	var hero := driver.wizard
+	hero.feet.reset()
+	var normal := Vector3(0,Tavern.STAIR_RUN,Tavern.GALLERY_HEIGHT).normalized()
+	for i in 34:
+		await physics_frame
+		_frame(driver,1./60.,i/60.)
+	_check(p.is_on_floor() and p.get_floor_normal().dot(normal)>.999,"standing on inn stairs")
+	var error := 0.
+	for yaw: float in [0.,PI/2.,PI,-PI/2.]:
+		hero.rotation.y = yaw
+		_frame(driver,1./60.,.7)
+		for boot: Node3D in [hero.j.foot_r,hero.j.foot_l]:
+			for z: float in [Steps.HEEL,Steps.TOE]:
+				var sole := boot.to_global(Vector3(0,-Steps.SOLE,z))
+				error = maxf(error,absf((sole-p.global_position).dot(normal)))
+	print("Inn ramp, maximum heel/toe plane error %.2f mm"%(error*1000.))
+	_check(error<.006,"shoe contact follows slope in all four directions")
+	var start := p.position
+	p.move_input = Vector2.UP*.26
+	for i in 32:
+		await physics_frame
+		_frame(driver,1./60.,1.+i/60.)
+	_check(p.position.y>start.y+.32 and p.is_on_floor(),"climb ramp without leaving ground")
+	p.move_input = Vector2.DOWN*.26
+	for i in 40:
+		await physics_frame
+		_frame(driver,1./60.,2.+i/60.)
+	_check(p.position.y<start.y and p.is_on_floor(),"descend ramp without leaving ground")
+	stairs.free()
+
+
 func _start() -> void:
 	var stage := Stage.new()
 	root.add_child(stage)
@@ -244,9 +287,15 @@ func _start() -> void:
 	driver.wizard.scale = Vector3.ONE*Driver.SIZE
 	stage.player.add_child(driver.wizard)
 	for hz: int in [30,60,120]:
+		var phase := .001
+		var contacts := 0
+		for i in hz:
+			contacts += Driver._contacts(phase,TAU/hz)
+			phase = fposmod(phase+TAU/hz,TAU)
+		_check(contacts==2,"two contacts per stride at %s Hz"%hz)
 		for direction: Vector3 in [Vector3.BACK,Vector3.FORWARD,Vector3.LEFT]:
 			var walk := _track(driver,hz,.95,direction)
-			_check(walk.stride<1.3 and walk.stride>.85 and walk.air==0,"continuous walking contact")
+			_check(walk.stride<1. and walk.stride>.7 and walk.air==0,"continuous walking contact")
 			_check(walk.slip<.001,"flat walking support")
 			var run := _track(driver,hz,Player.SPEED,direction)
 			_check(absf(run.stride-Steps.STRIDE)<.002 and run.air>0,"running stride with flight")
@@ -263,6 +312,7 @@ func _start() -> void:
 	_pivot(driver)
 	_rocker(driver)
 	_strike(driver.wizard)
+	await _stairs(driver)
 	driver.free()
 	stage.rig.free()
 	stage.free()

@@ -1,11 +1,15 @@
 extends RefCounted
 ## 森林巫師。完整週期按世界移動距離計算，右腳在 0 前伸，π/2 承重。
-const STRIDE := 2.80
-const CONTACT := .115
+const STRIDE := 2.40
+const CONTACT := .099
 const SIDE_CONTACT := .055
 const SOLE := .120*.92 # boots.gd 的鞋底深度，乘上試穿版靴子的垂直倍率。
+const TOE := .133 # 前掌和鞋跟著地的前後位置，照鞋底平面量
+const HEEL := -.060
 const SETTLE_TIME := .28 # 停步時先放下懸空腳，再收支撐腳。
 var run := 1.
+var leg := .898 # 大腿加小腿，站高和步幅都照它算
+var stand_width := .144 # 站定時單腳離身體中線的距離
 var _length := STRIDE
 var _moving := false
 var _settle := 1.
@@ -108,11 +112,11 @@ func advance(travel: Vector3, elapsed: float) -> float:
 		_moving = false
 		return 0.
 	_settle = 1.
-	var length := lerpf(.60,STRIDE,speed/Player.SPEED)
+	var length := lerpf(.45,STRIDE,speed/Player.SPEED)
 	length *= 1.-.28*_slope
 	_length = lerpf(_length,length,1.-exp(-elapsed*23.)) if _moving else length
 	_moving = true
-	run = smoothstep(1.21,2.22,_length)
+	run = smoothstep(.90,1.65,_length)
 	return TAU*travel.length()/_length
 
 
@@ -127,7 +131,7 @@ func stance(stride: float, motion: float, load: float, shoot: float, tuck: float
 	var idle := (1.-motion)*(1.-maxf(load,shoot))
 	# 走路單腳撐高，兩腳交替時下沉。跑起來由膝蓋吸收落地衝力，蹬離後才騰空。
 	var support := pow(sin(stride),2)
-	var height := lerpf(1.133,lerpf(1.066+.046*support,1.09-.049*support,run),motion)+.004*wave
+	var height := SOLE+leg*lerpf(.989,lerpf(.924+.044*support,.947-.047*support,run),motion)+.004*wave
 	# 橫移多留屈膝空間，避免腿長不足提早離地。
 	height -= .043*splay*motion*(1.-run)
 	# 爬坡時屈髖、留出下坡側小腿的伸展空間。
@@ -164,7 +168,7 @@ func apply(hero: Node3D, stride: float, motion: float, direction: Vector3, cast:
 	var travel := _length/hero.scale.x
 	var splay := absf(direction.x)
 	var contact := lerpf(.264,CONTACT,run)
-	var lateral_contact := minf(.222,.223/travel-.018)
+	var lateral_contact := minf(.222,.216*leg/travel-.018)
 	lateral_contact = lerpf(lateral_contact,SIDE_CONTACT,run)
 	var ground := lerpf(contact,lateral_contact,splay)
 	var brace := smoothstep(.0,.36,cast)*(1.-smoothstep(.64,1.,cast))
@@ -180,15 +184,15 @@ func apply(hero: Node3D, stride: float, motion: float, direction: Vector3, cast:
 		# 橫移時兩腳採併步，收腳仍留出鞋寬，避免雙腿在袍下交叉。
 		var swing := minf(phase,1.-phase)
 		var lateral := _side_step(swing,lateral_contact)*travel*signf(phase-.5)
-		offset.x = side*lerpf(lerpf(.132,.112,run),.32,splay)+direction.x*lateral
+		offset.x = side*lerpf(lerpf(.104,.090,run),.30,splay)+direction.x*lateral
 		offset.z += side*.055*splay
 		# 原地施法只撤後腳，前腳不跟著骨盆滑動。
 		var step := brace if side<0. else 0.
-		var rest := Vector3(side*.144+.009-.033*step,0,side*.086-.065*step)
+		var rest := Vector3(side*stand_width+.009-.033*step,0,side*.086-.065*step)
 		var ankle := rest.lerp(offset,motion)
 		var trailing := direction.z*(1.-2.*smoothstep(.27,.65,phase))
 		var lift := smoothstep(lerpf(.255,ground,run),lerpf(.418,.234,run),swing)
-		lift *= lerpf(.060,.134,run)*(1.+.26*trailing)
+		lift *= lerpf(.056,.120,run)*(1.+.26*trailing)
 		lift = lerpf(.031*sin(PI*step),lift,motion)
 		# 迎地先抬腳尖，受力時整片鞋底貼地，蹬離時繞前掌抬跟。倒退反轉順序。
 		var rock := smoothstep(lerpf(.132,.048,run),lerpf(.263,.142,run),swing)
@@ -198,7 +202,7 @@ func apply(hero: Node3D, stride: float, motion: float, direction: Vector3, cast:
 		if _moving and motion>.35 and tuck==0.:
 			var weight := smoothstep(.35,.88,motion)
 			ankle = plant.support(hero,ankle,yaw,swing,minf(.15,ground),weight)
-			ankle.x = side*maxf(.09,side*ankle.x)
+			ankle.x = side*maxf(.075,side*ankle.x)
 			yaw = plant.yaw
 		else:
 			plant.holding = false
@@ -229,7 +233,7 @@ func apply(hero: Node3D, stride: float, motion: float, direction: Vector3, cast:
 		var turn := Basis(Vector3.UP,yaw)
 		var tilt := Basis(Vector3.RIGHT,pitch)
 		# 腳跟或前掌著地時繞接觸點滾動，保持鞋底高度與前後位置。
-		var sole := Vector3(0,-SOLE,.176 if pitch>0. else -.079)
+		var sole := Vector3(0,-SOLE,TOE if pitch>0. else HEEL)
 		ankle.y = 0.
 		var support_height := -floor_up.dot(ankle)/floor_up.y
 		ankle.y = support_height+lift
@@ -239,8 +243,8 @@ func apply(hero: Node3D, stride: float, motion: float, direction: Vector3, cast:
 		if settle or _pivot>0.:
 			# 腳還未收回時先屈膝，否則上身站直會把支撐腳拉離地面。
 			var delta: Vector3 = body.transform*j["thigh"+suffix].position-plant.goal
-			var leg: float = hero.thigh_length+hero.shin_length-.001
-			drop = maxf(drop,delta.y-sqrt(maxf(0.,leg*leg-delta.x*delta.x-delta.z*delta.z)))
+			var full := leg-.001
+			drop = maxf(drop,delta.y-sqrt(maxf(0.,full*full-delta.x*delta.x-delta.z*delta.z)))
 	body.position.y -= minf(.16,drop)
 	var inv := body.transform.inverse()
 	for index in 2:

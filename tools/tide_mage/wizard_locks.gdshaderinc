@@ -9,11 +9,11 @@ uniform vec4 hair_shoulder_r = vec4(0.);
 
 void sway_locks(inout vec3 pos, inout vec3 n, float t, vec2 lock) {
 	// 其餘服裝共用輪廓材質，只有頭髮帶有肩線資料。固定髮根和帽簷內的部分。
-	if (t <= .22 || pos.y >= .387 || hair_shoulder_l.w <= 0.) return;
+	if (t <= .22 || pos.y >= .350 || hair_shoulder_l.w <= 0.) return;
 	vec3 rest = pos;
 	float light_lock = 1.-smoothstep(.09,.60,lock.x);
 	float fringe = smoothstep(.088,.237,pos.z);
-	float lock_weight = smoothstep(.22,1.,t)*(1.-smoothstep(.20,.387,pos.y));
+	float lock_weight = smoothstep(.22,1.,t)*(1.-smoothstep(.20,.350,pos.y));
 	lock_weight *= (.82+.26*lock.y)*(1.-.77*fringe);
 	// 交界沿原本髮流漸變，避免同束兩側各走一個方向。
 	float side = smoothstep(-.185,-.022,pos.z);
